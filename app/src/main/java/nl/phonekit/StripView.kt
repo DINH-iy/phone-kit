@@ -73,11 +73,17 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(kit.screen)
         if (glowStrength > 0f) {
-            val cx = if (upright) width / 2f else glowAt
-            val cy = if (upright) glowAt else height / 2f
-            glowPainter.draw(canvas, cx, cy, kit.glow, glowStrength, upright)
+            val cx = when (edge) {
+                Edge.BOTTOM -> glowAt
+                Edge.LEFT -> fromEdge()
+                Edge.RIGHT -> width - fromEdge()
+            }
+            glowPainter.draw(canvas, cx, if (upright) glowAt else height - fromEdge(), kit.glow, glowStrength, upright)
         }
     }
+
+    /** From the screen edge to the middle of the buttons, in pixels. The glow has the same middle. */
+    private fun fromEdge() = KeyPainter.fromEdge(look, (if (upright) width else height) / dp) * dp
 
     // The strip handles touch itself; the three children are there for drawing and for TalkBack.
     override fun onInterceptTouchEvent(e: MotionEvent) = true
@@ -135,7 +141,7 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
     private fun setGlow(strength: Float) {
         glowStrength = strength
         invalidate()
-        overflow.show(glowAt, strength, kit.glow, edge, if (upright) width else height)
+        overflow.show(glowAt, strength, kit.glow, edge, (if (upright) width else height) - fromEdge())
     }
 
     private fun release(fade: Boolean) {
@@ -191,7 +197,7 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
             val color = if (touched && look.glow) kit.accent else kit.tint(look.tint, kit.button)
             // Position within the whole strip, moved to this child's own corner.
             val thick = (if (upright) this@StripView.width else this@StripView.height).toFloat()
-            val fromEdge = KeyPainter.fromEdge(look, thick / dp) * dp
+            val fromEdge = fromEdge()
             val along = KeyPainter.along(index, look)
             val cx = when (edge) {
                 Edge.BOTTOM -> this@StripView.width * along - left
@@ -216,16 +222,17 @@ class GlowView(context: Context) : View(context) {
     private var strength = 0f
     private var color = 0
     private var edge = Edge.BOTTOM
-    private var strip = 0
+    private var beyond = 0f
 
     init { visibility = GONE }
 
-    fun show(at: Float, strength: Float, color: Int, edge: Edge, strip: Int) {
+    /** [beyond] is how far the middle of the glow lies outside this window, inside the strip. */
+    fun show(at: Float, strength: Float, color: Int, edge: Edge, beyond: Float) {
         this.at = at
         this.strength = strength
         this.color = color
         this.edge = edge
-        this.strip = strip
+        this.beyond = beyond
         visibility = if (strength > 0f) VISIBLE else GONE
         invalidate()
     }
@@ -233,9 +240,9 @@ class GlowView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         if (strength <= 0f) return
         when (edge) {
-            Edge.BOTTOM -> painter.draw(canvas, at, height + strip / 2f, color, strength, false)
-            Edge.LEFT -> painter.draw(canvas, -strip / 2f, at, color, strength, true)
-            Edge.RIGHT -> painter.draw(canvas, width + strip / 2f, at, color, strength, true)
+            Edge.BOTTOM -> painter.draw(canvas, at, height + beyond, color, strength, false)
+            Edge.LEFT -> painter.draw(canvas, -beyond, at, color, strength, true)
+            Edge.RIGHT -> painter.draw(canvas, width + beyond, at, color, strength, true)
         }
     }
 

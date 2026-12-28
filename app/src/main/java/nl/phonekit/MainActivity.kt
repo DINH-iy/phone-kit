@@ -44,10 +44,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        getSystemService(AccessibilityManager::class.java).addAccessibilityServicesStateChangeListener(changed)
+    }
+
+    override fun onStop() {
+        getSystemService(AccessibilityManager::class.java).removeAccessibilityServicesStateChangeListener(changed)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         check()
     }
+
+    private val changed = AccessibilityManager.AccessibilityServicesStateChangeListener { check() }
 
     private fun check() {
         access = accessOn(this)
