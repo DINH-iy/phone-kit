@@ -1,0 +1,62 @@
+package nl.phonekit
+
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+
+class MainActivity : ComponentActivity() {
+    private var access by mutableStateOf(false)
+    private var onTop by mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        window.isNavigationBarContrastEnforced = false
+        check()
+        val ready = access && onTop
+        setContent {
+            // The activity restarts on a dark, light or theme colour change, so this is always current.
+            KitTheme(Kit(this)) {
+                var buttons by rememberSaveable { mutableStateOf(ready) }
+                BackHandler(buttons) { buttons = false }
+                if (buttons) ButtonsScreen(back = { buttons = false })
+                else SetupScreen(
+                    access, onTop,
+                    allowAccess = { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                    allowOnTop = {
+                        open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                    },
+                    next = { buttons = true },
+                )
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        check()
+    }
+
+    private fun check() {
+        access = accessOn(this)
+        onTop = Settings.canDrawOverlays(this)
+    }
+
+    private fun open(i: Intent) = startActivity(i)
+
+    private fun accessOn(c: Context) = c.getSystemService(AccessibilityManager::class.java)
+        .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+        .any { it.resolveInfo.serviceInfo.packageName == c.packageName }
+}

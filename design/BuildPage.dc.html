@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone Kit build page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;border-radius:24px;background:#E9E9E9}
+.t th,.t td{text-align:left;vertical-align:middle;padding:10px 20px;font-weight:400;border-bottom:1px solid #D2D2D2}
+.t th{font-weight:600}
+.t thead th{font-size:14px;color:#555555}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 2874px; box-sizing: border-box; padding: 72px; background: #F8F8F8; color: #1F1F1F; font-family: Figtree, sans-serif; display: flex; flex-direction: column; gap: 56px">
+<header style="display: flex; flex-direction: column; gap: 12px"><h1 style="margin: 0; font-size: 56px; line-height: 64px; font-weight: 500">Phone Kit build page</h1><p style="margin: 0; max-width: 860px; font-size: 19px; line-height: 28px; color: #555555">Backgrounds and text are plain greys in dark and light mode. Only the accent, the text on it and the icon drawings use the phone’s theme colour, shown here in plum, #8F5C8C. In the app, read those three from Android. Screens are 412 × 915 dp, in Figtree.</p></header>
+<section style="min-width: 0; display: flex; flex-direction: column; gap: 16px"><h2 style="margin: 0; font-size: 26px; line-height: 32px; font-weight: 600">Colours</h2>
+<table class="t" style="width: 100%; font-size: 16px; line-height: 22px"><thead><tr><th scope="col" style="width: 14%">Name</th><th scope="col" style="width: 30%">Used for</th><th scope="col" style="width: 18%">Dark</th><th scope="col" style="width: 18%">Light</th><th scope="col" style="width: 20%">Comes from</th></tr></thead><tbody>
+<tr><th scope="row">Text</th><td>Titles, labels and values</td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #F2F2F2; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#F2F2F2</span></td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #1F1F1F; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#1F1F1F</span></td><td>Plain grey</td></tr>
+<tr><th scope="row">Quiet text</th><td>Second lines and units</td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #BABABA; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#BABABA</span></td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #555555; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#555555</span></td><td>Plain grey</td></tr>
+<tr><th scope="row">Accent</th><td>Main buttons, selected items, switches</td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #F2C2EF; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#F2C2EF</span></td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #753D73; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#753D73</span></td><td>Theme: primary</td></tr>
+<tr><th scope="row">On accent</th><td>Text and icons on the accent</td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #3A1C39; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#3A1C39</span></td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#FFFFFF</span></td><td>Theme: onPrimary</td></tr>
+<tr><th scope="row">Screen</th><td>Settings and full screens</td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #1E1E1E; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#1E1E1E</span></td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #F8F8F8; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#F8F8F8</span></td><td>Plain grey</td></tr>
+<tr><th scope="row">Card</th><td>Groups of settings</td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #2A2A2A; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#2A2A2A</span></td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #E9E9E9; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#E9E9E9</span></td><td>Plain grey</td></tr>
+<tr><th scope="row">Menu</th><td>Menus and short messages</td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #353535; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#353535</span></td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#FFFFFF</span></td><td>Plain grey</td></tr>
+<tr><th scope="row">Control</th><td>Quiet buttons, switched off</td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #454545; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#454545</span></td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #D2D2D2; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#D2D2D2</span></td><td>Plain grey</td></tr>
+<tr><th scope="row">Icon tile</th><td>Behind every app icon</td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #353535; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#353535</span></td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#FFFFFF</span></td><td>Plain grey</td></tr>
+<tr><th scope="row">Icon</th><td>The drawing on an app icon</td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #F6C5F2; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#F6C5F2</span></td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: #6B3669; box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#6B3669</span></td><td>Theme: onPrimaryContainer</td></tr>
+<tr><th scope="row">Edge Panel</th><td>Over a blurred wallpaper</td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: rgba(30,30,30,0.82); box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#1E1E1E, 82%</span></td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: rgba(230,230,230,0.92); box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#E6E6E6, 92%</span></td><td>Plain grey</td></tr>
+<tr><th scope="row">Search field</th><td>Over the wallpaper</td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: rgba(30,30,30,0.93); box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#1E1E1E, 93%</span></td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: rgba(243,243,243,0.95); box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#F3F3F3, 95%</span></td><td>Plain grey</td></tr>
+<tr><th scope="row">Open folder</th><td>Over a blurred wallpaper</td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: rgba(24,24,24,0.62); box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#181818, 62%</span></td><td><span style="display: flex; align-items: center; gap: 12px"><span style="width: 32px; height: 32px; border-radius: 10px; background: rgba(232,232,232,0.74); box-shadow: inset 0 0 0 1px rgba(60,40,60,.25); flex: none"></span>#E8E8E8, 74%</span></td><td>Plain grey</td></tr>
+</tbody></table></section>
+<section style="min-width: 0; display: flex; flex-direction: column; gap: 16px"><h2 style="margin: 0; font-size: 26px; line-height: 32px; font-weight: 600">Text sizes</h2>
+<table class="t" style="width: 100%; font-size: 16px; line-height: 22px"><thead><tr><th scope="col" style="width: 26%">Name</th><th scope="col" style="width: 20%">Size / line</th><th scope="col" style="width: 14%">Weight</th><th scope="col" style="width: 40%">Used for</th></tr></thead><tbody>
+<tr><th scope="row"><span style="font-size: 42px; line-height: 48px; font-weight: 400">Weather</span></th><td>42 / 46 sp</td><td>400</td><td>Temperature on the home screen</td></tr>
+<tr><th scope="row"><span style="font-size: 34px; line-height: 40px; font-weight: 400">Folder title</span></th><td>34 / 42 sp</td><td>400</td><td>Open folder, tool readings</td></tr>
+<tr><th scope="row"><span style="font-size: 24px; line-height: 30px; font-weight: 500">Page title</span></th><td>24 / 48 sp</td><td>500</td><td>Top of a settings screen</td></tr>
+<tr><th scope="row"><span style="font-size: 17px; line-height: 23px; font-weight: 600">Button</span></th><td>17 / 22 sp</td><td>600</td><td>Buttons, menu items, row titles</td></tr>
+<tr><th scope="row"><span style="font-size: 16px; line-height: 22px; font-weight: 500">Body</span></th><td>16 / 22 sp</td><td>500</td><td>Settings and values</td></tr>
+<tr><th scope="row"><span style="font-size: 14px; line-height: 20px; font-weight: 400">Quiet</span></th><td>14 / 19 sp</td><td>400</td><td>Second lines</td></tr>
+<tr><th scope="row"><span style="font-size: 13px; line-height: 19px; font-weight: 500">Label</span></th><td>13 / 17 sp</td><td>500</td><td>Under app icons</td></tr>
+</tbody></table></section>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px 40px; align-items: start">
+<section style="min-width: 0; display: flex; flex-direction: column; gap: 16px"><h2 style="margin: 0; font-size: 26px; line-height: 32px; font-weight: 600">Corner sizes</h2>
+<table class="t" style="width: 100%; font-size: 16px; line-height: 22px"><thead><tr><th scope="col" style="width: 62%">Part</th><th scope="col" style="width: 38%">Corner</th></tr></thead><tbody>
+<tr><th scope="row">Search field</th><td>26 dp</td></tr>
+<tr><th scope="row">Cards, menus, Edge Panel</th><td>28 dp</td></tr>
+<tr><th scope="row">Buttons</th><td>28 dp, fully round</td></tr>
+<tr><th scope="row">Open folder, colour picker</th><td>36 dp</td></tr>
+<tr><th scope="row">App icon, 57 dp</th><td>20 dp</td></tr>
+<tr><th scope="row">Small folder, 57 dp</th><td>20 dp, adjustable</td></tr>
+</tbody></table></section>
+<section style="min-width: 0; display: flex; flex-direction: column; gap: 16px"><h2 style="margin: 0; font-size: 26px; line-height: 32px; font-weight: 600">Spacing</h2>
+<table class="t" style="width: 100%; font-size: 16px; line-height: 22px"><thead><tr><th scope="col" style="width: 28%">Distance</th><th scope="col" style="width: 72%">Used for</th></tr></thead><tbody>
+<tr><th scope="row">4 dp</th><td>Between joined buttons</td></tr>
+<tr><th scope="row">8 dp</th><td>Icon to its label, between cards</td></tr>
+<tr><th scope="row">12 dp</th><td>Between groups and side-by-side buttons</td></tr>
+<tr><th scope="row">16 dp</th><td>Inside cards, left and right</td></tr>
+<tr><th scope="row">20 dp</th><td>Screen edge to content</td></tr>
+<tr><th scope="row">36 dp</th><td>Between home screen rows</td></tr>
+</tbody></table></section>
+</div>
+<section style="min-width: 0; display: flex; flex-direction: column; gap: 16px"><h2 style="margin: 0; font-size: 26px; line-height: 32px; font-weight: 600">Sizes and touch</h2>
+<table class="t" style="width: 100%; font-size: 16px; line-height: 22px"><thead><tr><th scope="col" style="width: 42%">Part</th><th scope="col" style="width: 58%">Size</th></tr></thead><tbody>
+<tr><th scope="row">Smallest button</th><td>48 × 48 dp</td></tr>
+<tr><th scope="row">Edge handle, touch area</th><td>14 dp wide, 112 dp high</td></tr>
+<tr><th scope="row">Main button</th><td>56 dp high</td></tr>
+<tr><th scope="row">Settings row</th><td>84 dp high</td></tr>
+<tr><th scope="row">Home screen grid</th><td>5 columns of 77.6 dp, rows of 88 dp</td></tr>
+<tr><th scope="row">Swipe strip</th><td>412 × 48 dp</td></tr>
+<tr><th scope="row">Bottom line</th><td>91 × 4 dp, 75% opacity</td></tr>
+<tr><th scope="row">Swipe before it triggers</th><td>24 dp up</td></tr>
+<tr><th scope="row">Hold to edit</th><td>550–600 ms</td></tr>
+<tr><th scope="row">Page card</th><td>312 × 605 dp, 28 dp corners</td></tr>
+<tr><th scope="row">Picture widget</th><td>1–5 columns, 1–5 rows, 3 rows on the home page</td></tr>
+<tr><th scope="row">Folder opening</th><td>300 ms, grows from the folder</td></tr>
+<tr><th scope="row">Edge Panel, tools</th><td>158 × 780 dp</td></tr>
+<tr><th scope="row">Edge Panel, apps</th><td>84 × 780 dp</td></tr>
+<tr><th scope="row">Ruler before calibration</th><td>63 dp per cm, 160 dp per inch</td></tr>
+</tbody></table></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2874}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

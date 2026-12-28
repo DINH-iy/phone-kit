@@ -1,0 +1,8 @@
+<resources>
+    <style name="PhoneKit" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/screen</item>
+    </style>
+    <color name="screen">#F8F8F8</color>
+</resources>
