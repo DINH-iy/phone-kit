@@ -22,7 +22,7 @@ data class Look(
     val length: Int = 91,
     val thickness: Int = 4,
     val size: Int = 24,
-    val opacity: Int = 75,
+    val opacity: Int = 20,
     val swap: Boolean = false,
     val glow: Boolean = true,
     val buzz: Boolean = true,
@@ -42,7 +42,7 @@ object Store {
             length = getInt("length", d.length),
             thickness = getInt("thickness", d.thickness),
             size = getInt("size", d.size),
-            opacity = getInt("opacity", d.opacity),
+            opacity = getInt("opacity_percent", d.opacity),
             swap = getBoolean("swap", d.swap),
             glow = getBoolean("glow", d.glow),
             buzz = getBoolean("buzz", d.buzz),
@@ -52,7 +52,7 @@ object Store {
     fun save(c: Context, l: Look) = prefs(c).edit()
         .putString("style", l.style.name).putString("tint", l.tint.name)
         .putInt("length", l.length).putInt("thickness", l.thickness)
-        .putInt("size", l.size).putInt("opacity", l.opacity)
+        .putInt("size", l.size).putInt("opacity_percent", l.opacity)
         .putBoolean("swap", l.swap).putBoolean("glow", l.glow).putBoolean("buzz", l.buzz)
         .apply()
 

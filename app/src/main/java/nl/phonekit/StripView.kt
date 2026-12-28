@@ -30,6 +30,7 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
     private var active = -1
     private var startX = 0f
     private var startY = 0f
+    private var swiping = false
     private var pushed = false
     private var glowAt = 0f
     private var glowStrength = 0f
@@ -39,6 +40,7 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
 
     init {
         setWillNotDraw(false)
+        clipChildren = false
         repeat(3) { addView(Slot(it)) }
     }
 
@@ -90,31 +92,29 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
                 pushed = false
                 val part = if (upright) e.y / height else e.x / width
                 active = (part * 3).toInt().coerceIn(0, 2)
-                getChildAt(active).invalidate()
-                showGlow(e.x, e.y)
+                swiping = false
             }
             MotionEvent.ACTION_MOVE -> {
                 val i = e.findPointerIndex(finger)
                 if (active < 0 || i < 0) return true
-                showGlow(e.getX(i), e.getY(i))
                 val inward = when (edge) {
                     Edge.BOTTOM -> startY - e.getY(i)
                     Edge.LEFT -> e.getX(i) - startX
                     Edge.RIGHT -> startX - e.getX(i)
                 }
+                if (!swiping && inward > START * dp) {
+                    swiping = true
+                    getChildAt(active).invalidate()
+                }
+                if (swiping) showGlow(e.getX(i), e.getY(i))
                 if (!pushed && inward > SWIPE * dp) {
                     pushed = true
                     getChildAt(active).invalidate()
                     fire(keyAt(active))
                 }
             }
-            MotionEvent.ACTION_UP -> {
-                val slot = active
-                val tapped = slot >= 0 && !pushed
-                release(fade = true)
-                if (tapped) fire(keyAt(slot))
-            }
-            MotionEvent.ACTION_CANCEL -> release(fade = true)
+            // Only a swipe does something. A tap or a long press is ignored on purpose.
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> release(fade = true)
         }
         return true
     }
@@ -142,6 +142,7 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
         if (active >= 0) getChildAt(active).invalidate()
         active = -1
         finger = -1
+        swiping = false
         pushed = false
         fading?.cancel()
         fading = null
@@ -186,13 +187,24 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
 
         override fun onDraw(canvas: Canvas) {
             val key = keyAt(index)
-            val touched = index == active
+            val touched = index == active && swiping
             val color = if (touched && look.glow) kit.accent else kit.tint(look.tint, kit.button)
-            painter.draw(canvas, width / 2f, height / 2f, key, look, color, pictures[key], touched && pushed, upright)
+            // Position within the whole strip, moved to this child's own corner.
+            val thick = (if (upright) this@StripView.width else this@StripView.height).toFloat()
+            val fromEdge = KeyPainter.fromEdge(look, thick / dp) * dp
+            val along = KeyPainter.along(index, look)
+            val cx = when (edge) {
+                Edge.BOTTOM -> this@StripView.width * along - left
+                Edge.LEFT -> fromEdge
+                Edge.RIGHT -> thick - fromEdge
+            }
+            val cy = if (upright) this@StripView.height * along - top else thick - fromEdge
+            painter.draw(canvas, cx, cy, key, look, color, pictures[key], touched && pushed, upright)
         }
     }
 
     private companion object {
+        const val START = 8f
         const val SWIPE = 24f
     }
 }

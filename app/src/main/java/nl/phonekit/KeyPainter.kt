@@ -19,6 +19,14 @@ class KeyPainter(private val dp: Float) {
         Key.BACK to "M17.5 5V19L5.5 12Z",
     ).mapValues { PathParser.createPathFromPathData(it.value) }
 
+    companion object {
+        /** Middle of a button along the strip, as a part of its length. Lines are spaced like on the Galaxy S22. */
+        fun along(slot: Int, look: Look) = if (look.style == Style.LINES) .5f + (slot - 1) * .28f else (slot + .5f) / 3
+
+        /** Distance in dp from the screen edge to the middle of a button. Lines sit close to the edge, like on the S22. */
+        fun fromEdge(look: Look, strip: Float) = if (look.style == Style.LINES) 5.3f + look.thickness / 2f else strip / 2
+    }
+
     /** [pushed] is the state after swiping far enough: slightly bigger and fully visible. */
     fun draw(
         canvas: Canvas, cx: Float, cy: Float, key: Key, look: Look, color: Int,

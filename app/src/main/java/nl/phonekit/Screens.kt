@@ -119,7 +119,7 @@ fun ButtonsScreen(back: () -> Unit) {
                     SliderRow("Length", look.length, 40..110) { set(look.copy(length = it)) }
                     SliderRow("Thickness", look.thickness, 2..8) { set(look.copy(thickness = it)) }
                 } else SliderRow("Size", look.size, 16..36) { set(look.copy(size = it)) }
-                SliderRow("Opacity", look.opacity, 30..100) { set(look.copy(opacity = it)) }
+                SliderRow("Opacity", look.opacity, 10..100) { set(look.copy(opacity = it)) }
             }
             Card {
                 SwitchRow("Swap recents and back", look.swap) { set(look.copy(swap = it)) }
@@ -135,12 +135,13 @@ private fun Preview(look: Look, pictures: Map<Key, android.graphics.Bitmap>) {
     val kit = LocalKit.current
     Box(Modifier.fillMaxWidth().height(116.dp).clip(RoundedCornerShape(28.dp)).semantics { contentDescription = "Preview" }) {
         Image(painterResource(R.drawable.preview), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        Canvas(Modifier.fillMaxWidth().height(48.dp).align(Alignment.BottomCenter).offset(y = (-10).dp)) {
+        Canvas(Modifier.fillMaxWidth().height(48.dp).align(Alignment.BottomCenter)) {
             val painter = KeyPainter(density)
             drawIntoCanvas { c ->
                 look.order.forEachIndexed { i, k ->
                     painter.draw(
-                        c.nativeCanvas, size.width * (i + .5f) / 3, size.height / 2, k, look,
+                        c.nativeCanvas, size.width * KeyPainter.along(i, look),
+                        size.height - KeyPainter.fromEdge(look, size.height / density) * density, k, look,
                         kit.tint(look.tint, android.graphics.Color.WHITE), pictures[k], pushed = false, upright = false,
                     )
                 }
