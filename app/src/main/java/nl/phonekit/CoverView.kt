@@ -6,21 +6,28 @@ import android.graphics.RectF
 import android.view.RoundedRectBlurRegion
 import android.view.SurfaceView
 
-/**
- * Hides Google's buttons behind the clear strip. Android does not let an app switch them off, so each one gets
- * a small round blur that mixes it into the background around it. The rest of the strip stays sharp.
- * The blurring is done by Android itself: this app never sees what is on the screen.
- *
- * Android draws at most 10 blurs for all normal apps on the screen together, so this uses only one per button.
- */
-class CoverView(context: Context) : SurfaceView(context) {
-    init {
-        holder.setFormat(PixelFormat.TRANSLUCENT)
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+// TEST VERSION with knobs: settings put global pk "r1 R1 r2 R2" (radius px, size dp; 0 = off)
+class CoverView(context: Context, private val top: Boolean) : SurfaceView(context) {
+    private var margin = 0
+    private var edge = Edge.BOTTOM
+    private val watch = object : android.database.ContentObserver(handler ?: android.os.Handler(context.mainLooper)) {
+        override fun onChange(self: Boolean) = place(margin, edge)
     }
 
-    /** [margin] is the space Google keeps free at both ends of its bar, in pixels. */
+    init {
+        holder.setFormat(PixelFormat.TRANSLUCENT)
+        setCompositionOrder(if (top) -2 else -3)
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        context.contentResolver.registerContentObserver(android.provider.Settings.Global.getUriFor("pk"), false, watch)
+    }
+
     fun place(margin: Int, edge: Edge) {
+        this.margin = margin
+        this.edge = edge
+        val k = (android.provider.Settings.Global.getString(context.contentResolver, "pk") ?: "300 11.5 0 11.5").split(" ").map { it.toFloat() }
+        val blur = if (top) k[2] else k[0]
+        val size = if (top) k[3] else k[1]
+        if (blur == 0f) return setBlurRegions(null)
         val upright = edge != Edge.BOTTOM
         val length = if (upright) height else width
         val middle = (if (upright) width else height) / 2f
@@ -29,27 +36,16 @@ class CoverView(context: Context) : SurfaceView(context) {
             val x = if (upright) middle else at
             val y = if (upright) at else middle
             val r = radius * resources.displayMetrics.density
-            return RoundedRectBlurRegion(RectF(x - r, y - r, x + r, y + r), FloatArray(8) { r }, 1f, BLUR)
+            return RoundedRectBlurRegion(RectF(x - r, y - r, x + r, y + r), FloatArray(8) { r }, 1f, blur)
         }
-        // While you type there can be a small extra button at the end next to Back, to switch keyboards.
-        // Android doesn't tell an overlay when you type, so that spot is always covered.
         val keyboard = margin + free * .05f
         setBlurRegions(
             listOf(
-                spot(margin + free * .2f, BUTTON),
-                spot(length / 2f, BUTTON),
-                spot(length - margin - free * .2f, BUTTON),
-                spot(if (edge == Edge.RIGHT) keyboard else length - keyboard, KEYBOARD),
+                spot(margin + free * .2f, size),
+                spot(length / 2f, size),
+                spot(length - margin - free * .2f, size),
+                spot(if (edge == Edge.RIGHT) keyboard else length - keyboard, size - 1.5f),
             )
         )
-    }
-
-    private companion object {
-        /** Just big enough for Google's icons, in dp from their middle. */
-        const val BUTTON = 11.5f
-        const val KEYBOARD = 10f
-
-        /** In pixels. Above 50 a stronger blur costs the same: Android stops at three steps. */
-        const val BLUR = 300f
     }
 }

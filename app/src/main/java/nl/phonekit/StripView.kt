@@ -25,7 +25,7 @@ enum class Edge { BOTTOM, LEFT, RIGHT }
 class StripView(context: Context, private val overflow: GlowView, private val press: (Key) -> Unit) : ViewGroup(context) {
     private val dp = resources.displayMetrics.density
     private val painter = KeyPainter(dp)
-    private val cover = CoverView(context)
+    private val covers = listOf(CoverView(context, false), CoverView(context, true))
     private val inside = GlowView(context)
     private val slots = List(3) { Slot(it) }
 
@@ -60,7 +60,7 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
         setWillNotDraw(false)
         clipChildren = false
         // The order matters: the cover wipes whatever is drawn before it.
-        addView(cover)
+        covers.forEach { addView(it) }
         addView(inside)
         slots.forEach { addView(it) }
     }
@@ -73,7 +73,7 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
         this.edge = edge
         this.clear = clear
         this.googleMargin = googleMargin
-        cover.visibility = if (clear) VISIBLE else GONE
+        covers.forEach { it.visibility = if (clear) VISIBLE else GONE }
         slots.forEach { it.refresh() }
         requestLayout()
         invalidate()
@@ -87,15 +87,15 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
         val full = MeasureSpec.EXACTLY
         val fullW = MeasureSpec.makeMeasureSpec(measuredWidth, full)
         val fullH = MeasureSpec.makeMeasureSpec(measuredHeight, full)
-        cover.measure(fullW, fullH)
+        covers.forEach { it.measure(fullW, fullH) }
         inside.measure(fullW, fullH)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
         val h = b - t
-        cover.layout(0, 0, w, h)
-        cover.place(googleMargin, edge)
+        covers.forEach { it.layout(0, 0, w, h) }
+        covers.forEach { it.place(googleMargin, edge) }
         inside.layout(0, 0, w, h)
         slots.forEachIndexed { i, slot ->
             if (upright) slot.layout(0, h * i / 3, w, h * (i + 1) / 3)
