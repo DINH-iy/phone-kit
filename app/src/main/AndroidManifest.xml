@@ -4,6 +4,11 @@
     <!-- Only for the invisible 1 pixel window that notices when an app hides the button bar. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <!-- Google's button bar is part of this app. Only used to look up where it puts its buttons. -->
+    <queries>
+        <package android:name="com.google.android.apps.nexuslauncher" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

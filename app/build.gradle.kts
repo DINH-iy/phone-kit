@@ -8,7 +8,7 @@ android {
     compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
         applicationId = "nl.phonekit"
-        minSdk = 36
+        minSdk = 37
         targetSdk = 37
         versionCode = 1
         versionName = "1.0-stage1"

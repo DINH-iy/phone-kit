@@ -142,7 +142,7 @@ private fun Preview(look: Look, pictures: Map<Key, android.graphics.Bitmap>) {
                     painter.draw(
                         c.nativeCanvas, size.width * KeyPainter.along(i, look),
                         size.height - KeyPainter.fromEdge(look, size.height / density) * density, k, look,
-                        kit.tint(look.tint, android.graphics.Color.WHITE), pictures[k], pushed = false, upright = false,
+                        kit.tint(look.tint, android.graphics.Color.WHITE), pictures[k], push = 0f, upright = false,
                     )
                 }
             }

@@ -19,6 +19,11 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
+import java.io.FileDescriptor
+import java.io.PrintWriter
+import java.util.function.Consumer
+import java.util.function.IntConsumer
 
 /**
  * Puts the strip exactly over Google's button bar. It asks for no events and cannot read the screen.
@@ -27,6 +32,7 @@ import android.view.accessibility.AccessibilityEvent
  */
 class StripService : AccessibilityService() {
     private lateinit var windows: WindowManager
+    private lateinit var turning: WindowManager
     private lateinit var strip: StripView
     private lateinit var glow: GlowView
     private var running = false
@@ -35,20 +41,28 @@ class StripService : AccessibilityService() {
     private var probeWindows: WindowManager? = null
     private var barVisible = true
     private var screenOn = true
+    private var blurOn = true
+    private var googleMargin = 0
 
     private data class Place(val edge: Edge, val size: Int)
     private var place: Place? = null
 
     override fun onServiceConnected() {
         if (running) return
-        running = true
         windows = getSystemService(WindowManager::class.java)
         glow = GlowView(this)
         strip = StripView(this, glow, ::press)
+        googleMargin = findGoogleMargin()
+        blurOn = windows.isCrossWindowBlurEnabled
         place = findBar()
         val p = place ?: Place(Edge.BOTTOM, dp(48f))
-        windows.addView(strip, stripParams(p))
-        windows.addView(glow, glowParams(p))
+        try {
+            windows.addView(strip, stripParams(p))
+            windows.addView(glow, glowParams(p))
+        } catch (e: WindowManager.BadTokenException) {
+            return // Switched off again while it was still starting. Android ends the service by itself.
+        }
+        running = true
 
         Store.prefs(this).registerOnSharedPreferenceChangeListener(lookChanged)
         registerReceiver(screen, IntentFilter().apply {
@@ -61,6 +75,9 @@ class StripService : AccessibilityService() {
             .registerDisplayListener(mainExecutor, DisplayManager.EVENT_TYPE_DISPLAY_CHANGED, turned)
         getSystemService(AppOpsManager::class.java)
             .startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, packageName, permissionChanged)
+        windows.addCrossWindowBlurEnabledListener(mainExecutor, blurChanged)
+        turning = windowContext(LayoutParams.TYPE_ACCESSIBILITY_OVERLAY).getSystemService(WindowManager::class.java)
+        turning.addProposedRotationListener(mainExecutor, heldSideways)
         updateProbe()
         updateLook()
         updateVisible()
@@ -73,6 +90,9 @@ class StripService : AccessibilityService() {
             unregisterReceiver(screen)
             getSystemService(DisplayManager::class.java).unregisterDisplayListener(turned)
             getSystemService(AppOpsManager::class.java).stopWatchingMode(permissionChanged)
+            windows.removeCrossWindowBlurEnabledListener(blurChanged)
+            turning.removeProposedRotationListener(heldSideways)
+            strip.removeCallbacks(rotateButtonGone)
             removeProbe()
             windows.removeViewImmediate(glow)
             windows.removeViewImmediate(strip)
@@ -112,6 +132,30 @@ class StripService : AccessibilityService() {
         }
     }
 
+    /** Battery Saver and the setting for less blur switch it off. */
+    private val blurChanged = Consumer<Boolean> { on ->
+        if (running && on != blurOn) {
+            blurOn = on
+            updateLook()
+        }
+    }
+
+    /** Android tells this when you hold the phone another way. Google's rotate button then shows for 5 seconds. */
+    private val heldSideways = IntConsumer { rotation ->
+        if (running) {
+            val locked = Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 0
+            val shown = locked && rotation != display().rotation
+            strip.removeCallbacks(rotateButtonGone)
+            strip.openForRotateButton(shown)
+            if (shown) {
+                val time = getSystemService(AccessibilityManager::class.java)
+                    .getRecommendedTimeoutMillis(5000, AccessibilityManager.FLAG_CONTENT_CONTROLS)
+                strip.postDelayed(rotateButtonGone, time + 500L)
+            }
+        }
+    }
+    private val rotateButtonGone = Runnable { strip.openForRotateButton(false) }
+
     private val permissionChanged = AppOpsManager.OnOpChangedListener { _, _ ->
         mainExecutor.execute { if (running) updateProbe() }
     }
@@ -120,6 +164,7 @@ class StripService : AccessibilityService() {
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
         if (!running) return
+        googleMargin = findGoogleMargin()
         updatePlace()
         updateLook()
     }
@@ -129,7 +174,7 @@ class StripService : AccessibilityService() {
     private fun updateLook() {
         val look = Store.load(this)
         val pictures = if (look.style == Style.OWN) Store.pictures(this) else emptyMap()
-        strip.update(look, Kit(this), pictures, (place?.edge ?: Edge.BOTTOM))
+        strip.update(look, Kit(this), pictures, place?.edge ?: Edge.BOTTOM, blurOn, googleMargin)
     }
 
     private fun updatePlace() {
@@ -137,6 +182,7 @@ class StripService : AccessibilityService() {
         val now = findBar()
         if (now == place) return
         place = now
+        rotateButtonGone.run()
         if (now != null) {
             windows.updateViewLayout(strip, stripParams(now))
             windows.updateViewLayout(glow, glowParams(now))
@@ -149,7 +195,7 @@ class StripService : AccessibilityService() {
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         val show = place != null && barVisible && screenOn && !locked
         strip.visibility = if (show) View.VISIBLE else View.GONE
-        if (!show) glow.visibility = View.GONE
+        if (!show) glow.visibility = View.INVISIBLE
     }
 
     /** Where Google's bar is, also when it is hidden for a moment. Null when there is none. */
@@ -163,6 +209,14 @@ class StripService : AccessibilityService() {
             else -> null
         }
     }
+
+    /** The space Google keeps free at both ends of its bar, read from Google's own app. */
+    private fun findGoogleMargin(): Int = runCatching {
+        val app = "com.google.android.apps.nexuslauncher"
+        val r = packageManager.getResourcesForApplication(app)
+        listOf("taskbar_phone_rounded_corner_content_margin", "taskbar_phone_content_padding")
+            .sumOf { r.getDimensionPixelSize(r.getIdentifier(it, "dimen", app)) }
+    }.getOrElse { dp(34.7f) } // Measured on the Pixel 11 Pro, for when Google renames them.
 
     /**
      * Android does not tell windows above the button bar whether that bar is hidden, for example during
@@ -178,8 +232,7 @@ class StripService : AccessibilityService() {
             return
         }
         val type = LayoutParams.TYPE_APPLICATION_OVERLAY
-        val display = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
-        val context = createDisplayContext(display).createWindowContext(type, null)
+        val context = windowContext(type)
         val view = View(context)
         view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         view.setOnApplyWindowInsetsListener { _, insets ->
@@ -210,9 +263,13 @@ class StripService : AccessibilityService() {
 
     // ---- Windows ----
 
+    private fun display() = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+
+    private fun windowContext(type: Int) = createDisplayContext(display()).createWindowContext(type, null)
+
     private fun dp(v: Float) = Math.round(v * resources.displayMetrics.density)
 
-    private fun stripParams(p: Place) = params(p.edge, p.size, 0, TOUCHABLE, PixelFormat.OPAQUE, "Phone Kit strip")
+    private fun stripParams(p: Place) = params(p.edge, p.size, 0, TOUCHABLE, PixelFormat.TRANSLUCENT, "Phone Kit strip")
     private fun glowParams(p: Place) =
         params(p.edge, dp(GlowView.OUT), p.size, UNTOUCHABLE, PixelFormat.TRANSLUCENT, "Phone Kit glow")
 
@@ -234,6 +291,11 @@ class StripService : AccessibilityService() {
             setCanPlayMoveAnimation(false)
             title = name
         }
+    }
+
+    /** For checking from the computer: adb shell dumpsys activity service nl.phonekit/.StripService */
+    override fun dump(fd: FileDescriptor?, out: PrintWriter, args: Array<out String>?) {
+        out.println("place=$place barVisible=$barVisible blur=$blurOn probe=${probe != null} googleMargin=$googleMargin")
     }
 
     private companion object {
