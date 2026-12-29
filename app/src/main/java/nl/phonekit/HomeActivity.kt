@@ -77,6 +77,7 @@ class HomeActivity : ComponentActivity() {
 
     override fun onDestroy() {
         HomeFront.ready = false
+        Widgets.close()
         if (isFinishing) HomeState.close() // Switched off on the Phone Kit page.
         getSystemService(WallpaperManager::class.java).removeOnColorsChangedListener(wallpaperChanged)
         super.onDestroy()
@@ -117,6 +118,7 @@ class HomeActivity : ComponentActivity() {
         HomeFront.visible = true
         lookAtWallpaper()
         state.check()
+        Widgets.seen(this, true)
     }
 
     override fun onResume() {
@@ -134,7 +136,15 @@ class HomeActivity : ComponentActivity() {
         stopPushing()
         hand.letGo()
         view.left()
+        Widgets.seen(this, false)
         super.onStop()
+    }
+
+    /** Android's own questions about widgets still answer this way. */
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        super.onActivityResult(code, result, data)
+        Widgets.answer(this, code, result)
     }
 
     /** Dark or light, theme colour, text size. */
@@ -142,6 +152,7 @@ class HomeActivity : ComponentActivity() {
         super.onConfigurationChanged(newConfig)
         kit = Kit(this)
         state.check()
+        Widgets.changed(this)
     }
 
     // ---- Google's button bar ----
