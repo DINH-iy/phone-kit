@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.ActivityOptions
 import android.app.KeyguardManager
 import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHeadset
@@ -143,6 +144,7 @@ object ConnectWatcher {
                 addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
                 addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
                 addAction(BluetoothLeAudio.ACTION_LE_AUDIO_CONNECTION_STATE_CHANGED)
+                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             }, Context.RECEIVER_EXPORTED)
         }
         (before - now).forEach(::forget)
@@ -201,11 +203,22 @@ object ConnectWatcher {
     @SuppressLint("MissingPermission")
     private val bluetooth = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
+            // Not every sound and call connection says goodbye when you switch Bluetooth off.
+            if (i.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
+                if (i.getIntExtra(BluetoothAdapter.EXTRA_STATE, 0) != BluetoothAdapter.STATE_OFF) return
+                sound.clear()
+                return devices.forEach(::gone)
+            }
             val d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
             if (d.address !in devices) return
             when (i.action) {
                 BluetoothDevice.ACTION_ACL_CONNECTED -> if (!forSound(d)) connected(d.address, STEADY)
-                BluetoothDevice.ACTION_ACL_DISCONNECTED -> if (!there(d)) gone(d.address)
+                BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                    // Without the link, what went over it is gone too.
+                    val small = i.getIntExtra(BluetoothDevice.EXTRA_TRANSPORT, 0) == BluetoothDevice.TRANSPORT_LE
+                    sound.removeAll { it.first == d.address && (it.second == BluetoothLeAudio.ACTION_LE_AUDIO_CONNECTION_STATE_CHANGED) == small }
+                    if (!there(d)) gone(d.address)
+                }
                 else -> when (i.getIntExtra(BluetoothProfile.EXTRA_STATE, 0)) {
                     BluetoothProfile.STATE_CONNECTED -> {
                         sound += d.address to i.action!!
