@@ -132,6 +132,11 @@ class EdgePanel(private val service: AccessibilityService) {
         if (running) update(again = other)
     }
 
+    /** The button bar has another size or is at another side. */
+    fun moved() {
+        if (running) update()
+    }
+
     /** One of the bottom lines was used. True when the panel took care of it. */
     fun key(key: Key): Boolean {
         val p = panel?.takeIf { !it.leaving } ?: return false

@@ -250,6 +250,7 @@ class StripService : AccessibilityService() {
             windows.updateViewLayout(glow, glowParams(now))
             updateLook()
         }
+        edgePanel?.moved()
         updateVisible()
     }
 
