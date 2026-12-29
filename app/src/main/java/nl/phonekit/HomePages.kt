@@ -91,7 +91,8 @@ fun PageCards(act: HomeActivity, state: HomeState, view: HomeView, places: Place
 
     fun delete(p: DeskPage) {
         val old = now
-        if (p.kind != Kind.OTHER || p.id == old.home) return view.say("This is your main page")
+        if (p.kind == Kind.LEFT) return view.say("This page is for the weather")
+        if (p.kind == Kind.MAIN || p.id == old.home) return view.say("This is your main page")
         val i = old.pages.indexOf(p)
         val gone = old.on(p.id)
         state.change(gone.fold(old) { d, i -> d.remove(i) }.let { it.copy(pages = it.pages - p) })

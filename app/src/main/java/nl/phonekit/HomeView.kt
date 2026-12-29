@@ -49,7 +49,7 @@ class HomeView(private val state: HomeState) {
     /** Changes every quarter of an hour, but only when the home screen comes into view. The weather is drawn again then. */
     var quarter by mutableLongStateOf(0L)
         private set
-    var clock24 = true
+    var clock24 by mutableStateOf(true)
         private set
     var weatherAllowed by mutableStateOf(false)
         private set
