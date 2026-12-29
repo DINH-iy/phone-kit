@@ -10,13 +10,13 @@ import android.content.IntentFilter
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.ColorFilter
 import android.graphics.Paint
-import android.graphics.Region
+import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.graphics.fonts.Font
-import android.graphics.fonts.FontFamily
 import android.hardware.display.DisplayManager
 import android.os.Binder
 import android.os.Handler
@@ -33,19 +33,27 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
-import android.widget.FrameLayout
 import android.widget.TextView
 import java.io.FileDescriptor
 import java.io.PrintWriter
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Our own Clear all button in Google's recent apps. A tap on it presses Google's Clear all, which is hidden at the
  * far end. That needs the right to read the screen, so this is a separate service that is off until the user
  * switches it on. How little it uses that right:
  * - Android only tells it the names of the launcher's screens, nothing about other apps.
- * - It reads nothing until the button is tapped. [pressGoogles] is the only place that reads.
- * - There it looks up one button by its id, in the one window our button hangs on. Nothing is kept or logged.
+ * - It only looks for one thing, by its id: Google's own Clear all button, in the recent apps screen. Once when that
+ *   opens, because without that button there is nothing to clear, and once when ours is tapped. [googles] is the only
+ *   place that reads. Nothing is kept or logged.
  */
 class ClearAllService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
@@ -61,6 +69,8 @@ class ClearAllService : AccessibilityService() {
     private var waitUntil = 0L
     private var tapped = 0L
     private var lastTap = "none"
+    private val scope = MainScope()
+    private var looking: Job? = null
 
     override fun onServiceConnected() {
         if (running === this) return
@@ -77,6 +87,7 @@ class ClearAllService : AccessibilityService() {
         }
         hide()
         throwAway()
+        scope.cancel()
         super.onDestroy()
     }
 
@@ -96,7 +107,25 @@ class ClearAllService : AccessibilityService() {
             hide()
         } else if (now >= waitUntil) {
             turns = e.className == "com.android.quickstep.RecentsActivity"
-            show(e.windowId)
+            look(e)
+        }
+    }
+
+    /** Shows our button as soon as Google's is there. With no apps to clear there is none. */
+    private fun look(e: AccessibilityEvent) {
+        val id = e.windowId
+        if (id == window) return show(id)
+        looking?.cancel()
+        val opened = AccessibilityEvent(e) // Android uses the other one again.
+        looking = scope.launch {
+            val found = withContext(Dispatchers.IO) {
+                withTimeoutOrNull(PATIENCE) {
+                    val recents = opened.source
+                    while (googles(recents) == null) delay(30)
+                    true
+                }
+            }
+            if (found == true) show(id)
         }
     }
 
@@ -140,6 +169,7 @@ class ClearAllService : AccessibilityService() {
     }
 
     private fun hide() {
+        looking?.cancel()
         stopTap()
         handler.removeCallbacks(stillOpen)
         window = NONE
@@ -154,11 +184,14 @@ class ClearAllService : AccessibilityService() {
     /** Only a different colour or size needs a new button. */
     private fun current(): SurfaceControlViewHost {
         val kit = Kit(this)
-        val now = resources.configuration.run { listOf(kit.accent, kit.onAccent, densityDpi, fontScale) }
+        // The same colours as Google's own buttons there.
+        val back = getColor(if (kit.dark) android.R.color.system_surface_bright_dark else android.R.color.system_surface_bright_light)
+        val words = getColor(if (kit.dark) android.R.color.system_on_surface_dark else android.R.color.system_on_surface_light)
+        val now = resources.configuration.run { listOf(back, words, densityDpi, fontScale) }
         button?.let { if (made == now) return it }
         throwAway()
         made = now
-        return build(kit).also {
+        return build(back, words).also {
             button = it
             surface = it.surfacePackage?.surfaceControl
         }
@@ -172,11 +205,11 @@ class ClearAllService : AccessibilityService() {
         surface = null
     }
 
-    private fun build(kit: Kit): SurfaceControlViewHost {
+    private fun build(back: Int, words: Int): SurfaceControlViewHost {
         val display = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
         val context = createDisplayContext(display)
             .createWindowContext(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null)
-        val view = ClearAllButton(context, kit, ::tap)
+        val view = ClearAllButton(context, back, words, ::tap)
         view.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         return SurfaceControlViewHost(context, display, Binder()).apply {
             // Not focusable, otherwise it takes the keyboard focus away from Google's screen.
@@ -194,14 +227,14 @@ class ClearAllService : AccessibilityService() {
         if (m.bounds.width() > m.bounds.height() && !turns) return null
         val bar = m.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars())
         val side = v.dp(16f)
-        val w = v.measuredWidth - 2 * v.room
+        val w = v.measuredWidth
         val x = when {
             bar.right > 0 -> m.bounds.width() - bar.right - side - w
             bar.left > 0 -> bar.left + side
             else -> (m.bounds.width() - w) / 2
         }
-        val y = m.bounds.height() - bar.bottom - v.dp(15f) - (v.measuredHeight - 2 * v.room)
-        return (x - v.room).toFloat() to (y - v.room).toFloat()
+        val y = m.bounds.height() - bar.bottom - v.dp(if (bar.bottom > 0) 22f else 15f) - v.measuredHeight
+        return x.toFloat() to y.toFloat()
     }
 
     // ---- The tap ----
@@ -241,14 +274,15 @@ class ClearAllService : AccessibilityService() {
     }
 
     /**
-     * The only place that reads from the screen, and only during a tap. [window] was named by Google's launcher
+     * Google's Clear all button. The only place that reads from the screen. [recents] was named by Google's launcher
      * itself, and that is checked once more before looking for the button.
      */
+    private fun googles(recents: AccessibilityNodeInfo?): AccessibilityNodeInfo? =
+        recents?.takeIf { it.packageName == LAUNCHER }?.findAccessibilityNodeInfosByViewId("$LAUNCHER:id/clear_all")?.firstOrNull()
+
     private fun pressGoogles(): Boolean {
         if (tapped == 0L || window == NONE) return false
-        val root = windows.find { it.id == window }?.getRoot(0) ?: return false
-        if (root.packageName != LAUNCHER) return false
-        val clear = root.findAccessibilityNodeInfosByViewId("$LAUNCHER:id/clear_all").firstOrNull() ?: return false
+        val clear = googles(windows.find { it.id == window }?.getRoot(0)) ?: return false
         if (!clear.isClickable) {
             clear.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
             clear.refresh()
@@ -272,51 +306,48 @@ class ClearAllService : AccessibilityService() {
     }
 }
 
-/** The button from the design, with [room] around it for its shadow. */
+/** Looks like Google's own buttons above it: same colours, letters and height. */
 @SuppressLint("ViewConstructor", "SetTextI18n")
-private class ClearAllButton(context: Context, kit: Kit, press: () -> Unit) : FrameLayout(context) {
-    val room = dp(20f)
-    private val round = dp(28f).toFloat()
-    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = kit.accent
-        setShadowLayer(dp(14f).toFloat(), 0f, dp(4f).toFloat(), Kit.fade(0xFF000000.toInt(), .35f))
-    }
-    private val label = object : TextView(context) {
-        override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
-    }
-
+private class ClearAllButton(context: Context, back: Int, words: Int, press: () -> Unit) : TextView(context) {
     init {
-        setWillNotDraw(false)
-        setPadding(room, room, room, room)
-        clipToPadding = false
-        label.text = "Clear all"
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-        label.setTextColor(kit.onAccent)
-        label.typeface = semiBold(context)
-        label.gravity = Gravity.CENTER
-        label.minHeight = dp(56f)
-        label.setPadding(dp(40f), 0, dp(40f), 0)
-        label.defaultFocusHighlightEnabled = false
-        val pill = GradientDrawable().apply { setColor(kit.accent); cornerRadius = round }
-        label.background = RippleDrawable(ColorStateList.valueOf(Kit.fade(kit.onAccent, .2f)), pill, null)
-        label.setOnClickListener { press() }
-        addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        text = "Clear all"
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        setTextColor(words)
+        typeface = Typeface.create("google-sans-text-medium", Typeface.NORMAL)
+        gravity = Gravity.CENTER
+        minHeight = dp(48f)
+        setPadding(dp(16f), 0, dp(18f), 0)
+        val cross = Cross(words, dp(20f), dp(1.8f).toFloat())
+        cross.setBounds(0, 0, dp(20f), dp(20f))
+        setCompoundDrawables(cross, null, null, null)
+        compoundDrawablePadding = dp(8f)
+        defaultFocusHighlightEnabled = false
+        val pill = GradientDrawable().apply { setColor(back); cornerRadius = dp(28f).toFloat() }
+        background = RippleDrawable(ColorStateList.valueOf(Kit.fade(words, .16f)), pill, null)
+        setOnClickListener { press() }
     }
 
     fun dp(v: Float) = (v * resources.displayMetrics.density).roundToInt()
 
-    override fun onDraw(c: Canvas) = c.drawRoundRect(
-        label.left.toFloat(), label.top.toFloat(), label.right.toFloat(), label.bottom.toFloat(), round, round, shadow,
-    )
+    override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
 
-    /** The shadow is not part of the button: touching there still reaches Google's screen. */
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        super.onLayout(changed, l, t, r, b)
-        rootSurfaceControl?.setTouchableRegion(Region(label.left, label.top, label.right, label.bottom))
-    }
+    private class Cross(color: Int, private val size: Int, width: Float) : Drawable() {
+        private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            strokeWidth = width
+            strokeCap = Paint.Cap.ROUND
+        }
 
-    private fun semiBold(c: Context): Typeface {
-        val font = Font.Builder(c.resources, R.font.figtree).setWeight(600).setFontVariationSettings("'wght' 600").build()
-        return Typeface.CustomFallbackBuilder(FontFamily.Builder(font).build()).build()
+        override fun draw(c: Canvas) {
+            val a = size * .24f
+            val b = size - a
+            c.drawLine(a, a, b, b, pen)
+            c.drawLine(b, a, a, b, pen)
+        }
+
+        override fun setAlpha(alpha: Int) = Unit
+        override fun setColorFilter(filter: ColorFilter?) = Unit
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 }
