@@ -43,6 +43,7 @@ class StripService : AccessibilityService() {
     private lateinit var glow: GlowView
     private lateinit var edge: EdgeView
     private lateinit var parts: SharedPreferences
+    private var edgePanel: EdgePanel? = null
     private var running = false
 
     private var probe: View? = null
@@ -53,6 +54,7 @@ class StripService : AccessibilityService() {
     private var screenOn = false
     private var blurOn = true
     private var googleMargin = 0
+    private var keyboards = false
 
     private data class Place(val edge: Edge, val size: Int)
     private var place: Place? = null
@@ -79,7 +81,10 @@ class StripService : AccessibilityService() {
         Store.prefs(this).registerOnSharedPreferenceChangeListener(lookChanged)
         parts = Switches.prefs(this)
         parts.registerOnSharedPreferenceChangeListener(partsChanged)
-        registerReceiver(power, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) })
+        registerReceiver(power, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_UNLOCKED)
+        })
         // DISPLAY_CHANGED covers turning the phone, but not refresh rate changes, which happen all the time.
         getSystemService(DisplayManager::class.java).registerDisplayListener(
             mainExecutor, DisplayManager.EVENT_TYPE_DISPLAY_CHANGED or DisplayManager.EVENT_TYPE_DISPLAY_STATE, screen,
@@ -102,6 +107,8 @@ class StripService : AccessibilityService() {
             running = false
             HomeFront.changed = null
             ConnectWatcher.stop()
+            edgePanel?.detach()
+            edgePanel = null
             Store.prefs(this).unregisterOnSharedPreferenceChangeListener(lookChanged)
             parts.unregisterOnSharedPreferenceChangeListener(partsChanged)
             unregisterReceiver(power)
@@ -127,6 +134,7 @@ class StripService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     private fun press(key: Key) {
+        if (edgePanel?.key(key) == true) return // The side panel was open, and going back closed it.
         performGlobalAction(
             when (key) {
                 Key.RECENTS -> GLOBAL_ACTION_RECENTS
@@ -149,10 +157,15 @@ class StripService : AccessibilityService() {
         }
     }
 
-    /** For when you switch the screen off and on again so quickly that it never really went off. */
+    /**
+     * For when you switch the screen off and on again so quickly that it never really went off. And for the first
+     * unlock after a restart: some keyboards are only there from then on.
+     */
     private val power = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            if (running) updateVisible()
+            if (!running) return
+            if (i.action == Intent.ACTION_USER_UNLOCKED) updateLook()
+            updateVisible()
         }
     }
 
@@ -210,6 +223,11 @@ class StripService : AccessibilityService() {
         stripOn = Switches.on(this, Part.STRIP)
         // Without our lines the home screen has to leave Google's bar alone.
         HomeFront.changed = if (stripOn) ::homeChanged else null
+        val panel = edgePanel
+        if (!Switches.on(this, Part.EDGE)) {
+            panel?.detach()
+            edgePanel = null
+        } else if (panel == null) edgePanel = EdgePanel(this).apply { attach() }
         updateVisible()
         if (Switches.on(this, Part.CONNECT)) ConnectWatcher.start(this) else ConnectWatcher.stop()
     }
@@ -233,7 +251,12 @@ class StripService : AccessibilityService() {
     private fun updateLook() {
         val look = Store.load(this)
         val pictures = if (look.style == Style.OWN) Store.pictures(this) else emptyMap()
-        strip.update(look, Kit(this), pictures, place?.edge ?: Edge.BOTTOM, blurOn, googleMargin, severalKeyboards())
+        val several = severalKeyboards()
+        strip.update(look, Kit(this), pictures, place?.edge ?: Edge.BOTTOM, blurOn, googleMargin, several)
+        if (several != keyboards) {
+            keyboards = several
+            updateVisible() // For the side panel, see there.
+        }
     }
 
     /** Counts languages too, but not voice typing. Google only shows its switch button when there is a choice. */
@@ -256,6 +279,7 @@ class StripService : AccessibilityService() {
             windows.updateViewLayout(edge, edgeParams(now))
             updateLook()
         }
+        edgePanel?.moved()
         updateVisible()
     }
 
@@ -292,16 +316,17 @@ class StripService : AccessibilityService() {
         if (lit && !screenOn) unlockSoonSince = SystemClock.uptimeMillis()
         screenOn = lit
         val home = HomeFront.visible
+        // When our home screen gets hold of Google's bar, the lock screen is already on its way out.
+        val waits = locked && !HomeFront.barGone
         val now = when {
             !stripOn || !lit -> Mode.GONE
-            // When our home screen gets hold of Google's bar, the lock screen is already on its way out.
-            locked && !HomeFront.barGone -> Mode.LOCKED
+            waits -> Mode.LOCKED
             place == null -> Mode.GONE
             // On our own home screen Google's bar is hidden, but the lines stay.
             barVisible || peeking || home -> Mode.SHOWN
             else -> Mode.FULL_SCREEN
         }
-        if (now == Mode.LOCKED) checkLockSoon() else strip.removeCallbacks(lockCheck)
+        if (lit && waits && (stripOn || edgePanel != null)) checkLockSoon() else strip.removeCallbacks(lockCheck)
         // The probe is not told when our home screen hides the bar, coming from an app that hides windows like that.
         val bar = barVisible && !HomeFront.barGone
         strip.onWallpaper = home && !HomeFront.light && !bar
@@ -313,12 +338,15 @@ class StripService : AccessibilityService() {
             place?.let { windows.updateViewLayout(strip, stripParams(it)) }
         }
         // On our own home screen there is only something to cover while that bar comes or goes.
-        strip.cover(on = now == Mode.SHOWN && (bar || peeking || home && HomeFront.barFading), sliding = peeking)
+        val cover = now == Mode.SHOWN && (bar || peeking || home && HomeFront.barFading)
+        strip.cover(on = cover, sliding = peeking)
         strip.visibility = if (now == Mode.GONE) View.GONE else View.VISIBLE
         if (now != Mode.SHOWN) glow.visibility = View.INVISIBLE
         // It has to stay while the finger is down, or Android ends the swipe.
         val busy = now == Mode.SHOWN && finger && edge.visibility == View.VISIBLE
         edge.visibility = if (now == Mode.FULL_SCREEN || busy) View.VISIBLE else View.GONE
+        // With several keyboards the lines need all of Android's blurs while they cover Google's buttons.
+        edgePanel?.visible(lit && !waits, google = bar && place != null, lines = now == Mode.SHOWN, blur = !(cover && keyboards))
     }
 
     /**
@@ -503,7 +531,7 @@ class StripService : AccessibilityService() {
 
     /** For checking from the computer: adb shell dumpsys activity service nl.phonekit/.StripService */
     override fun dump(fd: FileDescriptor?, out: PrintWriter, args: Array<out String>?) {
-        out.println("strip=$stripOn place=$place barVisible=$barVisible blur=$blurOn probe=${probe != null} googleMargin=$googleMargin keyboards=${severalKeyboards()} screenOn=$screenOn mode=$mode")
+        out.println("strip=$stripOn panel=${edgePanel != null} place=$place barVisible=$barVisible blur=$blurOn probe=${probe != null} googleMargin=$googleMargin keyboards=${severalKeyboards()} screenOn=$screenOn mode=$mode")
     }
 
     private companion object {

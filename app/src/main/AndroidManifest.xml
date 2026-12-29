@@ -72,6 +72,14 @@
             android:autoRemoveFromRecents="true"
             android:exported="false"
             android:taskAffinity="nl.phonekit.icon" />
+        <!-- Opens from the ruler in the side panel. -->
+        <activity
+            android:name=".CalibrateActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:taskAffinity="" />
 
         <service
             android:name=".StripService"

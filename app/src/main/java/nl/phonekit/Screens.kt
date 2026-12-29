@@ -88,7 +88,7 @@ fun Permission(name: String, why: String, drawing: String, allowed: Boolean, all
 
 /** The top of a settings page. */
 @Composable
-fun Title(name: String, back: () -> Unit) = Row(Modifier.padding(start = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+fun Title(name: String, back: () -> Unit, gap: Int = 12) = Row(Modifier.padding(start = 10.dp, bottom = gap.dp), verticalAlignment = Alignment.CenterVertically) {
     Box(
         Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = back).semantics { contentDescription = "Back" },
         Alignment.Center,
