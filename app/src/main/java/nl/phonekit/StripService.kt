@@ -81,11 +81,13 @@ class StripService : AccessibilityService() {
         updateProbe()
         updateLook()
         updateVisible()
+        ConnectWatcher.start(this)
     }
 
     override fun onDestroy() {
         if (running) {
             running = false
+            ConnectWatcher.stop()
             Store.prefs(this).unregisterOnSharedPreferenceChangeListener(lookChanged)
             unregisterReceiver(screen)
             getSystemService(DisplayManager::class.java).unregisterDisplayListener(turned)
