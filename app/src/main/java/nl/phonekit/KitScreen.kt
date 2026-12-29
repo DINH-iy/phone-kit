@@ -38,7 +38,10 @@ object Switches {
     fun set(c: Context, part: Part, on: Boolean) = prefs(c).edit().putBoolean(part.name, on).apply()
 }
 
-/** The page with all parts of Phone Kit: a tap opens the settings of a part, the switch turns it on or off. */
+/**
+ * The page with all parts of Phone Kit: a tap opens the settings of a part, the switch turns it on or off. For a part
+ * without settings a tap does the same as the switch.
+ */
 @Composable
 fun KitScreen(
     access: Boolean, back: () -> Unit, buttons: () -> Unit, edge: () -> Unit, connect: () -> Unit, permissions: () -> Unit,
@@ -84,6 +87,8 @@ fun PartRow(
 ) {
     val kit = LocalKit.current
     val status = if (!allowed) "Needs permission" else if (on) "On" else "Off"
+    val press = open ?: { if (allowed) change(!on) else fix() }
+    val does = if (open != null) "open settings" else if (!allowed) "fix" else if (on) "switch off" else "switch on"
     Row(
         Modifier.fillMaxWidth().heightIn(min = 84.dp).clip(RoundedCornerShape(28.dp)).background(Color(kit.card))
             .padding(start = 8.dp, end = 16.dp),
@@ -91,7 +96,7 @@ fun PartRow(
     ) {
         Row(
             Modifier.weight(1f).heightIn(min = 68.dp).clip(RoundedCornerShape(20.dp))
-                .then(if (open == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "open settings", onClick = open))
+                .clickable(role = Role.Button, onClickLabel = does, onClick = press)
                 .padding(horizontal = 8.dp),
             Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
         ) {
