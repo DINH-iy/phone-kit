@@ -251,9 +251,7 @@ class StripService : AccessibilityService() {
         if (HomeFront.barGone) {
             peeking = false
             strip.removeCallbacks(peekOver)
-        } else if (probe != null) {
-            barVisible = barShows()
-        }
+        } else lookAtBar()
         updateVisible()
         if (!HomeFront.visible) askAgain()
     }
@@ -293,13 +291,28 @@ class StripService : AccessibilityService() {
         updateVisible()
     }
 
-    /** Only asks the one thing that can have changed. The screen going off is always told in time. */
-    private val lockCheck = Runnable { if (locked()) checkLockSoon() else updateVisible() }
+    /** Only asks the things that can have changed. The screen going off is always told in time. */
+    private val lockCheck = Runnable {
+        val now = SystemClock.uptimeMillis()
+        if (locked() && (!stripOn || now - barAsked < 45 || barShows().also { barAsked = now } == overLock)) checkLockSoon()
+        else {
+            overLock = !overLock // Only counts while the phone is locked.
+            updateVisible()
+        }
+    }
 
     private fun checkLockSoon() {
         strip.removeCallbacks(lockCheck)
-        if (!dreaming) strip.postDelayed(lockCheck, if (SystemClock.uptimeMillis() - unlockSoonSince < 15_000) 16 else 250)
+        val soon = SystemClock.uptimeMillis() - unlockSoonSince < 15_000
+        if (!dreaming) strip.postDelayed(lockCheck, if (!soon) 250 else if (overLock) 100 else 16)
     }
+
+    /**
+     * The phone is locked, but Google's buttons are there: an app is over the lock screen, like the camera or a call, or
+     * you are typing your PIN. Then the lines are there too. The lock screen itself has no buttons.
+     */
+    private var overLock = false
+    private var barAsked = 0L
 
     private fun locked() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
@@ -343,19 +356,25 @@ class StripService : AccessibilityService() {
         if (lit && !screenOn) unlockSoonSince = SystemClock.uptimeMillis()
         screenOn = lit
         val home = HomeFront.visible
+        if (!locked || !lit) overLock = false
         // When our home screen gets hold of Google's bar, the lock screen is already on its way out.
-        val waits = dreaming || locked && !HomeFront.barGone
+        val shut = dreaming || locked && !HomeFront.barGone
+        val waits = shut && (dreaming || !overLock)
+        if (lookLater && lit && !shut) {
+            lookLater = false
+            askAgain()
+        }
         val now = when {
             !stripOn || !lit -> Mode.GONE
             waits -> Mode.LOCKED
             place == null -> Mode.GONE
             // On our own home screen Google's bar is hidden, but the lines stay.
-            barVisible || peeking || home -> Mode.SHOWN
+            barVisible || peeking || home || overLock -> Mode.SHOWN
             else -> Mode.FULL_SCREEN
         }
-        if (lit && waits && (stripOn || edgePanel != null)) checkLockSoon() else strip.removeCallbacks(lockCheck)
+        if (lit && shut && (stripOn || edgePanel != null)) checkLockSoon() else strip.removeCallbacks(lockCheck)
         // The probe is not told when our home screen hides the bar, coming from an app that hides windows like that.
-        val bar = barVisible && !HomeFront.barGone
+        val bar = (barVisible || overLock) && !HomeFront.barGone
         strip.onWallpaper = home && !HomeFront.light && !bar
         // Our own home screen hides the bar at once. Other apps can also do it while they still open on top of that.
         val inApp = !HomeFront.barGone && (now == Mode.SHOWN || now == Mode.FULL_SCREEN)
@@ -385,7 +404,7 @@ class StripService : AccessibilityService() {
         val busy = now == Mode.SHOWN && finger && edge.visibility == View.VISIBLE
         edge.visibility = if (now == Mode.FULL_SCREEN || busy) View.VISIBLE else View.GONE
         // With several keyboards the lines need all of Android's blurs while they cover Google's buttons.
-        edgePanel?.visible(lit && !waits, google = bar && place != null, lines = now == Mode.SHOWN, blur = !(cover && keyboards))
+        edgePanel?.visible(lit && !shut, google = bar && place != null, lines = now == Mode.SHOWN, blur = !(cover && keyboards))
     }
 
     /**
@@ -410,15 +429,24 @@ class StripService : AccessibilityService() {
      */
     private fun askForBar() {
         if (!running) return
-        if (probe != null && !HomeFront.barGone) {
-            barVisible = barShows()
-            if (barVisible != probeSaid) {
-                removeProbe()
-                updateProbe()
-            }
+        if (!HomeFront.barGone && lookAtBar() && barVisible != probeSaid) {
+            removeProbe()
+            updateProbe()
         }
         updateVisible()
     }
+
+    /**
+     * The lock screen has no bar, and that says nothing about the app behind it. So then this waits until the phone is
+     * unlocked. False when there was nothing to see.
+     */
+    private fun lookAtBar(): Boolean {
+        if (probe == null) return false
+        lookLater = !screenOn || dreaming || locked()
+        if (!lookLater) barVisible = barShows()
+        return !lookLater
+    }
+    private var lookLater = false
     private fun barShows() = windows.maximumWindowMetrics.windowInsets.isVisible(WindowInsets.Type.navigationBars())
     private val ask = Runnable { askForBar() }
 
