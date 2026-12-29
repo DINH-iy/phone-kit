@@ -2,8 +2,9 @@ package nl.phonekit
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlin.math.roundToInt
 
-/** The three panels behind the handle, with their drawings for the switcher. */
+/** The three panels behind the handle, with their drawings for the menu that changes between them. */
 enum class Pane(val label: String, val drawing: String) {
     APPS(
         "Apps", "M6 4H8.5A2 2 0 0 1 10.5 6V8.5A2 2 0 0 1 8.5 10.5H6A2 2 0 0 1 4 8.5V6A2 2 0 0 1 6 4Z" +
@@ -24,27 +25,35 @@ enum class Tool(val label: String) {
 
 /** Colours for the handle. */
 enum class Shade(val label: String) {
-    THEME("Theme colour"), DARK("Theme shade 1"), DEEP("Theme shade 2"), MEDIUM("Theme shade 3"),
-    LIGHT("Theme shade 4"), WHITE("White");
+    AUTO("Automatic"), THEME("Theme colour"), DARK("Theme shade 1"), DEEP("Theme shade 2"), MEDIUM("Theme shade 3"),
+    WHITE("White");
 
-    fun color(c: Context, kit: Kit) = when (this) {
-        THEME, LIGHT -> kit.theme
+    /** Automatic is [light] on something dark and dark on something light. */
+    fun color(c: Context, kit: Kit, light: Boolean) = when (this) {
+        AUTO -> if (light) android.graphics.Color.WHITE else BLACK
+        THEME -> kit.theme
         DARK -> c.getColor(android.R.color.system_accent1_700)
         DEEP -> kit.tint(Tint.DEEP, 0)
         MEDIUM -> kit.tint(Tint.MEDIUM, 0)
         WHITE -> android.graphics.Color.WHITE
+    }
+
+    companion object {
+        const val BLACK = 0xFF1F1F1F.toInt()
     }
 }
 
 /** Everything that can be set on the Edge Panel screen. */
 data class EdgeLook(
     val right: Boolean = true,
+    /** Off means that the handle can't be seen. It still works. */
+    val shown: Boolean = true,
     /** 0 is high, 100 is low. */
     val height: Int = 59,
     /** Of the visible bar, in dp. */
-    val length: Int = 88,
-    val opacity: Int = 85,
-    val shade: Shade = Shade.THEME,
+    val length: Int = 140,
+    val opacity: Int = 60,
+    val shade: Shade = Shade.AUTO,
     val tools: Set<Tool> = Tool.entries.toSet(),
 ) {
     /** The touch area sticks out 12 dp above and below the bar. */
@@ -52,6 +61,11 @@ data class EdgeLook(
 
     /** Top of the touch area as a part of the screen above the strip, as in the design: 108 to 668 of 867 dp. */
     val top get() = (108 + height * 5.6f) / 867
+
+    companion object {
+        /** The other way around, for when the handle was moved by hand. */
+        fun heightAt(top: Float) = ((top * 867 - 108) / 5.6f).roundToInt()
+    }
 }
 
 object EdgeStore {
@@ -60,18 +74,25 @@ object EdgeStore {
     fun load(c: Context): EdgeLook = prefs(c).run {
         val d = EdgeLook()
         val off = getStringSet("tools_off", null).orEmpty()
+        // The handle first was a wide bar. Whoever never changed that gets the thin line.
+        val first = !contains("shown")
         EdgeLook(
             right = getBoolean("right", d.right),
+            shown = getBoolean("shown", d.shown),
             height = getInt("height", d.height),
-            length = getInt("length", d.length),
-            opacity = getInt("opacity", d.opacity),
-            shade = Shade.entries.find { it.name == getString("shade", null) } ?: d.shade,
+            length = getInt("length", d.length).let { if (first && it == 88) d.length else it },
+            opacity = getInt("opacity", d.opacity).let { if (first && it == 85) d.opacity else it },
+            shade = when (val s = getString("shade", null)) {
+                "THEME" -> if (first) d.shade else Shade.THEME
+                "LIGHT" -> Shade.THEME // It was the same colour.
+                else -> Shade.entries.find { it.name == s } ?: d.shade
+            },
             tools = Tool.entries.filter { it.name !in off }.toSet(),
         )
     }
 
     fun save(c: Context, l: EdgeLook) = prefs(c).edit()
-        .putBoolean("right", l.right)
+        .putBoolean("right", l.right).putBoolean("shown", l.shown)
         .putInt("height", l.height).putInt("length", l.length).putInt("opacity", l.opacity)
         .putString("shade", l.shade.name)
         .putStringSet("tools_off", Tool.entries.filter { it !in l.tools }.map { it.name }.toSet())
@@ -99,6 +120,12 @@ object EdgeStore {
     var Context.panelApps: List<String>?
         get() = prefs(this).getString("apps", null)?.split(' ')?.filter { it.isNotEmpty() }
         set(v) = prefs(this).edit().putString("apps", v?.joinToString(" ")).apply()
+
+    /** The quick buttons, as the names of [Quick]. */
+    var Context.quickButtons: List<String>
+        get() = prefs(this).getString("quick", null)?.split(' ')?.filter { it.isNotEmpty() }
+            ?: listOf(Quick.FLASHLIGHT, Quick.SOUND, Quick.SCREENSHOT, Quick.LOCK).map { it.name }
+        set(v) = prefs(this).edit().putString("quick", v.joinToString(" ")).apply()
 
     /**
      * How many pixels are in one centimetre. 63 dp until the ruler is calibrated. It is kept as a part of the screen

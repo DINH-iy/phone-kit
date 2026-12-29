@@ -347,7 +347,7 @@ private fun LazyListScope.packIcons(
                 packs.forEach { p ->
                     Swatch(p.label, p.id == chosen, { open(p) }, Modifier.width(48.dp), around = true) {
                         val c = LocalContext.current
-                        val icon = packPicture(p.id, 32) { runCatching { IconPainter(it, 0f).plain(c.packageManager.getApplicationIcon(p.id)) }.getOrNull() }
+                        val icon = packPicture(p.id, 32) { runCatching { IconPainter(it).plain(c.packageManager.getApplicationIcon(p.id)) }.getOrNull() }
                         icon?.let { Image(it, null, Modifier.fillMaxSize()) }
                     }
                 }

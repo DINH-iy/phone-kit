@@ -293,15 +293,23 @@ class RulerTool(c: Context, private val kit: Kit, private val right: Boolean, ca
 
     init {
         setWillNotDraw(false)
-        val unit = TurnedWords(c, "", 15f, 600, kit.text)
-        fun name() {
-            unit.words = if (context.inches) "inch" else "cm"
-            unit.stateDescription = unit.words
+        val cm = TurnedWords(c, "cm", 15f, 600, kit.text)
+        val inch = TurnedWords(c, "inch", 15f, 600, kit.text)
+        fun choose(inches: Boolean) {
+            context.inches = inches
+            for (key in listOf(cm, inch)) {
+                val on = (key == inch) == inches
+                key.isSelected = on
+                key.shape(if (on) kit.accent else 0, 24f).color(if (on) kit.onAccent else kit.text)
+            }
             invalidate()
         }
-        name()
+        choose(c.inches)
+        val units = Stack(c, 0f).shape(kit.onPanel, 24f)
+        units.put(cm.button("Centimetres") { choose(false) }, px(48f), px(56f))
+        units.put(inch.button("Inches") { choose(true) }, px(48f), px(56f))
         val keys = Stack(c, 14f)
-        keys.put(unit.shape(kit.onPanel, 24f).button("Switch unit") { context.inches = !context.inches; name() }, px(48f), px(100f))
+        keys.put(units)
         keys.put(TurnedWords(c, "Calibrate", 15f, 600, kit.text).shape(kit.onPanel, 24f).button("Calibrate") { calibrate() }, px(48f), px(112f))
         addView(keys, LayoutParams(px(48f), LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or if (right) Gravity.LEFT else Gravity.RIGHT).apply {
             setMargins(px(16f), 0, px(16f), px(20f))
@@ -311,7 +319,7 @@ class RulerTool(c: Context, private val kit: Kit, private val right: Boolean, ca
     override fun onDraw(canvas: Canvas) {
         val inches = context.inches
         val parts = if (inches) 16 else 10
-        val step = context.pixelsPerCm * (if (inches) 160f / 63 else 1f) / parts
+        val step = context.pixelsPerCm * (if (inches) 2.54f else 1f) / parts
         paint.typeface = figtree(context, 500)
         paint.textSize = 19 * dp // Not bigger with a bigger font: the numbers have to stay between the marks.
         var i = 0

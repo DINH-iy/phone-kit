@@ -12,4 +12,6 @@
         <item name="android:enforceNavigationBarContrast">false</item>
     </style>
     <color name="screen">#F8F8F8</color>
+    <color name="card">#E9E9E9</color>
+    <color name="quiet">#555555</color>
 </resources>

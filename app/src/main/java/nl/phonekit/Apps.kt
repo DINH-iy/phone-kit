@@ -38,13 +38,13 @@ object Apps {
  * changes everywhere.
  */
 object AppIcons {
-    /** Slow: call it away from the main thread and keep the result. */
-    fun draw(c: Context, app: App, size: Int, kit: Kit): Bitmap {
+    /** Slow: call it away from the main thread and keep the result. [small] is for the icons on a closed folder. */
+    fun draw(c: Context, app: App, size: Int, kit: Kit, small: Boolean = false): Bitmap {
         watch(c)
         val before = updates.get()
-        val key = "${app.key} $size ${kit.tile} ${kit.icon} ${IconChoices.saved(c, app)}"
+        val key = "${app.key} $size $small ${kit.tile} ${kit.icon} ${IconChoices.saved(c, app)}"
         kept[key]?.let { return it }
-        val made = make(c, app, IconPainter(size, c.resources.displayMetrics.density), kit)
+        val made = make(c, app, IconPainter(size, small), kit)
         // An app that was updated in the meantime is drawn again next time.
         if (before == updates.get()) kept.put(key, made)
         return made

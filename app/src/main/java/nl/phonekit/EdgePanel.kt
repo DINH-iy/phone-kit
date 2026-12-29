@@ -5,6 +5,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks
 import android.content.Context
@@ -14,15 +15,21 @@ import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.media.AudioManager
+import android.net.Uri
 import android.os.IBinder
 import android.os.UserManager
+import android.provider.Settings
+import android.view.Display
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
@@ -36,6 +43,7 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import androidx.core.view.ViewCompat
 import nl.phonekit.EdgeStore.pane
 import nl.phonekit.EdgeStore.tool
 import java.util.function.Consumer
@@ -65,6 +73,8 @@ class EdgePanel(private val service: AccessibilityService) {
     private var blurOn = true
     private val blur get() = blurLeft && blurOn
     private var free = Rect()
+    /** Whether our own home screen is there, with nothing light over the wallpaper. The handle is white on it, like the lines. */
+    private var wallpaper = false
 
     // ---- For StripService ----
 
@@ -123,12 +133,14 @@ class EdgePanel(private val service: AccessibilityService) {
      * when the lines need all of Android's blurs themselves. The panel is then solid.
      */
     fun visible(show: Boolean, google: Boolean, lines: Boolean, blur: Boolean) {
-        if (show == awake && google == this.google && lines == this.lines && blur == blurLeft) return
+        val home = lines && HomeFront.visible && !HomeFront.light
+        if (show == awake && google == this.google && lines == this.lines && blur == blurLeft && home == wallpaper) return
         val other = blur != blurLeft || lines != this.lines
         awake = show
         this.google = google
         this.lines = lines
         blurLeft = blur
+        wallpaper = home
         if (running) update(again = other)
     }
 
@@ -193,7 +205,7 @@ class EdgePanel(private val service: AccessibilityService) {
         val old = handle
         if (!awake && old == null) return
         val h = old ?: HandleView(service, this)
-        h.update(look, Kit(service))
+        h.update(look, Kit(service), wallpaper)
         if (old != null) windows.updateViewLayout(h, handleParams())
         else if (add(h, handleParams())) handle = h
         showHandle()
@@ -213,11 +225,49 @@ class EdgePanel(private val service: AccessibilityService) {
         return all
     }
 
-    private fun handleParams() = params(dp(14f), min(dp(look.touch.toFloat()), freeSpace(bar = true).height()), "Phone Kit handle").apply {
+    private fun handleParams() = params(dp(14f), handleHeight(), "Phone Kit handle").apply {
         x = if (look.right) free.right - width else free.left
+        y = dragged ?: handleTop(look)
+    }
+
+    private fun handleHeight() = min(dp(look.touch.toFloat()), freeSpace(bar = true).height())
+
+    private fun handleTop(l: EdgeLook): Int {
         // Always as if the bar is there, so the handle doesn't jump when an app goes full screen.
         val room = freeSpace(bar = true)
-        y = room.top + (look.top * room.height()).toInt().coerceIn(0, room.height() - height)
+        return room.top + (l.top * room.height()).toInt().coerceIn(0, room.height() - handleHeight())
+    }
+
+    // ---- Moving the handle ----
+
+    /** Where the finger has the handle now. Null when it is not being moved. */
+    private var dragged: Int? = null
+
+    /** The finger held the handle still. From now on it moves the handle, and no panel comes out. */
+    fun hold() = close(now = true)
+
+    /** [down] is how far the finger went since it touched the handle, in pixels. It stays where the slider can put it too. */
+    fun drag(down: Float) {
+        val h = handle ?: return
+        dragged = (handleTop(look) + down.toInt()).coerceIn(handleTop(look.copy(height = 0)), handleTop(look.copy(height = 100)))
+        windows.updateViewLayout(h, handleParams())
+    }
+
+    /** The finger let go, or Android took the touch away: then it goes back to its old place. */
+    fun drop(keep: Boolean) {
+        val y = dragged ?: return
+        dragged = null
+        val room = freeSpace(bar = true)
+        if (keep) put(EdgeLook.heightAt((y - room.top) / room.height().toFloat())) else update()
+    }
+
+    /** For TalkBack. */
+    fun step(by: Int) = put(look.height + by)
+
+    private fun put(height: Int) {
+        look = look.copy(height = height.coerceIn(0, 100))
+        EdgeStore.save(service, look)
+        update()
     }
 
     // ---- The panel ----
@@ -249,6 +299,12 @@ class EdgePanel(private val service: AccessibilityService) {
         p.slide(true, 0f)
         if (message != null) p.say(message)
         showHandle()
+    }
+
+    /** Opens with everything that can be in it. */
+    fun choose(pane: Pane) {
+        open(pane)
+        panel?.choose(true)
     }
 
     /** Puts an open panel back after something changed. A finger that was pulling it out just goes on. */
@@ -314,8 +370,7 @@ class EdgePanel(private val service: AccessibilityService) {
     /** Android's own volume sliders, where you can also switch to vibrate or silent. */
     fun sound() {
         close()
-        service.getSystemService(AudioManager::class.java)
-            .adjustSuggestedStreamVolume(AudioManager.ADJUST_SAME, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI)
+        audio().adjustSuggestedStreamVolume(AudioManager.ADJUST_SAME, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI)
     }
 
     /** Waits until the panel is gone. The handle stays away for a second, so it is not in the picture either. */
@@ -327,15 +382,69 @@ class EdgePanel(private val service: AccessibilityService) {
         h.postDelayed(::showHandle, 1100)
     }
 
-    fun lock() {
-        close(now = true)
-        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
+    /** What a quick button does. The ones that switch something leave the panel open, so you see that it worked. */
+    fun press(q: Quick) {
+        if (asks(q)) return
+        val on = q.on(service) == true
+        when (q) {
+            Quick.SOUND -> sound()
+            Quick.SCREENSHOT -> screenshot()
+            Quick.VIBRATE -> try {
+                audio().ringerMode = if (on) AudioManager.RINGER_MODE_NORMAL else AudioManager.RINGER_MODE_VIBRATE
+            } catch (_: SecurityException) {
+                sound() // The phone is on silent. Only the user may end that.
+            }
+            Quick.DISTURB -> {
+                val notifications = service.getSystemService(NotificationManager::class.java)
+                notifications.setInterruptionFilter(
+                    if (on) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                )
+                // An app can only end what it started itself. For the rest there is Android's own page.
+                if (on && q.on(service) == true) go(Intent("android.settings.ZEN_MODE_SETTINGS"))
+            }
+            Quick.ROTATE -> {
+                // The screen stays as it is now.
+                val now = displays().getDisplay(Display.DEFAULT_DISPLAY).rotation
+                if (on) Settings.System.putInt(service.contentResolver, Settings.System.USER_ROTATION, now)
+                Settings.System.putInt(service.contentResolver, Settings.System.ACCELEROMETER_ROTATION, if (on) 0 else 1)
+            }
+            Quick.PLAY -> media(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            Quick.NEXT -> media(KeyEvent.KEYCODE_MEDIA_NEXT)
+            else -> {
+                if (q.tool != null) panel?.show(Pane.TOOLS, q.tool)
+                q.intent(service)?.let(::go)
+                if (q.global != null) {
+                    close(now = true)
+                    service.performGlobalAction(q.global)
+                }
+            }
+        }
     }
 
-    fun calibrate() {
-        close(now = true)
-        service.startActivity(Intent(service, CalibrateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    /** True when the user has to allow something first. Android's page for that opens then. */
+    fun asks(q: Quick): Boolean {
+        val page = q.missing(service) ?: return false
+        go(Intent(page, Uri.parse("package:${service.packageName}")))
+        return true
     }
+
+    fun calibrate() = go(Intent(service, CalibrateActivity::class.java))
+
+    private fun go(i: Intent) {
+        close(now = true)
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // Without this you could get another page of Android's settings that was still open.
+        if (i.action?.startsWith("android.settings.") == true) i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        runCatching { service.startActivity(i) }
+    }
+
+    /** As if it was pressed on a headset: it goes to the app that plays, or played last. */
+    private fun media(key: Int) {
+        audio().dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        audio().dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+    }
+
+    private fun audio() = service.getSystemService(AudioManager::class.java)
 
     // ---- Windows ----
 
@@ -378,15 +487,16 @@ class EdgePanel(private val service: AccessibilityService) {
     }
 }
 
-/** The bar at the edge. Swipe it inwards or tap it. */
+/** The bar at the edge. Swipe it inwards or tap it. Hold it to move it up or down. */
 @SuppressLint("ViewConstructor")
 class HandleView(c: Context, private val host: EdgePanel) : View(c) {
     private val dp = resources.displayMetrics.density
     private val slop = ViewConfiguration.get(c).scaledTouchSlop
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { setShadowLayer(3 * dp, 0f, 0f, 0x80000000.toInt()) }
+    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bar = Path()
     private var look = EdgeLook()
+    private var light = true
 
     private var speed: VelocityTracker? = null
     /** A finger is on it. */
@@ -397,21 +507,44 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
     private var pulled = 0f
     private var farthest = 0f
 
+    /** The finger held it, so now it moves along. It is thicker and brighter then. */
+    private var loose = false
+    private val holding = Runnable {
+        loose = true
+        draw(Kit(context))
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        host.hold()
+    }
+
     init {
         button("Open Edge Panel") { host.open() }
         stateListAnimator = null
+        ViewCompat.addAccessibilityAction(this, "Move up") { _, _ -> host.step(-10); true }
+        ViewCompat.addAccessibilityAction(this, "Move down") { _, _ -> host.step(10); true }
     }
 
-    fun update(look: EdgeLook, kit: Kit) {
+    /** What is behind it can't be known, but apps are dark or light like the phone, and on a [wallpaper] white is best. */
+    fun update(look: EdgeLook, kit: Kit, wallpaper: Boolean) {
         this.look = look
-        val x = (if (look.right) 6 else 3) * dp
+        light = kit.dark || wallpaper
+        draw(kit)
+    }
+
+    private fun draw(kit: Kit) {
+        val wide = if (loose) 6 else 2
+        val x = (if (look.right) 11 - wide else 3) * dp
         bar.reset()
-        bar.addRoundRect(x, 12 * dp, x + 5 * dp, (12 + look.length) * dp, 3 * dp, 3 * dp, Path.Direction.CW)
-        paint.color = Kit.fade(look.shade.color(context, kit), look.opacity / 100f)
+        bar.addRoundRect(x, 12 * dp, x + wide * dp, (12 + look.length) * dp, 3 * dp, 3 * dp, Path.Direction.CW)
+        val color = look.shade.color(context, kit, light)
+        val strength = if (loose) 1f else if (look.shown) look.opacity / 100f else 0f
+        paint.color = Kit.fade(color, strength)
+        // A soft edge the other way round, so it can also be seen where the guess is wrong.
+        shadow.setShadowLayer(2 * dp, 0f, 0f, Kit.fade(if (color == Shade.BLACK) Color.WHITE else Color.BLACK, strength / 2))
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (paint.alpha == 0) return
         canvas.save()
         canvas.clipOutPath(bar)
         canvas.drawPath(bar, shadow)
@@ -428,34 +561,37 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
                 farthest = 0f
                 swiping = false
                 speed = VelocityTracker.obtain()
+                postDelayed(holding, ViewConfiguration.getLongPressTimeout().toLong())
                 host.prepare()
             }
-            MotionEvent.ACTION_MOVE -> follow(e)
-            MotionEvent.ACTION_UP -> {
+            MotionEvent.ACTION_MOVE -> if (loose) host.drag(e.rawY - startY) else follow(e)
+            MotionEvent.ACTION_UP -> if (loose) end() else {
                 follow(e)
-                val quick = e.eventTime - e.downTime < ViewConfiguration.getLongPressTimeout()
-                val still = abs(e.rawX - startX) < slop && abs(e.rawY - startY) < slop
                 val v = inward()
+                val still = still(e)
                 end()
                 when {
                     swiping -> host.letGo(v, open = if (abs(v) > FLING * dp) v > 0 else pulled > farthest / 2)
-                    still && quick -> host.letGo(0f, open = true)
-                    else -> host.letGo(0f, open = false)
+                    // A tap on something you can't see is never meant for it.
+                    else -> host.letGo(0f, open = still && look.shown)
                 }
             }
             MotionEvent.ACTION_CANCEL -> {
-                end()
+                end(keep = false)
                 host.letGo(0f, open = false)
             }
         }
         return true
     }
 
+    private fun still(e: MotionEvent) = abs(e.rawX - startX) < slop && abs(e.rawY - startY) < slop
+
     private fun follow(e: MotionEvent) {
         // The window doesn't move, so its own coordinates are fine for the speed.
         speed?.addMovement(e)
         pulled = if (look.right) startX - e.rawX else e.rawX - startX
         farthest = max(farthest, pulled)
+        if (!still(e)) removeCallbacks(holding)
         if (pulled > slop) swiping = true
         if (swiping) host.pull(e.rawX)
     }
@@ -466,9 +602,14 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
         return if (look.right) -v.xVelocity else v.xVelocity
     }
 
-    private fun end() {
+    private fun end(keep: Boolean = true) {
+        removeCallbacks(holding)
         speed?.recycle()
         speed = null
+        if (!loose) return
+        loose = false
+        draw(Kit(context))
+        host.drop(keep)
     }
 
     private companion object {
@@ -476,7 +617,7 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
     }
 }
 
-/** Everything in the panel's window: the panel itself, the small switcher next to it and the menu with tools. */
+/** Everything in the panel's window: the panel itself and what its three dots open. */
 @SuppressLint("ViewConstructor")
 class PanelView(
     c: Context, private val host: EdgePanel, private val kit: Kit, private val look: EdgeLook,
@@ -494,7 +635,6 @@ class PanelView(
     private val below = (room - tall) * 15 / 87
 
     private val sheet = FrameLayout(c)
-    private val switcher = Stack(c, 4f)
     private var menu: View? = null
     private var choosing = false
 
@@ -527,20 +667,15 @@ class PanelView(
         })
         sheet.accessibilityPaneTitle = "Edge Panel"
         addView(sheet)
-        for (p in Pane.entries) {
-            switcher.put(DrawingView(c, p.drawing, 24f, 1.7f, kit.text).button(p.label) { show(p) }, px(48f), px(48f))
-        }
-        switcher.shape(kit.tile, 24f).elevation = px(4f).toFloat()
-        switcher.keepTouches()
-        addView(switcher)
         fill()
     }
 
-    private fun show(p: Pane) {
-        if (p == pane && !choosing) return
+    fun show(p: Pane, t: Tool = tool) {
+        if (p == pane && t == tool) return closeMenu()
         pane = p
+        tool = t
         context.pane = p
-        choosing = false
+        context.tool = t
         fill()
         host.switched(this)
     }
@@ -553,7 +688,8 @@ class PanelView(
         return true
     }
 
-    private fun choose(on: Boolean) {
+    /** Changes what is in this panel, or goes back to it. */
+    fun choose(on: Boolean) {
         choosing = on
         fill()
     }
@@ -561,79 +697,97 @@ class PanelView(
     private fun fill() {
         closeMenu()
         sheet.removeAllViews()
-        val wide = min(px(if (choosing) 84f * ChooseApps.COLUMNS else if (pane == Pane.TOOLS) 158f else 84f), across - camera)
+        val wide = min(px(if (choosing) 84f * Chooser.COLUMNS else if (pane == Pane.TOOLS) 158f else 84f), across - camera)
         val out = if (look.right) CORNER else -CORNER
         if (blur) sheet.addView(Glass(context, CORNER, out))
         val inside = FrameLayout(context).shape(if (blur) kit.panel else kit.panel or (0xFF shl 24), CORNER, out)
         inside.keepTouches()
         if (look.right) inside.setPadding(0, 0, camera, 0) else inside.setPadding(camera, 0, 0, 0)
-        val high = if (pane == Pane.QUICK) WRAP_CONTENT else MATCH_PARENT
-        inside.addView(content(), LayoutParams(MATCH_PARENT, high))
-        sheet.addView(inside, LayoutParams(MATCH_PARENT, high))
+        inside.addView(content())
+        sheet.addView(inside)
 
-        sheet.layoutParams = LayoutParams(wide + camera, if (pane == Pane.QUICK) WRAP_CONTENT else tall, Gravity.BOTTOM or side)
-            .apply { setMargins(0, room - tall - below, 0, below) }
-        val next = wide + camera + px(10f)
-        switcher.visibility = if (choosing) GONE else VISIBLE
-        switcher.layoutParams = LayoutParams(px(48f), WRAP_CONTENT, Gravity.BOTTOM or side)
-            .apply { setMargins(next, 0, next, below) }
-        Pane.entries.forEachIndexed { i, p ->
-            val key = switcher.getChildAt(i) as DrawingView
-            key.isSelected = p == pane
-            key.shape(if (p == pane) kit.accent else 0, 24f).color(if (p == pane) kit.onAccent else kit.text)
-        }
+        // Always the same height, so nothing jumps when you change to another panel.
+        sheet.layoutParams = LayoutParams(wide + camera, tall, Gravity.BOTTOM or side).apply { bottomMargin = below }
         place()
     }
 
-    private fun content(): View = when {
-        choosing -> ChooseApps(context, kit) { choose(false) }
-        pane == Pane.APPS -> AppsPane(context, kit, host::start) { choose(true) }
-        pane == Pane.QUICK -> QuickPane(context, kit, host)
-        else -> FrameLayout(context).apply {
-            val view = when (tool) {
-                Tool.COMPASS -> CompassTool(context, kit)
-                Tool.COUNTER -> CounterTool(context, kit)
-                Tool.TORCH -> TorchTool(context, kit)
-                Tool.LEVEL -> LevelTool(context, kit, tall)
-                Tool.RULER -> RulerTool(context, kit, look.right, host::calibrate)
-            }
-            // On its side the phone can be too low for the counter with big letters. Then it scrolls.
-            if (tool == Tool.RULER) addView(view)
-            else addView(ScrollView(context).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; addView(view) })
-            val dots = "M10.1 5.5a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0ZM10.1 12a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z" +
-                "M10.1 18.5a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z"
-            val more = DrawingView(context, dots, 24f, 0f, kit.text, filled = true).button("Choose tool") { openMenu() }
-            addView(more, LayoutParams(px(48f), px(48f), side).apply { setMargins(px(6f), px(4f), px(6f), 0) })
+    private fun content(): View {
+        if (choosing) {
+            val done = { choose(false) }
+            return if (pane == Pane.QUICK) ChooseQuick(context, kit, host, done) else ChooseApps(context, kit, done)
         }
+        val all = FrameLayout(context)
+        val dots = Dots(context, kit).button("Choose tool or panel") { openMenu() }
+        val change = { choose(true) }
+        val underDots = LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = px(52f) }
+        when (pane) {
+            Pane.APPS -> all.addView(AppsPane(context, kit, dots, host::start, change), underDots)
+            Pane.QUICK -> all.addView(QuickPane(context, kit, dots, host, change), underDots)
+            Pane.TOOLS -> all.addView(toolView())
+        }
+        // In the middle of the narrow panels, and at the same place in the wide one.
+        all.addView(dots, LayoutParams(px(48f), px(48f), side).apply { setMargins(px(18f), px(4f), px(18f), 0) })
+        return all
     }
 
+    private fun toolView(): View {
+        val view = when (tool) {
+            Tool.COMPASS -> CompassTool(context, kit)
+            Tool.COUNTER -> CounterTool(context, kit)
+            Tool.TORCH -> TorchTool(context, kit)
+            Tool.LEVEL -> LevelTool(context, kit, tall)
+            Tool.RULER -> return RulerTool(context, kit, look.right, host::calibrate)
+        }
+        // On its side the phone can be too low for the counter with big letters. Then it scrolls.
+        return ScrollView(context).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; addView(view) }
+    }
+
+    // ---- The three dots ----
+
+    /** All tools and the other panels in one list. It is the same in every panel. */
     private fun openMenu() {
-        val all = FrameLayout(context)
-        all.translationZ = px(8f).toFloat() // Above the switcher, which it can overlap when the phone is on its side.
-        all.addView(View(context).button("Close menu") { closeMenu() })
         val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        list.accessibilityPaneTitle = "Choose tool"
         list.setPadding(px(8f), px(8f), px(8f), px(8f))
         for (t in Tool.entries) if (t in look.tools) {
-            val on = t == tool
-            val row = LinearLayout(context)
-            row.gravity = Gravity.CENTER_VERTICAL
-            row.minimumHeight = px(50f)
-            row.setPadding(px(16f), 0, px(16f), 0)
-            val words = EdgeLabel(context, t.label, 17f, 22f, if (on) 600 else 500, if (on) kit.accent else kit.text)
-            words.gravity = Gravity.LEFT
-            row.addView(words, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            if (on) row.addView(DrawingView(context, "M5 12.5l4.5 4.5L19 7.5", 22f, 2f, kit.accent), px(22f), px(22f))
-            row.isSelected = on
-            list.addView(row.button(t.label) { pick(t) })
+            list.addView(row(t.label, null, on = pane == Pane.TOOLS && t == tool) { show(Pane.TOOLS, t) })
         }
-        list.shape(kit.tile, CORNER).elevation = px(8f).toFloat()
-        list.keepTouches()
-        all.addView(list, LayoutParams(px(212f), WRAP_CONTENT, side or Gravity.TOP).apply {
-            setMargins(px(8f) + camera, room - tall - below + px(8f), px(8f) + camera, 0)
+        list.addView(View(context).apply { setBackgroundColor(kit.border) }, LinearLayout.LayoutParams(MATCH_PARENT, px(1f)).apply {
+            setMargins(px(16f), px(8f), px(16f), px(8f))
+        })
+        for (p in Pane.entries) if (p != Pane.TOOLS) list.addView(row(p.label, p.drawing, on = p == pane) { show(p) })
+
+        // On its side the phone is too low for all of them. Then it scrolls.
+        val card = ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(list) }
+        card.accessibilityPaneTitle = "Choose tool or panel"
+        card.shape(kit.tile, CORNER).elevation = px(8f).toFloat()
+        card.keepTouches()
+        card.alpha = 0f
+        card.translationX = px(if (look.right) 24f else -24f).toFloat()
+        card.animate().alpha(1f).translationX(0f).duration = 150
+
+        val all = FrameLayout(context)
+        all.addView(View(context).button("Close menu") { closeMenu() })
+        all.addView(card, LayoutParams(px(212f), WRAP_CONTENT, side).apply {
+            setMargins(px(8f) + camera, room - tall - below + px(8f), px(8f) + camera, px(8f))
         })
         addView(all)
         menu = all
+    }
+
+    /** The one that is [on] now has a check instead of its [drawing]. */
+    private fun row(label: String, drawing: String?, on: Boolean, press: () -> Unit): View {
+        val row = LinearLayout(context)
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.minimumHeight = px(50f)
+        row.setPadding(px(16f), 0, px(16f), 0)
+        val color = if (on) kit.accent else kit.text
+        val words = EdgeLabel(context, label, 17f, 22f, if (on) 600 else 500, color)
+        words.gravity = Gravity.LEFT
+        row.addView(words, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        val picture = if (on) "M5 12.5l4.5 4.5L19 7.5" else drawing
+        if (picture != null) row.addView(DrawingView(context, picture, 22f, if (on) 2f else 1.7f, color), px(22f), px(22f))
+        row.isSelected = on
+        return row.button(label, press)
     }
 
     private fun closeMenu() {
@@ -653,22 +807,13 @@ class PanelView(
         note.postDelayed({ removeView(note) }, 1500)
     }
 
-    private fun pick(t: Tool) {
-        tool = t
-        context.tool = t
-        fill()
-    }
-
     // ---- Sliding ----
 
     private fun wide() = sheet.layoutParams.width
 
     private fun place() {
         val away = (1 - shown) * wide()
-        val x = if (look.right) away else -away
-        sheet.translationX = x
-        switcher.translationX = x
-        switcher.alpha = shown
+        sheet.translationX = if (look.right) away else -away
     }
 
     /** A finger takes over. */
@@ -685,6 +830,7 @@ class PanelView(
 
     fun slide(open: Boolean, speed: Float) {
         stop()
+        if (!open) closeMenu()
         leaving = !open
         val to = if (open) 1f else 0f
         if (shown == to || !ValueAnimator.areAnimatorsEnabled()) {
@@ -754,52 +900,5 @@ class PanelView(
 
     private companion object {
         const val CORNER = 28f
-    }
-}
-
-/** Four buttons for things you do often. */
-@SuppressLint("ViewConstructor")
-class QuickPane(c: Context, private val kit: Kit, host: EdgePanel) : ScrollView(c) {
-    private val list = Stack(c, 14f).apply { setPadding(0, px(20f), 0, px(20f)) }
-    private val light = add("Flashlight", "M8 3.5h8v3L14 10v9a1.5 1.5 0 0 1-1.5 1.5h-1A1.5 1.5 0 0 1 10 19v-9L8 6.5zM8 6.7h8M12 12.5v2") { torch.switch() }
-    private val torch: Torch = Torch(c) { on, free ->
-        light.getChildAt(0).shape(if (on) kit.accent else kit.onPanel, 24f)
-        (light.getChildAt(0) as DrawingView).color(if (on) kit.onAccent else kit.text)
-        light.isEnabled = free
-        light.stateDescription = if (on) "On" else "Off"
-    }
-
-    init {
-        isVerticalScrollBarEnabled = false
-        addView(list)
-        add("Sound", "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11") { host.sound() }
-        add(
-            "Screenshot", "M10.5 8.5H13.5A2 2 0 0 1 15.5 10.5V13.5A2 2 0 0 1 13.5 15.5H10.5A2 2 0 0 1 8.5 13.5V10.5A2 2 0 0 1 10.5 8.5Z" +
-                "M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5",
-        ) { host.screenshot() }
-        add(
-            "Lock", "M8 10.5H16A3 3 0 0 1 19 13.5V17.5A3 3 0 0 1 16 20.5H8A3 3 0 0 1 5 17.5V13.5A3 3 0 0 1 8 10.5Z" +
-                "M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2",
-        ) { host.lock() }
-    }
-
-    private fun add(name: String, drawing: String, press: () -> Unit): Stack {
-        val key = Stack(context, 4f)
-        key.put(DrawingView(context, drawing, 24f, 1.7f, kit.text).shape(kit.onPanel, 24f), px(48f), px(48f))
-        val words = EdgeLabel(context, name, 13f, 17f, 500, kit.text).oneLine(78f)
-        words.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        key.put(words)
-        list.put(key.button(name, press), MATCH_PARENT)
-        return key
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        torch.watch()
-    }
-
-    override fun onDetachedFromWindow() {
-        torch.leave()
-        super.onDetachedFromWindow()
     }
 }

@@ -53,13 +53,19 @@ enum class Sky(val label: String) {
 }
 
 data class Hour(val time: LocalDateTime, val degrees: Int, val sky: Sky, val light: Boolean)
-data class Day(val date: LocalDate, val high: Int, val low: Int, val sky: Sky)
+/** [rain] is the chance of rain or snow in percent, if it is known. */
+data class Day(val date: LocalDate, val high: Int, val low: Int, val sky: Sky, val rain: Int?)
 
-/** One answer from the weather service. Times are local times at that place. */
-data class Report(val place: String, val now: Hour, val hours: List<Hour>, val days: List<Day>, val offset: ZoneOffset) {
+/** One answer from the weather service. Times are local times at that place. [knmi] says if it was made with KNMI's forecast. */
+data class Report(
+    val place: String, val now: Hour, val hours: List<Hour>, val days: List<Day>, val offset: ZoneOffset, val knmi: Boolean,
+) {
+    /** Who made this weather. It has to be shown with it, in return for free weather. */
+    val credit get() = if (knmi) "KNMI and ECMWF, via Open-Meteo.com" else "Weather data by Open-Meteo.com"
+
     private fun localTime() = LocalDateTime.now(offset)
 
-    /** The measured weather while it is fresh, then the forecast for this hour, so an old report is still about now. */
+    /** The weather at the moment of asking while it is fresh, then the forecast for this hour, so an old report is still about now. */
     fun current(): Hour {
         val t = localTime()
         return if (now.time.plusMinutes(75) > t) now else hours.lastOrNull { it.time <= t } ?: now
@@ -71,9 +77,14 @@ data class Report(val place: String, val now: Hour, val hours: List<Hour>, val d
 }
 
 /**
- * Weather from Open-Meteo.com: free, no account. This is the only thing in Phone Kit that uses the internet.
- * Only the place leaves the phone, rounded to about a kilometre. It is only asked while you look at the home screen
- * and the last answer is over an hour old. The name of the place comes from a list inside the app.
+ * In and around the Netherlands this is the forecast of KNMI, the Dutch weather institute, for the first two and a half
+ * days. After that, and for the chance of rain, it is the one of ECMWF, the European weather centre. KNMI itself only
+ * gives its forecast as files for the whole country, far too big for a phone. Open-Meteo.com reads those and answers
+ * for one place: free, no account.
+ *
+ * This is the only thing in Phone Kit that uses the internet. Only the place leaves the phone, rounded to about a
+ * kilometre. It is only asked while you look at the home screen and the last answer is over an hour old. The name of
+ * the place comes from a list inside the app.
  */
 object WeatherBox {
     private var answer by mutableStateOf<Report?>(null)
@@ -127,18 +138,27 @@ object WeatherBox {
         val here = where(c)
         val lat = here?.latitude?.let(::rounded) ?: old!!.getDouble("lat")
         val lon = here?.longitude?.let(::rounded) ?: old!!.getDouble("lon")
-        val answer = JSONObject(get(
-            "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code,is_day" +
-                "&hourly=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min" +
-                "&timezone=auto&forecast_days=5"
-        ))
-        read(answer.put("place", "")) // An answer that can't be read is not kept.
+        // Without KNMI there is still weather: then Open-Meteo chooses the forecast itself, as it does for the rest of the world.
+        val knmi = lat in KNMI_LAT && lon in KNMI_LON
+        val answer = (if (knmi) runCatching { forecast(lat, lon, "&models=knmi_seamless").put("knmi", true) }.getOrNull() else null)
+            ?: forecast(lat, lon, "")
         val same = old != null && old.optDouble("lat") == lat && old.optDouble("lon") == lon
         answer.put("place", if (same) old.getString("place") else nameOf(c, lat, lon))
             .put("lat", lat).put("lon", lon).put("asked", System.currentTimeMillis())
         currentCoroutineContext().ensureActive() // Not when it was switched off in the meantime.
         val f = file(c)
         f.startWrite().let { out -> out.write(answer.toString().toByteArray()); f.finishWrite(out) }
+        return answer
+    }
+
+    private fun forecast(lat: Double, lon: Double, model: String): JSONObject {
+        val answer = JSONObject(get(
+            "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code,is_day" +
+                "&hourly=temperature_2m,weather_code,is_day" +
+                "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+                "&timezone=auto&forecast_days=7$model"
+        ))
+        checkNotNull(read(answer.put("place", "")).today()) // An answer that can't be read is not kept.
         return answer
     }
 
@@ -192,30 +212,38 @@ object WeatherBox {
         val times = h.getJSONArray("time")
         val dates = d.getJSONArray("time")
         fun JSONArray.degrees(i: Int) = getDouble(i).roundToInt()
+        /** An hour or day with a hole in it is left out. */
+        fun <T : Any> JSONArray.each(make: (Int) -> T) = (0..<length()).mapNotNull { runCatching { make(it) }.getOrNull() }
         return Report(
             place = j.getString("place"),
             now = Hour(
                 LocalDateTime.parse(now.getString("time")), now.getDouble("temperature_2m").roundToInt(),
                 Sky.of(now.getInt("weather_code")), now.getInt("is_day") == 1,
             ),
-            hours = List(times.length()) {
+            hours = times.each {
                 Hour(
                     LocalDateTime.parse(times.getString(it)), h.getJSONArray("temperature_2m").degrees(it),
                     Sky.of(h.getJSONArray("weather_code").getInt(it)), h.getJSONArray("is_day").getInt(it) == 1,
                 )
             },
-            days = List(dates.length()) {
+            days = dates.each {
                 Day(
                     LocalDate.parse(dates.getString(it)), d.getJSONArray("temperature_2m_max").degrees(it),
                     d.getJSONArray("temperature_2m_min").degrees(it), Sky.of(d.getJSONArray("weather_code").getInt(it)),
+                    d.optJSONArray("precipitation_probability_max")?.optInt(it, -1)?.takeIf { it in 0..100 },
                 )
             },
             offset = ZoneOffset.ofTotalSeconds(j.getInt("utc_offset_seconds")),
+            knmi = j.optBoolean("knmi"),
         )
     }
 
     private const val HOUR = 3_600_000L
     private const val RETRY = 300_000L
+
+    /** Where KNMI's detailed forecast is made for: the Netherlands, Belgium and a bit around them. */
+    private val KNMI_LAT = 49.0..56.0
+    private val KNMI_LON = 0.0..11.2
 }
 
 private val DAY = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)

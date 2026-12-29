@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -112,16 +113,25 @@ fun <T : View> T.shape(color: Int, corner: Float, out: Float = 0f): T {
 
 /** A line drawing from the design in the middle of a view, on a 24 x 24 grid. [size] and [line] are as in the design. */
 @SuppressLint("ViewConstructor")
-class DrawingView(
+open class DrawingView(
     c: Context, drawing: String, private val size: Float, line: Float, color: Int, filled: Boolean = false,
 ) : View(c) {
-    private val path = PathParser.createPathFromPathData(drawing)
+    private var path = Path()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
-        style = if (filled) Paint.Style.FILL else Paint.Style.STROKE
         strokeWidth = line
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
+    }
+
+    init {
+        draw(drawing, filled)
+    }
+
+    fun draw(drawing: String, filled: Boolean = false) {
+        path = PathParser.createPathFromPathData(drawing)
+        paint.style = if (filled) Paint.Style.FILL else Paint.Style.STROKE
+        invalidate()
     }
 
     fun color(color: Int) {
@@ -139,17 +149,17 @@ class DrawingView(
 
 /** Words written from top to bottom. */
 @SuppressLint("ViewConstructor")
-class TurnedWords(c: Context, words: String, size: Float, weight: Int, color: Int) : View(c) {
-    var words = words
-        set(v) {
-            field = v
-            invalidate()
-        }
+class TurnedWords(c: Context, private val words: String, size: Float, weight: Int, color: Int) : View(c) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
         typeface = figtree(c, weight)
         textAlign = Paint.Align.CENTER
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, resources.displayMetrics)
+    }
+
+    fun color(color: Int) {
+        paint.color = color
+        invalidate()
     }
 
     override fun onDraw(canvas: Canvas) = canvas.turned(words, width / 2f, height / 2f, paint)

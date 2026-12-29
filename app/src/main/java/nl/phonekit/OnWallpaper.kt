@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -27,6 +28,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -40,7 +43,6 @@ val Kit.field get() = Color(if (dark) 0xED1E1E1E else 0xF2F3F3F3)
 val Kit.folder get() = Color(if (dark) 0x9E181818 else 0xBDE8E8E8)
 val Kit.veil get() = Color(if (dark) 0x73141414 else 0x9EDEDEDE)
 val Kit.cloud get() = Color(if (dark) 0xFFF2F2F2 else 0xFF959595)
-val Kit.smallFolder get() = Color(if (dark) 0x8C808080 else 0x80E8E8E8)
 
 /** The name of an app or folder. It never takes more than one line. */
 @Composable
@@ -136,14 +138,11 @@ private fun Shapes(parts: List<Stroke>, grid: Float, plain: Color, theme: Color,
         onDrawBehind { drawIntoCanvas { c -> ready.forEach { (path, paint) -> c.nativeCanvas.drawPath(path, paint) } } }
     })
 
-private val house = listOf(Stroke("M6 .8L11 5v5a1.2 1.2 0 0 1-1.2 1.2H2.2A1.2 1.2 0 0 1 1 10V5z"))
-private val left = listOf(Stroke("M3 2h6a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-6a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z"))
-private val dot = listOf(Stroke("M2 6a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z"))
-
-/** One page under the pages: the weather page is a small block, the page where Home goes is a house. */
+/** One page under the pages. */
 @Composable
-fun PageDot(weather: Boolean, home: Boolean, here: Boolean) =
-    Shapes(if (weather) left else if (home) house else dot, 12f, Color.White.copy(alpha = if (here) 1f else .55f), Color.White, true, Modifier.size(12.dp))
+fun PageDot(here: Boolean) = Shapes(dot, 12f, Color.White.copy(alpha = if (here) 1f else .45f), Color.White, true, Modifier.size(12.dp))
+
+private val dot = listOf(Stroke("M2.500 6a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0 -7 0z"))
 
 /** The weather on the main page. */
 @Composable
@@ -160,7 +159,7 @@ fun WeatherNow(r: Report, modifier: Modifier) {
             WallWords("${now.degrees}°", 42, 46, 400, Modifier.padding(start = 10.dp, end = 18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 r.nextDays(3).forEach { d ->
-                    Column(Modifier.width(34.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+                    Column(Modifier.widthIn(min = 34.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
                         SkyDrawing(d.sky, true, Color.White, moon, 30.dp, true)
                         WallWords(d.date.short(), 14, 17, 600)
                     }
@@ -170,7 +169,7 @@ fun WeatherNow(r: Report, modifier: Modifier) {
     }
 }
 
-/** The weather card on the left page. */
+/** The weather card on the left page: now, the next hours and the coming days. */
 @Composable
 fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier) {
     val kit = LocalKit.current
@@ -178,23 +177,47 @@ fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier) {
     val moon = Color(kit.theme)
     val quiet = Color(kit.quiet)
     Column(modifier, Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        val today = r.today()
+        val spoken = "${r.place}, ${now.degrees} degrees, ${now.sky.label}" + today?.let { ", high ${it.high}, low ${it.low}" }.orEmpty()
+        Row(Modifier.clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
             SkyDrawing(now.sky, now.light, kit.cloud, moon, 38.dp, false)
             Words("${now.degrees}°", 32, 38, 400, Modifier.padding(start = 10.dp))
             Spacer(Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End) {
                 Words(r.place, 14, 18, 600)
-                r.today()?.let { Words("${it.high}° / ${it.low}°", 13, 18, 400, color = quiet) }
+                today?.let { Words("${it.high}° / ${it.low}°", 13, 18, 400, color = quiet) }
             }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             r.nextHours(6).forEach { h ->
-                Column(Modifier.width(44.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
-                    Words(h.time.clock(clock24), 13, 16, 400, color = quiet)
+                val time = h.time.clock(clock24)
+                Column(
+                    Modifier.widthIn(min = 44.dp).clearAndSetSemantics { contentDescription = "$time, ${h.degrees} degrees, ${h.sky.label}" },
+                    Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally,
+                ) {
+                    Words(time, 13, 16, 400, color = quiet)
                     SkyDrawing(h.sky, h.light, kit.cloud, moon, 22.dp, false)
                     Words("${h.degrees}°", 14, 16, 600)
                 }
             }
         }
+        Column(Modifier.padding(top = 6.dp), Arrangement.spacedBy(8.dp)) { r.nextDays(6).forEach { DayRow(it) } }
+    }
+}
+
+@Composable
+private fun DayRow(d: Day) {
+    val kit = LocalKit.current
+    val quiet = Color(kit.quiet)
+    val spoken = "${d.date.long()}, ${d.sky.label}, high ${d.high}, low ${d.low}" + d.rain?.let { ", $it percent chance of rain" }.orEmpty()
+    Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
+        Words(d.date.long(), 14, 24, 600, Modifier.weight(1f))
+        if (d.rain != null) {
+            Drawing("M12 3.500c3.500 4.200 6 7.400 6 10.500a6 6 0 0 1-12 0c0-3.100 2.500-6.300 6-10.500z", quiet, 2f, Modifier.size(13.dp))
+            Words("${d.rain}%", 13, 18, 400, Modifier.widthIn(min = 38.dp).padding(start = 3.dp), quiet)
+        }
+        SkyDrawing(d.sky, true, kit.cloud, Color(kit.theme), 24.dp, false, Modifier.padding(start = 14.dp))
+        Words("${d.high}°", 14, 18, 600, Modifier.widthIn(min = 42.dp), align = TextAlign.End)
+        Words("${d.low}°", 14, 18, 400, Modifier.widthIn(min = 38.dp), quiet, TextAlign.End)
     }
 }
