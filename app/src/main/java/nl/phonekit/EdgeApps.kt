@@ -9,8 +9,10 @@ import android.text.TextUtils
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.AbsListView
 import android.widget.BaseAdapter
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.GridView
 import android.widget.ImageView
@@ -44,13 +46,20 @@ class AppCell(c: Context, private val kit: Kit) : Stack(c, 8f) {
         setPadding(px(4f), 0, px(4f), 0)
     }
 
-    fun show(app: App, picture: Bitmap?, chosen: Boolean) {
+    /** [chosen] is only for choosing apps: with a check, and TalkBack says it too. */
+    fun show(app: App, picture: Bitmap?, chosen: Boolean? = null) {
         this.app = app
         icon.setImageBitmap(picture)
         name.text = app.label
         contentDescription = app.label
-        isSelected = chosen
-        check.visibility = if (chosen) VISIBLE else GONE
+        stateDescription = chosen?.let { if (it) "In panel" else "Not in panel" }
+        check.visibility = if (chosen == true) VISIBLE else GONE
+    }
+
+    // The grid replaces what button() does here.
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.className = Button::class.java.name
     }
 
     /** Where the icon is on the screen, so the app can grow out of it. */
@@ -77,7 +86,7 @@ class AppsPane(c: Context, private val kit: Kit, private val open: (AppCell) -> 
         list.removeAllViews()
         for ((app, picture) in apps) {
             val cell = AppCell(context, kit)
-            cell.show(app, picture, false)
+            cell.show(app, picture)
             list.put(cell.button(app.label) { open(cell) }, MATCH_PARENT)
         }
         list.put(plus, px(48f), px(48f))
