@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -49,9 +48,9 @@ class HomeState private constructor(private val c: Context) {
     var apps by mutableStateOf(emptyMap<String, HomeApp>())
         private set
 
-    /** Apps with a place that Android doesn't offer right now, for example because they are switched off. */
-    var away by mutableStateOf(emptySet<String>())
-        private set
+    /** What the pages would look like if you let go now of what you are moving. */
+    var trial by mutableStateOf<Desk?>(null)
+    val shown get() = trial ?: desk
 
     /** The small icons in a closed folder, by folder. */
     private val minis = mutableStateMapOf<String, Kept>()
@@ -73,10 +72,12 @@ class HomeState private constructor(private val c: Context) {
         drawIcons()
     }
 
-    fun minis(folder: String): Kept? = minis[folder]
+    /** The apps with this in their name. The ones that start with it go first. */
+    fun find(query: String): List<HomeApp> =
+        if (query.isEmpty()) apps.values.toList()
+        else apps.values.filter { query in it.app.label.lowercase() }.sortedBy { !it.app.label.lowercase().startsWith(query) }
 
-    /** The apps among these items, without folders and empty places. */
-    fun near(items: List<String>): List<App> = items.mapNotNull { apps[it]?.app }
+    fun minis(folder: String): Kept? = minis[folder]
 
     /** Call when the home screen comes back. Does nothing when no colour, size or icon changed. */
     fun check() {
@@ -92,14 +93,16 @@ class HomeState private constructor(private val c: Context) {
             val found = withContext(Dispatchers.IO) { Apps.all(c) }
             val old = apps
             apps = found.associate { a -> a.key to (old[a.key]?.takeIf { it.app == a } ?: HomeApp(a)) }
-            val now = desk ?: withContext(Dispatchers.IO) { FirstFill(c, found).make() }
+            val now = desk ?: withContext(Dispatchers.IO) { FirstFill.make(c, found) }
             val fresh = withContext(Dispatchers.IO) { match(now, found) }
-            away = fresh.placed() - apps.keys
             if (fresh != desk) change(fresh) else drawIcons()
         }
     }
 
-    /** Makes the pages fit the apps that are installed now: new ones go at the end, gone ones go away. */
+    /**
+     * Makes the pages fit the apps that are installed now. Gone ones go away. A new one only gets a place when you
+     * give it one. An app that is switched off for now keeps its place.
+     */
     private fun match(d: Desk, found: List<App>): Desk {
         val here = found.mapTo(HashSet()) { it.key }
         val new = found.filterTo(LinkedHashSet()) { it.key !in d.placed() }
@@ -111,16 +114,7 @@ class HomeState private constructor(private val c: Context) {
             if (same != null) new -= same
             if (same != null || !installed(pack)) swap[key] = same?.key
         }
-        fun now(key: String) = if (key in swap) swap[key] else key
-        val free = d.placed().mapNotNull(::now).toSet().let { kept -> FirstFill(c, found.filter { it.key !in kept }) }
-        val dock = d.dock.mapIndexed { i, key -> now(key)?.ifEmpty { null } ?: free.dock(i)?.key.orEmpty() }
-        val top = d.top?.let(::now) ?: free.music()?.key
-        return d.copy(
-            items = d.items.mapNotNull(::now),
-            folders = d.folders.map { f -> f.copy(apps = f.apps.mapNotNull(::now)) },
-            dock = dock,
-            top = top,
-        ).tidy().let { it.copy(items = it.items + new.map { a -> a.key }.filter { k -> k !in dock && k != top }) }.roomy()
+        return if (swap.isEmpty()) d else d.rename { if (it in swap) swap[it] else it }
     }
 
     private fun installed(pack: String) = runCatching {
@@ -154,11 +148,12 @@ class HomeState private constructor(private val c: Context) {
         val d = desk ?: return
         val size = c.px(ICON)
         val look = listOf(AppIcons.version(c), size, kit.dark, kit.icon, kit.tile)
-        val visible = d.spots(away).orEmpty().filter { it.page == d.home }.map { it.item }
-        val todo = (visible + d.dock + d.top + d.folders.map { "#" + it.id } + d.items + apps.keys).distinct().mapNotNull { item ->
-            if (item?.startsWith("#") == true) {
-                val inside = d.folder(item.drop(1))?.apps.orEmpty().mapNotNull { apps[it]?.app }.take(GRID * GRID)
-                Todo(minis.getOrPut(item.drop(1)) { Kept() }, look + inside) { drawMinis(inside, size) }
+        val folders = FolderStore.load(c)
+        val placed = d.items.sortedBy { it.page != d.home && it.page != Desk.DOCK }.map { it.what }
+        val todo = (placed + apps.keys).distinct().mapNotNull { item ->
+            if (item[0] == '#') {
+                val inside = d.folder(item.drop(1))?.apps.orEmpty().mapNotNull { apps[it]?.app }.take(folders.grid * folders.grid)
+                Todo(minis.getOrPut(item.drop(1)) { Kept() }, look + folders.grid + inside) { folders.draw(c, inside, size, kit)?.fast() }
             } else apps[item]?.let { a -> Todo(a.icon, look) { draw(a.app, size) } }
         }.filter { it.kept.look != it.look }
         if (todo.isEmpty()) return
@@ -178,31 +173,17 @@ class HomeState private constructor(private val c: Context) {
 
     private fun draw(a: App, size: Int) = runCatching { AppIcons.draw(c, a, size, kit).fast() }.getOrNull()
 
-    private fun drawMinis(inside: List<App>, size: Int): Bitmap? {
-        if (inside.isEmpty()) return null
-        val dp = c.resources.displayMetrics.density
-        val mini = (MINI * dp).roundToInt()
-        val step = (MINI + GAP) * dp
-        val all = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(all)
-        inside.forEachIndexed { i, a ->
-            val picture = runCatching { AppIcons.draw(c, a, mini, kit) }.getOrNull() ?: return@forEachIndexed
-            canvas.drawBitmap(picture, 7 * dp + i % GRID * step, 7 * dp + i / GRID * step, null)
-        }
-        return all.fast()
-    }
-
     companion object {
         /** App icons and small folders, in dp. */
         const val ICON = 57f
-        private const val GRID = 3
-        private const val MINI = 12f
-        private const val GAP = 3.5f
         private const val BATCH = 16
 
         @SuppressLint("StaticFieldLeak") // It only holds the application, which lives as long as this.
         private var made: HomeState? = null
         fun get(c: Context) = made ?: HomeState(c.applicationContext).also { made = it }
+
+        /** Another screen changed something that is drawn here. Does it now, so it is ready before you are back. */
+        fun changed() = made?.check()
 
         /** The home screen is switched off: nothing has to be kept or heard any more. */
         fun close() {

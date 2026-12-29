@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Only for the invisible 1 pixel window that notices when an app hides the button bar. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -7,8 +7,14 @@
     <!-- Only for the weather. The place is only asked for while the home screen is open. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- To open Android's own question when you choose Uninstall. Android always asks you first. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- To notice that a device you chose connects. Asked when you add one. It gives no location and no searching. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!-- For two quick buttons in the side panel: auto-rotate and do not disturb. Only asked when you add one of them. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
     <!-- Google's button bar is part of this app. Only used to look up where it puts its buttons. -->
     <queries>
@@ -28,6 +34,10 @@
         <intent><action android:name="org.adw.launcher.THEMES" /></intent>
         <intent><action android:name="com.novalauncher.THEME" /></intent>
         <intent><action android:name="com.gau.go.launcherex.theme" /></intent>
+        <!-- To show the widgets of all apps. -->
+        <intent>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent>
     </queries>
 
     <application

@@ -85,6 +85,8 @@ class StripService : AccessibilityService() {
         registerReceiver(power, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_UNLOCKED)
+            addAction(Intent.ACTION_DREAMING_STARTED)
+            addAction(Intent.ACTION_DREAMING_STOPPED)
         })
         // DISPLAY_CHANGED covers turning the phone, but not refresh rate changes, which happen all the time.
         getSystemService(DisplayManager::class.java).registerDisplayListener(
@@ -166,7 +168,14 @@ class StripService : AccessibilityService() {
     private val power = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             if (!running) return
-            if (i.action == Intent.ACTION_USER_UNLOCKED) updateLook()
+            when (i.action) {
+                Intent.ACTION_USER_UNLOCKED -> updateLook()
+                Intent.ACTION_DREAMING_STARTED -> dreaming = true
+                Intent.ACTION_DREAMING_STOPPED, Intent.ACTION_SCREEN_OFF -> {
+                    dreaming = false
+                    unlockSoonSince = SystemClock.uptimeMillis()
+                }
+            }
             updateVisible()
         }
     }
@@ -290,10 +299,13 @@ class StripService : AccessibilityService() {
 
     private fun checkLockSoon() {
         strip.removeCallbacks(lockCheck)
-        strip.postDelayed(lockCheck, if (SystemClock.uptimeMillis() - unlockSoonSince < 15_000) 16 else 250)
+        if (!dreaming) strip.postDelayed(lockCheck, if (SystemClock.uptimeMillis() - unlockSoonSince < 15_000) 16 else 250)
     }
 
     private fun locked() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    /** Android's screen saver is on, such as the clock while charging. The phone locks behind it without telling us. */
+    private var dreaming = false
 
     /** While LOCKED or in a FULL_SCREEN app, the strip is ready behind the scenes: invisible, and touches go through it. */
     private enum class Mode { GONE, LOCKED, FULL_SCREEN, SHOWN }
@@ -333,7 +345,7 @@ class StripService : AccessibilityService() {
         screenOn = lit
         val home = HomeFront.visible
         // When our home screen gets hold of Google's bar, the lock screen is already on its way out.
-        val waits = locked && !HomeFront.barGone
+        val waits = dreaming || locked && !HomeFront.barGone
         val now = when {
             !stripOn || !lit -> Mode.GONE
             waits -> Mode.LOCKED
