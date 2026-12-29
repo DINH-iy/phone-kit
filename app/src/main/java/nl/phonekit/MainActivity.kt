@@ -30,8 +30,11 @@ class MainActivity : ComponentActivity() {
             // The activity restarts on a dark, light or theme colour change, so this is always current.
             KitTheme(Kit(this)) {
                 var buttons by rememberSaveable { mutableStateOf(ready) }
+                var edge by rememberSaveable { mutableStateOf(intent.hasExtra("edge_panel")) }
                 BackHandler(buttons) { buttons = false }
-                if (buttons) ButtonsScreen(back = { buttons = false })
+                BackHandler(edge) { edge = false }
+                if (edge) EdgePanelScreen(back = { edge = false })
+                else if (buttons) ButtonsScreen(back = { buttons = false })
                 else SetupScreen(
                     access, onTop,
                     allowAccess = { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },

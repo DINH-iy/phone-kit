@@ -18,6 +18,12 @@ class Kit(c: Context) {
     val tile = grey(0xFF353535, 0xFFFFFFFF)
     val border = grey(0x47FFFFFF, 0x4D1F1F1F)
 
+    /** Edge Panel, over a blurred background. */
+    val panel = grey(0xD11E1E1E, 0xEBE6E6E6)
+
+    /** The control colour on that panel. See-through, so it also stands out when something bright or dark shines through. */
+    val onPanel = grey(0x2CFFFFFF, 0x16000000)
+
     /** Buttons on the solid strip: white on dark, grey on light. */
     val button = grey(0xFFFFFFFF, 0xFF4D4D4D)
 
