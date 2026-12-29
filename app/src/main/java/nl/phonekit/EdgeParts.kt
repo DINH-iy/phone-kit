@@ -139,17 +139,17 @@ class DrawingView(
 
 /** Words written from top to bottom. */
 @SuppressLint("ViewConstructor")
-class TurnedWords(c: Context, words: String, size: Float, weight: Int, color: Int) : View(c) {
-    var words = words
-        set(v) {
-            field = v
-            invalidate()
-        }
+class TurnedWords(c: Context, private val words: String, size: Float, weight: Int, color: Int) : View(c) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
         typeface = figtree(c, weight)
         textAlign = Paint.Align.CENTER
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, resources.displayMetrics)
+    }
+
+    fun color(color: Int) {
+        paint.color = color
+        invalidate()
     }
 
     override fun onDraw(canvas: Canvas) = canvas.turned(words, width / 2f, height / 2f, paint)
