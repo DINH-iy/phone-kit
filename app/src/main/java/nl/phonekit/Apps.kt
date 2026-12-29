@@ -55,11 +55,11 @@ object AppIcons {
             is IconChoice.Drawn -> return painter.sketch(choice.sketch, choice.hue.tile(kit), choice.hue.ink(kit))
             is IconChoice.Picture -> BitmapFactory.decodeFile(IconChoices.picture(c, choice).path)
                 ?.let { return painter.imported(it, if (choice.pack == null) kit.tile else Color.TRANSPARENT) }
+            IconChoice.Theme -> runCatching { return painter.theme(picture(c, app)!!, kit, suit(c, app)) }
             null -> {}
         }
         // An app with a broken icon still gets one: Android's own picture for apps without an icon.
-        return runCatching { painter.theme(picture(c, app)!!, kit, suit(c, app)) }
-            .getOrElse { painter.theme(c.packageManager.defaultActivityIcon, kit) }
+        return runCatching { painter.plain(picture(c, app)!!) }.getOrElse { painter.plain(c.packageManager.defaultActivityIcon) }
     }
 
     /** The Phone Kit drawing that fits this app, if there is one. */

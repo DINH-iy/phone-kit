@@ -118,14 +118,15 @@ class IconActivity : ComponentActivity() {
 }
 
 private enum class Source(val label: String, val drawing: String) {
-    THEME("Theme", "M6 9a7 7 0 1 1-1 5M6 4.5V9h4.5"),
+    ORIGINAL("Original", "M8 4.5h8A3.5 3.5 0 0 1 19.500 8v8A3.5 3.5 0 0 1 16 19.500H8A3.5 3.5 0 0 1 4.500 16V8A3.5 3.5 0 0 1 8 4.500zM8.500 12.200l2.400 2.400L15.500 10"),
+    THEME("Theme", "M12 3.500c4 4.700 6.200 7.600 6.200 10.600a6.200 6.200 0 0 1-12.400 0c0-3 2.200-5.900 6.200-10.600zM9 14.500a3 3 0 0 0 3 3"),
     KIT("Phone Kit", "M4.5 7a2.5 2.5 0 0 1 2.5-2.5h10A2.5 2.5 0 0 1 19.5 7v10a2.5 2.5 0 0 1-2.5 2.5H7A2.5 2.5 0 0 1 4.5 17zM9 12h6M12 9v6"),
     PACK("Icon pack", "M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z"),
     OWN("Yours", "M4 5h16v14H4zM5 17l5-5 3.5 3.5 2-2L19 17"),
 }
 
 /** The source used last, so the next icon can be cut from the same picture straight away. */
-private var lastSource = Source.THEME
+private var lastSource = Source.ORIGINAL
 
 /** Changing the icon of [app]. [near] are the other icons that can be picked at the top of the screen. */
 @Composable
@@ -141,7 +142,8 @@ fun IconScreen(app: App, near: List<App> = listOf(app), back: () -> Unit) {
         mutableStateOf(when (choice) {
             is IconChoice.Drawn -> Source.KIT
             is IconChoice.Picture -> if (choice.pack != null) Source.PACK else Source.OWN
-            null -> if (lastSource == Source.OWN && IconCutter.has(c)) Source.OWN else Source.THEME
+            IconChoice.Theme -> Source.THEME
+            null -> if (lastSource == Source.OWN && IconCutter.has(c)) Source.OWN else Source.ORIGINAL
         })
     }
     var hue by rememberSaveable { mutableStateOf(Hue.AUTO) }
@@ -172,20 +174,21 @@ fun IconScreen(app: App, near: List<App> = listOf(app), back: () -> Unit) {
             item { Top("Change icon", back) }
             item { Targets(near, index) { index = it } }
             item {
-                Row(Modifier.padding(20.dp, 12.dp, 20.dp, 0.dp).selectableGroup(), Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(20.dp, 12.dp, 20.dp, 0.dp).selectableGroup(), Arrangement.spacedBy(6.dp)) {
                     Source.entries.forEach { s ->
                         SourceButton(s, source == s, Modifier.weight(1f)) {
                             source = s
                             lastSource = s
-                            if (s == Source.THEME && choice != null) scope.launch(Dispatchers.IO) { IconChoices.theme(c, target) }
+                            if (s == Source.ORIGINAL && choice != null) scope.launch(Dispatchers.IO) { IconChoices.original(c, target) }
+                            if (s == Source.THEME && choice != IconChoice.Theme) scope.launch(Dispatchers.IO) { IconChoices.theme(c, target) }
                             // Without another choice an app gets the drawing that fits it, as in the design.
-                            if (s == Source.KIT && choice == null) scope.launch(Dispatchers.IO) { AppIcons.suit(c, target)?.let { IconChoices.draw(c, target, it, Hue.AUTO) } }
+                            if (s == Source.KIT && (choice == null || choice == IconChoice.Theme)) scope.launch(Dispatchers.IO) { AppIcons.suit(c, target)?.let { IconChoices.draw(c, target, it, Hue.AUTO) } }
                         }
                     }
                 }
             }
             when (source) {
-                Source.THEME -> {}
+                Source.ORIGINAL, Source.THEME -> {}
                 Source.KIT -> (choice as? IconChoice.Drawn).let { now ->
                     kitIcons(now, now?.hue ?: hue) { sketch, h ->
                         hue = h

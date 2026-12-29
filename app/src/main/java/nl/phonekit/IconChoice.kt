@@ -17,8 +17,11 @@ enum class Hue(val label: String, val color: Int) {
     fun ink(kit: Kit) = if (this == AUTO) kit.icon else Color.WHITE
 }
 
-/** What the user picked for one app. An app without a choice has its theme icon. */
+/** What the user picked for one app. An app without a choice has its own icon, just as its maker drew it. */
 sealed interface IconChoice {
+    /** The app's own icon in the theme colour. */
+    data object Theme : IconChoice
+
     data class Drawn(val sketch: Sketch, val hue: Hue) : IconChoice
 
     /** A picture in its own colours. From an icon pack it also says which one; a cut out picture has no [pack]. */
@@ -55,6 +58,7 @@ object IconChoices {
     fun of(c: Context, app: App): IconChoice? {
         val saved = saved(c, app)?.split('|') ?: return null
         return when (saved[0]) {
+            "theme" -> IconChoice.Theme
             "kit" -> IconChoice.Drawn(
                 Sketches.named(saved.getOrElse(1) { "" }) ?: return null,
                 Hue.entries.find { it.name == saved.getOrNull(2) } ?: Hue.AUTO,
@@ -66,7 +70,8 @@ object IconChoices {
 
     fun picture(c: Context, p: IconChoice.Picture) = File(folder(c), p.file)
 
-    fun theme(c: Context, app: App) = save(c, app, null)
+    fun original(c: Context, app: App) = save(c, app, null)
+    fun theme(c: Context, app: App) = save(c, app, "theme")
     fun draw(c: Context, app: App, sketch: Sketch, hue: Hue) = save(c, app, "kit|${sketch.name}|${hue.name}")
 
     /** Slow: writes the picture first, so a choice never points at half a file. */
