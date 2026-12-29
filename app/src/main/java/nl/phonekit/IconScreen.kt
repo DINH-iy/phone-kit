@@ -156,6 +156,8 @@ fun IconScreen(app: App, near: List<App> = listOf(app), back: () -> Unit) {
         }
         LaunchedEffect(packs, packId) {
             val wanted = packs?.run { find { it.id == packId } ?: firstOrNull() }
+            packId = wanted?.id ?: packId
+            pack = null
             withContext(Dispatchers.IO) { wanted?.read() }
             pack = wanted
         }
@@ -187,7 +189,7 @@ fun IconScreen(app: App, near: List<App> = listOf(app), back: () -> Unit) {
                         if (sketch != null) scope.launch(Dispatchers.IO) { IconChoices.draw(c, target, sketch, h) }
                     }
                 }
-                Source.PACK -> packIcons(target, packs, pack, choice as? IconChoice.Picture, { packId = it.id }) { bitmap, name ->
+                Source.PACK -> packIcons(target, packs, packId, pack, choice as? IconChoice.Picture, { packId = it.id }) { bitmap, name ->
                     val from = pack?.id ?: return@packIcons
                     scope.launch(Dispatchers.IO) { IconChoices.import(c, target, bitmap, from, name) }
                 }
@@ -330,7 +332,7 @@ private fun Cell(label: String, on: Boolean, pick: () -> Unit, inside: @Composab
 ) { inside() }
 
 private fun LazyListScope.packIcons(
-    app: App, packs: List<IconPack>?, pack: IconPack?, now: IconChoice.Picture?,
+    app: App, packs: List<IconPack>?, chosen: String?, pack: IconPack?, now: IconChoice.Picture?,
     open: (IconPack) -> Unit, pick: (android.graphics.Bitmap, String) -> Unit,
 ) {
     if (packs == null) return
@@ -339,9 +341,10 @@ private fun LazyListScope.packIcons(
         Card(Modifier.padding(20.dp, 12.dp, 20.dp, 0.dp), PaddingValues(16.dp, 8.dp)) {
             Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup()) {
                 packs.forEach { p ->
-                    Swatch(p.label, p.id == pack?.id, { open(p) }, Modifier.width(48.dp)) {
+                    Swatch(p.label, p.id == chosen, { open(p) }, Modifier.width(48.dp)) {
                         val c = LocalContext.current
-                        PackPicture(p.id, 32) { runCatching { IconPainter(it, 0f).plain(c.packageManager.getApplicationIcon(p.id)) }.getOrNull() }
+                        val icon = packPicture(p.id, 32) { runCatching { IconPainter(it, 0f).plain(c.packageManager.getApplicationIcon(p.id)) }.getOrNull() }
+                        icon?.let { Image(it, null, Modifier.fillMaxSize()) }
                     }
                 }
             }
@@ -357,20 +360,22 @@ private fun LazyListScope.packIcons(
         val make = { size: Int -> if (name == "") pack.dressed(c, app, size) else pack.picture(name, size) }
         val scope = rememberCoroutineScope()
         val size = with(LocalDensity.current) { 57.dp.roundToPx() }
-        Cell(name.replace('_', ' ').ifEmpty { app.label }, now?.pack == pack.id && now.name == name, {
-            scope.launch { withContext(Dispatchers.IO) { make(size) }?.let { pick(it, name) } }
-        }) { PackPicture(listOf(pack.id, name, app.key), 44, make) }
+        // A drawing that can't be read stays an empty place, not a button that does nothing.
+        packPicture(listOf(pack.id, name, app.key), 44, make)?.let { icon ->
+            Cell(name.replace('_', ' ').ifEmpty { app.label }, now?.pack == pack.id && now.name == name, {
+                scope.launch { withContext(Dispatchers.IO) { make(size) }?.let { pick(it, name) } }
+            }) { Image(icon, null, Modifier.size(44.dp)) }
+        } ?: Spacer(Modifier.size(56.dp))
     }
 }
 
-/** Reads a picture from a pack in the background, as soon as it comes on the screen. */
+/** Reads a picture from a pack in the background, as soon as its place comes on the screen. */
 @Composable
-private fun PackPicture(key: Any, size: Int, make: (Int) -> android.graphics.Bitmap?) {
+private fun packPicture(what: Any, size: Int, make: (Int) -> android.graphics.Bitmap?): ImageBitmap? {
     val px = with(LocalDensity.current) { size.dp.roundToPx() }
-    val picture by produceState<ImageBitmap?>(null, key) {
-        value = withContext(reading) { make(px)?.asImageBitmap() }
-    }
-    picture?.let { Image(it, null, Modifier.size(size.dp)) }
+    var picture by remember(what) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(what) { picture = withContext(reading) { make(px)?.asImageBitmap() } }
+    return picture
 }
 
 /** Two at a time, so a slow pack never keeps the whole phone busy. */

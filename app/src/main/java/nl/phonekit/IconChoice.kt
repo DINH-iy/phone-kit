@@ -71,9 +71,9 @@ object IconChoices {
 
     /** Slow: writes the picture first, so a choice never points at half a file. */
     fun import(c: Context, app: App, picture: Bitmap, pack: String? = null, name: String? = null) {
-        val file = "${System.currentTimeMillis()}.png"
-        File(folder(c), file).outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        save(c, app, listOfNotNull("file", file, pack, name).joinToString("|"))
+        val file = File.createTempFile("icon", ".png", folder(c))
+        file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        save(c, app, listOfNotNull("file", file.name, pack, name).joinToString("|"))
     }
 
     @Synchronized
