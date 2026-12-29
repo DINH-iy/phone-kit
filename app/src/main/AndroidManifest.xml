@@ -7,6 +7,10 @@
     <!-- Google's button bar is part of this app. Only used to look up where it puts its buttons. -->
     <queries>
         <package android:name="com.google.android.apps.nexuslauncher" />
+        <!-- To see if there is more than one keyboard: then Google's bar has an extra button. -->
+        <intent>
+            <action android:name="android.view.InputMethod" />
+        </intent>
     </queries>
 
     <application
@@ -28,6 +32,7 @@
 
         <service
             android:name=".StripService"
+            android:directBootAware="true"
             android:exported="false"
             android:label="@string/app_name"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

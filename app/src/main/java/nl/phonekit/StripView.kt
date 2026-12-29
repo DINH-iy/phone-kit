@@ -25,7 +25,7 @@ enum class Edge { BOTTOM, LEFT, RIGHT }
 class StripView(context: Context, private val overflow: GlowView, private val press: (Key) -> Unit) : ViewGroup(context) {
     private val dp = resources.displayMetrics.density
     private val painter = KeyPainter(dp)
-    private val covers = listOf(CoverView(context, lower = true), CoverView(context, lower = false))
+    private val covers = List(CoverView.LAYERS) { CoverView(context, it) }
     private val inside = GlowView(context)
     private val slots = List(3) { Slot(it) }
 
@@ -34,6 +34,7 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
     private var pictures = emptyMap<Key, Bitmap>()
     private var edge = Edge.BOTTOM
     private var googleMargin = 0
+    private var keyboards = false
 
     /** False when Android has blur switched off, like in Battery Saver. Then only a solid strip hides Google's buttons. */
     private var clear = true
@@ -65,7 +66,7 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
         slots.forEach { addView(it) }
     }
 
-    fun update(look: Look, kit: Kit, pictures: Map<Key, Bitmap>, edge: Edge, clear: Boolean, googleMargin: Int) {
+    fun update(look: Look, kit: Kit, pictures: Map<Key, Bitmap>, edge: Edge, clear: Boolean, googleMargin: Int, keyboards: Boolean) {
         release(animate = false)
         this.look = look
         this.kit = kit
@@ -73,6 +74,7 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
         this.edge = edge
         this.clear = clear
         this.googleMargin = googleMargin
+        this.keyboards = keyboards
         covers.forEach { it.visibility = if (clear) VISIBLE else GONE }
         slots.forEach { it.refresh() }
         requestLayout()
@@ -95,7 +97,7 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
         val w = r - l
         val h = b - t
         covers.forEach { it.layout(0, 0, w, h) }
-        covers.forEach { it.place(googleMargin, edge) }
+        covers.forEach { it.place(googleMargin, edge, keyboards) }
         inside.layout(0, 0, w, h)
         slots.forEachIndexed { i, slot ->
             if (upright) slot.layout(0, h * i / 3, w, h * (i + 1) / 3)
