@@ -70,7 +70,7 @@ object ConnectWatcher {
         val c = service.applicationContext
         context = c
         scope = MainScope()
-        c.registerReceiver(unlocked, IntentFilter(Intent.ACTION_USER_UNLOCKED), Context.RECEIVER_NOT_EXPORTED)
+        c.registerReceiver(unlocked, IntentFilter(Intent.ACTION_USER_UNLOCKED))
         if (c.getSystemService(UserManager::class.java).isUserUnlocked) begin(restarted = false)
     }
 
@@ -274,7 +274,7 @@ object ConnectWatcher {
         val need = waiting != null
         if (need == hearsScreen) return
         hearsScreen = need
-        if (need) c.registerReceiver(screen, IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_ON) }, Context.RECEIVER_NOT_EXPORTED)
+        if (need) c.registerReceiver(screen, IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_ON) })
         else c.unregisterReceiver(screen)
     }
 }

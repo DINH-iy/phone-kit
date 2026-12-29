@@ -2,7 +2,6 @@ package nl.phonekit
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
@@ -109,11 +108,21 @@ private fun ListPage(
 ) {
     val kit = LocalKit.current
     val activity = LocalActivity.current
+    val permission = Manifest.permission.BLUETOOTH_CONNECT
+    var refused by rememberSaveable { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(RequestPermission()) { given ->
-        // After saying no twice, Android doesn't ask any more. Then only the phone's settings can still change it.
-        if (!given && activity?.shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT) == false)
-            activity.openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${activity.packageName}")
+        refused = !given
         asked()
+    }
+    val add = {
+        when {
+            allowed -> asked()
+            // After a second no, Android doesn't ask any more. Then it can only be allowed in the phone's settings.
+            refused && activity?.shouldShowRequestPermissionRationale(permission) == false -> activity.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}")),
+            )
+            else -> ask.launch(permission)
+        }
     }
     Page("Open on connect", back) {
         Column(
@@ -122,20 +131,17 @@ private fun ListPage(
         ) {
             Connection("Android Auto", set.auto, apps, { open(AUTO) })
             set.devices.forEach { d -> key(d.address) { Connection(d.name, d.app, apps, { open(d.address) }) { remove(d) } } }
-            if (set.devices.isNotEmpty() && !allowed) Words(
+            val blocked = !allowed && (refused || set.devices.isNotEmpty())
+            if (blocked) Words(
                 "Bluetooth needs the Nearby devices permission.", 14, 19, 400, Modifier.padding(16.dp, 4.dp), Color(kit.quiet),
             )
             RoundButton(
-                if (set.devices.isEmpty() || allowed) "Add Bluetooth device" else "Allow",
-                { if (allowed) asked() else ask.launch(Manifest.permission.BLUETOOTH_CONNECT) },
+                if (blocked) "Allow" else "Add Bluetooth device", add,
                 Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(min = 56.dp), kit.control, kit.text, 17,
             )
         }
     }
 }
-
-private fun Activity.openSettings(action: String, uri: String? = null) =
-    startActivity(Intent(action, uri?.let(Uri::parse)))
 
 /** One row: what connects and the app that opens then. */
 @Composable
