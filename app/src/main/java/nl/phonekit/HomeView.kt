@@ -90,8 +90,8 @@ class HomeView(private val state: HomeState) {
     // ---- Pages ----
 
     fun grab() {
+        if (!isMoving) from = at.roundToInt() // Otherwise this is still the page it was going to.
         moving?.cancel()
-        from = at.roundToInt()
         toward = 0f
     }
 
@@ -105,6 +105,7 @@ class HomeView(private val state: HomeState) {
 
     /** [measured] is in pages per second, [time] is how many milliseconds the finger was on the screen. */
     fun letGo(measured: Float, time: Long) {
+        if (toward == 0f) return go(from) // Only touched, not dragged: finish what was going on.
         val way = at - from
         // When the phone is busy, only a few touches of a quick swipe arrive and the speed can't be measured well.
         val speed = when {

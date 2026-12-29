@@ -191,7 +191,7 @@ private fun LeftPage(act: HomeActivity, view: HomeView, places: Places) {
             )
             // The weather service asks for this in return for its free weather.
             Box(Modifier.fillMaxWidth().height(48.dp).clickable(null, null) { act.openLink("https://open-meteo.com/") }, Alignment.Center) {
-                WallWords("Weather data by Open-Meteo.com", 13, 17, 400)
+                WallWords(report.credit, 13, 17, 400)
             }
         }
         if (!view.weatherAllowed) PlacePermission()
