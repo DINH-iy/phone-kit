@@ -49,6 +49,13 @@ class Label(c: Context, words: String, size: Float, line: Float, weight: Int, co
         setLineHeight(TypedValue.COMPLEX_UNIT_SP, line)
         setTextColor(color)
     }
+
+    /** Stays on one line: with big letters on the phone, words that are wider than [wide] dp get a bit smaller. */
+    fun oneLine(wide: Float) = apply {
+        maxLines = 1
+        val needs = paint.measureText(text.toString())
+        if (needs > px(wide)) setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize * px(wide) / needs)
+    }
 }
 
 /** Views in the middle, below each other. */

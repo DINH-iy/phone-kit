@@ -721,7 +721,9 @@ class QuickPane(c: Context, private val kit: Kit, host: EdgePanel) : ScrollView(
     private fun add(name: String, drawing: String, press: () -> Unit): Stack {
         val key = Stack(context, 4f)
         key.put(DrawingView(context, drawing, 24f, 1.7f, kit.text).shape(kit.onPanel, 24f), px(48f), px(48f))
-        key.put(Label(context, name, 13f, 17f, 500, kit.text).apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO })
+        val words = Label(context, name, 13f, 17f, 500, kit.text).oneLine(78f)
+        words.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        key.put(words)
         list.put(key.button(name, press), MATCH_PARENT)
         return key
     }
