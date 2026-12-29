@@ -146,6 +146,8 @@ private fun ShadeButton(s: Shade, on: Boolean, pick: () -> Unit) {
 
 /** Makes the ruler exact. Opens from the panel and goes back to it. */
 class CalibrateActivity : ComponentActivity() {
+    private var message: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -156,7 +158,7 @@ class CalibrateActivity : ComponentActivity() {
                     cancel = ::finish,
                     save = { cm ->
                         pixelsPerCm = cm
-                        Toast.makeText(this, "Ruler calibrated", Toast.LENGTH_SHORT).show()
+                        message = "Ruler calibrated"
                         finish()
                     },
                 )
@@ -166,7 +168,7 @@ class CalibrateActivity : ComponentActivity() {
 
     override fun finish() {
         super.finish()
-        EdgePanel.current?.open(Pane.TOOLS)
+        EdgePanel.current?.open(Pane.TOOLS, message)
     }
 }
 

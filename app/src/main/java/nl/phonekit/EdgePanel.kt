@@ -220,12 +220,13 @@ class EdgePanel(private val service: AccessibilityService) {
     }
 
     /** Opens without a finger on it, or puts an open panel back after something changed. */
-    fun open(pane: Pane = service.pane) {
+    fun open(pane: Pane = service.pane, message: String? = null) {
         val again = panel != null
         close(now = true)
         if (!awake || !look.on) return
         make(pane, if (again) 1f else 0f)
         if (!again) panel?.slide(true, 0f)
+        if (message != null) panel?.say(message)
         handle?.visibility = View.GONE
     }
 
@@ -544,6 +545,7 @@ class PanelView(
 
     private fun openMenu() {
         val all = FrameLayout(context)
+        all.translationZ = px(8f).toFloat() // Above the switcher, which it can overlap when the phone is on its side.
         all.addView(View(context).button("Close menu") { closeMenu() })
         val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         list.accessibilityPaneTitle = "Choose tool"
@@ -573,6 +575,18 @@ class PanelView(
     private fun closeMenu() {
         menu?.let { removeView(it) }
         menu = null
+    }
+
+    /** A short message. Android's own would be behind the panel. */
+    fun say(message: String) {
+        val note = Label(context, message, 15f, 20f, 500, kit.text).shape(kit.tile, 24f)
+        note.setPadding(px(20f), px(12f), px(20f), px(12f))
+        note.elevation = px(8f).toFloat()
+        note.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        addView(note, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = room * 139 / 867
+        })
+        note.postDelayed({ removeView(note) }, 1500)
     }
 
     private fun pick(t: Tool) {
