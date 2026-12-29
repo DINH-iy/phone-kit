@@ -4,10 +4,17 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.graphics.Bitmap
-import android.graphics.Canvas
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
+import android.util.LruCache
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** An app that can be started. [key] is what gets saved, in folders, on pages and in the side panel. */
 data class App(val component: ComponentName, val user: UserHandle, val label: String) {
@@ -34,13 +41,64 @@ object Apps {
 object AppIcons {
     /** Slow: call it away from the main thread and keep the result. */
     fun draw(c: Context, app: App, size: Int, kit: Kit): Bitmap {
-        val picture = c.packageManager.getActivityIcon(app.component)
-        return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also {
-            picture.setBounds(0, 0, size, size)
-            picture.draw(Canvas(it))
-        }
+        watch(c)
+        val before = updates.get()
+        val key = "${app.key} $size ${kit.tile} ${kit.icon} ${IconChoices.saved(c, app)}"
+        kept[key]?.let { return it }
+        val made = make(c, app, IconPainter(size, c.resources.displayMetrics.density), kit)
+        // An app that was updated in the meantime is drawn again next time.
+        if (before == updates.get()) kept.put(key, made)
+        return made
     }
 
+    private fun make(c: Context, app: App, painter: IconPainter, kit: Kit): Bitmap {
+        when (val choice = IconChoices.of(c, app)) {
+            is IconChoice.Drawn -> return painter.sketch(choice.sketch, choice.hue.tile(kit), choice.hue.ink(kit))
+            is IconChoice.Picture -> BitmapFactory.decodeFile(IconChoices.picture(c, choice).path)
+                ?.let { return painter.imported(it, if (choice.pack == null) kit.tile else Color.TRANSPARENT) }
+            null -> {}
+        }
+        // An app with a broken icon still gets one: Android's own picture for apps without an icon.
+        return runCatching { painter.theme(picture(c, app)!!, kit, suit(c, app)) }
+            .getOrElse { painter.theme(c.packageManager.defaultActivityIcon, kit) }
+    }
+
+    /** The Phone Kit drawing that fits this app, if there is one. */
+    fun suit(c: Context, app: App): Sketch? =
+        Sketches.suit(app, runCatching { c.packageManager.getApplicationInfo(app.component.packageName, 0).category }.getOrDefault(-1))
+
+    /** The app's own icon. Null when the app is gone. */
+    fun picture(c: Context, app: App): Drawable? =
+        runCatching { c.packageManager.getActivityIcon(app.component) }.getOrNull()?.mutate()
+            // Apps that Android has archived are only known here.
+            ?: c.getSystemService(LauncherApps::class.java).getActivityList(app.component.packageName, app.user)
+                .find { it.componentName == app.component }?.getIcon(0)?.mutate()
+
     /** Goes up by one whenever an icon was changed, so screens know their kept icons are old. */
-    fun version(c: Context): Int = 0
+    fun version(c: Context): Int = IconChoices.version(c)
+
+    private val kept = object : LruCache<String, Bitmap>(24 shl 20) {
+        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+    }
+    private val updates = AtomicInteger()
+    private val watching = AtomicBoolean()
+
+    /** An app that is updated may have a new icon. Android tells us, so there's nothing to keep checking. */
+    private fun watch(c: Context) {
+        if (watching.getAndSet(true)) return
+        val app = c.applicationContext
+        app.getSystemService(LauncherApps::class.java).registerCallback(object : LauncherApps.Callback() {
+            override fun onPackageAdded(name: String, user: UserHandle) = new(name)
+            override fun onPackageChanged(name: String, user: UserHandle) = new(name)
+            override fun onPackageRemoved(name: String, user: UserHandle) = new(name)
+            override fun onPackagesAvailable(names: Array<String>, user: UserHandle, replacing: Boolean) = new(*names)
+            override fun onPackagesUnavailable(names: Array<String>, user: UserHandle, replacing: Boolean) {}
+
+            private fun new(vararg names: String) {
+                updates.incrementAndGet()
+                kept.snapshot().keys.filter { it.substringBefore('/') in names }.forEach(kept::remove)
+                IconChoices.changed(app)
+            }
+        }, Handler(Looper.getMainLooper()))
+    }
 }
