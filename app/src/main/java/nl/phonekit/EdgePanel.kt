@@ -592,7 +592,10 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
         pulled = if (look.right) startX - e.rawX else e.rawX - startX
         farthest = max(farthest, pulled)
         if (!still(e)) removeCallbacks(holding)
-        if (pulled > slop) swiping = true
+        if (pulled > slop && !swiping) {
+            swiping = true
+            if (look.buzz) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        }
         if (swiping) host.pull(e.rawX)
     }
 
@@ -874,6 +877,7 @@ class PanelView(
                 val out = outward(e)
                 if (menu == null && out > slop && out > abs(e.y - startY)) {
                     closing = true
+                    if (look.buzz) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     return true
                 }
             }

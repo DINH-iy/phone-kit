@@ -79,7 +79,10 @@ fun EdgePanelScreen(back: () -> Unit) {
                     }
                 }
             }
-            Card(inside = PaddingValues(16.dp, 4.dp)) { SwitchRow("Show the bar", look.shown) { set(look.copy(shown = it)) } }
+            Card(inside = PaddingValues(16.dp, 4.dp)) {
+                SwitchRow("Show the bar", look.shown) { set(look.copy(shown = it)) }
+                SwitchRow("Vibration", look.buzz) { set(look.copy(buzz = it)) }
+            }
             Card {
                 Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.SpaceBetween) {
                     Shade.entries.forEach { s ->

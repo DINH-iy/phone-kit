@@ -54,6 +54,8 @@ data class EdgeLook(
     val length: Int = 140,
     val opacity: Int = 60,
     val shade: Shade = Shade.AUTO,
+    /** A short tick when a swipe takes hold of the panel. */
+    val buzz: Boolean = true,
     val tools: Set<Tool> = Tool.entries.toSet(),
 ) {
     /** The touch area sticks out 12 dp above and below the bar. */
@@ -87,6 +89,7 @@ object EdgeStore {
                 "LIGHT" -> Shade.THEME // It was the same colour.
                 else -> Shade.entries.find { it.name == s } ?: d.shade
             },
+            buzz = getBoolean("buzz", d.buzz),
             tools = Tool.entries.filter { it.name !in off }.toSet(),
         )
     }
@@ -94,7 +97,7 @@ object EdgeStore {
     fun save(c: Context, l: EdgeLook) = prefs(c).edit()
         .putBoolean("right", l.right).putBoolean("shown", l.shown)
         .putInt("height", l.height).putInt("length", l.length).putInt("opacity", l.opacity)
-        .putString("shade", l.shade.name)
+        .putString("shade", l.shade.name).putBoolean("buzz", l.buzz)
         .putStringSet("tools_off", Tool.entries.filter { it !in l.tools }.map { it.name }.toSet())
         .apply()
 
