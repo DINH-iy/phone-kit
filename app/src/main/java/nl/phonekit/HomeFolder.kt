@@ -87,7 +87,8 @@ fun OpenFolder(state: HomeState, desk: Desk, f: Folder, view: HomeView, places: 
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
         items(shown, key = { it.app.key }) { a ->
-            AppButton(a, Modifier.fillMaxWidth().height(Places.CELL), Label.FOLDER) { app, at ->
+            val near = if (view.adding) null else fun() = state.near(f.apps)
+            AppButton(a, Modifier.fillMaxWidth().height(Places.CELL), Label.FOLDER, near) { app, at ->
                 if (view.adding) {
                     state.change(desk.put(app.app.key, f.id))
                     view.say("${app.app.label} added")

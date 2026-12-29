@@ -73,6 +73,9 @@ class HomeState private constructor(private val c: Context) {
 
     fun minis(folder: String): Kept? = minis[folder]
 
+    /** The apps among these items, without folders and empty places. */
+    fun near(items: List<String>): List<App> = items.mapNotNull { apps[it]?.app }
+
     /** Call when the home screen comes back. Does nothing when no colour, size or icon changed. */
     fun check() {
         kit = Kit(c)
