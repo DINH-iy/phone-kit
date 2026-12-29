@@ -1,0 +1,99 @@
+package nl.phonekit
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+
+/** The parts of Phone Kit that can be switched off on the Phone Kit page. */
+enum class Part { STRIP }
+
+/** Which parts are on. Like [Store], it can be read before the first unlock after a restart. */
+object Switches {
+    fun prefs(c: Context): SharedPreferences =
+        c.createDeviceProtectedStorageContext().getSharedPreferences("parts", Context.MODE_PRIVATE)
+
+    fun on(c: Context, part: Part) = prefs(c).getBoolean(part.name, true)
+    fun set(c: Context, part: Part, on: Boolean) = prefs(c).edit().putBoolean(part.name, on).apply()
+}
+
+/** The page with all parts of Phone Kit: a tap opens the settings of a part, the switch turns it on or off. */
+@Composable
+fun KitScreen(access: Boolean, back: () -> Unit, buttons: () -> Unit, permissions: () -> Unit) {
+    val kit = LocalKit.current
+    Column(Modifier.page().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        Title("Phone Kit", back)
+        Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
+            PartRow(Part.STRIP, "Swipe strip", "M3 12h2.8M10.6 12h2.8M18.2 12h2.8", access, permissions, buttons)
+            Card(Modifier.padding(top = 4.dp).heightIn(min = 76.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Words("Accent colour", 16, 22, 500)
+                        Words("Follows your phone", 14, 19, 400, color = Color(kit.quiet))
+                    }
+                    Box(Modifier.size(32.dp).clip(CircleShape).background(Color(kit.accent)))
+                }
+            }
+            RoundButton("Permissions", permissions, Modifier.padding(top = 8.dp).fillMaxWidth().height(56.dp), kit.control, kit.text, 17)
+        }
+    }
+}
+
+/** Without its permission a part can't work, so then there is a Fix button instead of a switch. */
+@Composable
+fun PartRow(part: Part, name: String, drawing: String, allowed: Boolean, fix: () -> Unit, open: () -> Unit) {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(Switches.on(context, part)) }
+    PartRow(name, drawing, on, allowed, fix, open) { on = it; Switches.set(context, part, it) }
+}
+
+@Composable
+fun PartRow(
+    name: String, drawing: String, on: Boolean, allowed: Boolean, fix: () -> Unit, open: (() -> Unit)?, change: (Boolean) -> Unit,
+) {
+    val kit = LocalKit.current
+    val status = if (!allowed) "Needs permission" else if (on) "On" else "Off"
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 84.dp).clip(RoundedCornerShape(28.dp)).background(Color(kit.card))
+            .padding(start = 8.dp, end = 16.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f).heightIn(min = 68.dp).clip(RoundedCornerShape(20.dp))
+                .then(if (open == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "open settings", onClick = open))
+                .padding(horizontal = 8.dp),
+            Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(16.dp)).background(Color(kit.tile)), Alignment.Center) {
+                Drawing(drawing, Color(kit.icon), 1.7f, Modifier.size(24.dp))
+            }
+            Column {
+                Words(name, 17, 22, 600)
+                Words(status, 14, 19, 400, color = Color(kit.quiet))
+            }
+        }
+        if (!allowed) RoundButton("Fix", fix, Modifier.size(70.dp, 48.dp), kit.accent, kit.onAccent, 16, "Fix $name")
+        else Box(
+            Modifier.size(56.dp, 48.dp).toggleable(on, role = Role.Switch, onValueChange = change).semantics { contentDescription = name },
+            Alignment.Center,
+        ) { Toggle(on) }
+    }
+}
