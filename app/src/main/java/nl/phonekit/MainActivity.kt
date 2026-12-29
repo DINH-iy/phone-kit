@@ -1,7 +1,6 @@
 package nl.phonekit
 
 import android.accessibilityservice.AccessibilityServiceInfo
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -21,6 +20,7 @@ private enum class Page { KIT, BUTTONS, SETUP }
 class MainActivity : ComponentActivity() {
     private var access by mutableStateOf(false)
     private var onTop by mutableStateOf(false)
+    private var clearAll by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
                 BackHandler(page != Page.KIT && page != first, kitPage)
                 when (page) {
                     Page.KIT -> KitScreen(access, back = ::finish, buttons = { page = Page.BUTTONS }, permissions = { page = Page.SETUP })
-                    Page.BUTTONS -> ButtonsScreen(kitPage)
+                    Page.BUTTONS -> ButtonsScreen(clearAll, ::switchClearAll, kitPage)
                     Page.SETUP -> SetupScreen(
                         access, onTop,
                         allowAccess = { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
@@ -68,13 +68,19 @@ class MainActivity : ComponentActivity() {
     private val changed = AccessibilityManager.AccessibilityServicesStateChangeListener { check() }
 
     private fun check() {
-        access = accessOn(this)
+        access = isOn(StripService::class.java)
+        clearAll = isOn(ClearAllService::class.java)
         onTop = Settings.canDrawOverlays(this)
     }
 
     private fun open(i: Intent) = startActivity(i)
 
-    private fun accessOn(c: Context) = c.getSystemService(AccessibilityManager::class.java)
+    /** Android lets an app switch its own service off, but only the user can switch it on, in Android's settings. */
+    private fun switchClearAll(on: Boolean) {
+        if (on || !ClearAllService.stop()) open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }
+
+    private fun isOn(service: Class<*>) = getSystemService(AccessibilityManager::class.java)
         .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-        .any { it.resolveInfo.serviceInfo.packageName == c.packageName }
+        .any { it.resolveInfo.serviceInfo.run { packageName == this@MainActivity.packageName && name == service.name } }
 }
