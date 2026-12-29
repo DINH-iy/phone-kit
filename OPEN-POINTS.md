@@ -23,6 +23,7 @@ Last updated: 29 December 2026, 18:05
   Found on the Pixel: the magnet sensor measured a field of about 90, while the earth's own field here is about 49. So a magnet or metal was close by (a case, a stand, a charger), or the sensor has to be calibrated again. The app calculates correctly, but with a wrong measurement.
   - Show a clear warning when the field is too strong or too weak.
   - Check it again next to another compass, away from magnets, with the case off.
+- [ ] **New look, in the style of the S22** (your choice). A big dial with small lines and numbers for the degrees, N, E, S and W on it, and it runs off the sides of the panel. In the middle a ring in the theme colour with a pointer at the top, and in it the direction and the degrees, such as "NE 40°". Below it the place, latitude and longitude, and at the bottom the Calibrate button.
 - [ ] **Calibrate button.** Android has no command to calibrate the sensor. Moving the phone in a figure 8 does it. So the button shows that movement and tells you when the measurement is good again.
 - [ ] **Show the place, latitude and longitude, and copy them with a tap.**
   Needs permission for your exact location. The app now only knows roughly where you are, for the weather. It will only ask when you use this.
@@ -45,7 +46,6 @@ These were only tested on the test phone on the computer.
 ## 4. Questions for you
 
 - [ ] Do you also want a Clear all button in the side panel, next to the one in recent apps?
-- [ ] Should the compass look like the one on the S22 (big dial with degrees), or stay as it is?
 
 ## 5. What Android doesn't allow
 
