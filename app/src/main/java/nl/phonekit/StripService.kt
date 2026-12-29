@@ -35,6 +35,7 @@ class StripService : AccessibilityService() {
     private lateinit var turning: WindowManager
     private lateinit var strip: StripView
     private lateinit var glow: GlowView
+    private val edgePanel by lazy { EdgePanel(this) }
     private var running = false
 
     private var probe: View? = null
@@ -78,6 +79,7 @@ class StripService : AccessibilityService() {
         windows.addCrossWindowBlurEnabledListener(mainExecutor, blurChanged)
         turning = windowContext(LayoutParams.TYPE_ACCESSIBILITY_OVERLAY).getSystemService(WindowManager::class.java)
         turning.addProposedRotationListener(mainExecutor, heldSideways)
+        edgePanel.attach()
         updateProbe()
         updateLook()
         updateVisible()
@@ -86,6 +88,7 @@ class StripService : AccessibilityService() {
     override fun onDestroy() {
         if (running) {
             running = false
+            edgePanel.detach()
             Store.prefs(this).unregisterOnSharedPreferenceChangeListener(lookChanged)
             unregisterReceiver(screen)
             getSystemService(DisplayManager::class.java).unregisterDisplayListener(turned)
@@ -104,6 +107,7 @@ class StripService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     private fun press(key: Key) {
+        if (edgePanel.key(key)) return // The side panel was open, and going back closed it.
         performGlobalAction(
             when (key) {
                 Key.RECENTS -> GLOBAL_ACTION_RECENTS
@@ -196,6 +200,7 @@ class StripService : AccessibilityService() {
         val show = place != null && barVisible && screenOn && !locked
         strip.visibility = if (show) View.VISIBLE else View.GONE
         if (!show) glow.visibility = View.INVISIBLE
+        edgePanel.visible(screenOn && !locked, strip = place != null && barVisible)
     }
 
     /** Where Google's bar is, also when it is hidden for a moment. Null when there is none. */
