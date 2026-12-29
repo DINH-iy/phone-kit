@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collapse
@@ -58,6 +59,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.createBitmap
@@ -216,10 +218,10 @@ private fun Preview(w: Choice, info: AppWidgetProviderInfo, places: Places, prev
     }
     when (val now = look) {
         is ImageBitmap -> Image(now, null)
-        // As big as it will be on the home screen and then shown smaller, so it looks the same.
-        is RemoteViews -> {
-            val width = Widgets.width(places, w.w)
-            val height = Widgets.height(places, w.h)
+        // About as big as it will be on the home screen and then shown smaller, so it looks the same.
+        is RemoteViews -> with(LocalDensity.current) {
+            val width = max(Widgets.width(places, w.w), info.minWidth.toDp())
+            val height = max(Widgets.height(places, w.h), info.minHeight.toDp())
             AndroidView(
                 { WidgetView(it.applicationContext) { broken = true }.apply { setAppWidget(0, info); updateAppWidget(now) } },
                 Modifier.scale(minOf(WIDE / width.value, HIGH / height.value, 1f)).requiredSize(width, height),

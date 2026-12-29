@@ -5,6 +5,7 @@
     android:layout_height="match_parent"
     android:background="@color/card"
     android:fontFamily="@font/figtree"
+    android:fontVariationSettings="'wght' 500"
     android:gravity="center"
     android:padding="8dp"
     android:text="@string/widget_gone"

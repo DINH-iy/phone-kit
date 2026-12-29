@@ -46,6 +46,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.children
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import java.util.concurrent.Executor
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
@@ -284,8 +285,8 @@ object Widgets {
         ActivityInfo.CONFIG_LAYOUT_DIRECTION
 }
 
-/** Builds and measures widgets away from the main thread. */
-private val behind = Dispatchers.Default.asExecutor()
+/** Builds widgets away from the main thread. A picture that doesn't fit in the memory may not stop the home screen. */
+private val behind = Executor { job -> Dispatchers.Default.asExecutor().execute { runCatching(job::run) } }
 
 /**
  * What another app draws. Whatever goes wrong in there, our home screen goes on: then this shows a grey tile. With
@@ -332,30 +333,16 @@ class WidgetView(c: Context, private val broken: (() -> Unit)? = null) : AppWidg
         }
     }
 
-    // ---- Nothing in a widget may stop the home screen. Android itself only catches mistakes while building it. ----
-
-    private fun failed() {
-        post { broken?.invoke() ?: gone() }
-    }
-
+    /** Android catches what goes wrong while building and drawing a widget, but not while measuring it. */
     override fun onMeasure(w: Int, h: Int) = try {
         super.onMeasure(w, h)
     } catch (e: RuntimeException) {
         setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(h))
-        failed()
+        post { broken?.invoke() ?: gone() }
+        Unit
     }
 
-    override fun dispatchDraw(canvas: Canvas) {
-        val before = canvas.saveCount
-        try {
-            super.dispatchDraw(canvas)
-        } catch (e: RuntimeException) {
-            canvas.restoreToCount(before)
-            failed()
-        }
-    }
-
-    /** Makes sure that everything inside is always drawn through [dispatchDraw]. */
+    /** It only catches that for a part of the widget when the whole widget is drawn again. */
     override fun onDescendantInvalidated(child: View, target: View) {
         super.onDescendantInvalidated(child, target)
         invalidate()
