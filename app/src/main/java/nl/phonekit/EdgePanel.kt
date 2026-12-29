@@ -351,6 +351,8 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
     private var startX = 0f
     private var startY = 0f
     private var swiping = false
+    private var pulled = 0f
+    private var farthest = 0f
 
     init {
         button("Open Edge Panel") { host.open() }
@@ -380,6 +382,7 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
             MotionEvent.ACTION_DOWN -> {
                 startX = e.rawX
                 startY = e.rawY
+                farthest = 0f
                 swiping = false
                 speed = VelocityTracker.obtain()
                 host.prepare()
@@ -390,7 +393,7 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
                 val quick = e.eventTime - e.downTime < ViewConfiguration.getLongPressTimeout()
                 val still = abs(e.rawX - startX) < slop && abs(e.rawY - startY) < slop
                 when {
-                    swiping -> host.letGo(inward(), open = inward() > -FLING * dp)
+                    swiping -> inward().let { v -> host.letGo(v, open = if (abs(v) > FLING * dp) v > 0 else pulled > farthest / 2) }
                     still && quick -> host.letGo(0f, open = true)
                     else -> host.letGo(0f, open = false)
                 }
@@ -407,8 +410,9 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
     private fun follow(e: MotionEvent) {
         // The window doesn't move, so its own coordinates are fine for the speed.
         speed?.addMovement(e)
-        val inward = if (look.right) startX - e.rawX else e.rawX - startX
-        if (inward > slop) swiping = true
+        pulled = if (look.right) startX - e.rawX else e.rawX - startX
+        farthest = max(farthest, pulled)
+        if (pulled > slop) swiping = true
         if (swiping) host.pull(e.rawX)
     }
 
