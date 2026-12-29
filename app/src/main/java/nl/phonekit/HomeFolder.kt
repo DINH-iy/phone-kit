@@ -32,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -43,6 +45,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+
+@Composable
+fun FolderButton(f: Folder, state: HomeState, view: HomeView, modifier: Modifier, label: Label) {
+    val back = LocalKit.current.smallFolder
+    IconButton(f.name, modifier, label, { view.openFolder(f.id, Offset(it.exactCenterX(), it.exactCenterY())) }) {
+        drawRoundRect(back, cornerRadius = CornerRadius(20.dp.toPx()))
+        state.minis(f.id)?.picture?.let { drawImage(it) }
+    }
+}
 
 /** An open folder. It grows out of the small folder, over the blurred wallpaper. */
 @Composable
@@ -90,7 +101,7 @@ fun OpenFolder(state: HomeState, desk: Desk, f: Folder, view: HomeView, places: 
             val near = if (view.adding) null else fun() = state.near(f.apps)
             AppButton(a, Modifier.fillMaxWidth().height(Places.CELL), Label.FOLDER, near) { app, at ->
                 if (view.adding) {
-                    state.change(desk.put(app.app.key, f.id))
+                    state.change(desk.intoFolder(app.app.key, f.id))
                     view.say("${app.app.label} added")
                 } else start(app, at)
             }

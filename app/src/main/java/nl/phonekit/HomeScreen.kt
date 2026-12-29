@@ -97,9 +97,10 @@ class Places(val width: Dp, val height: Dp) {
     val dots = height - 185.dp
     val dock = height - 139.dp
 
-    /** For something [columns] and [rows] big at this spot of the grid. */
-    fun spot(x: Int, y: Int, top: Dp, columns: Int = 1, rows: Int = 1) =
-        Modifier.offset(12.dp + column * x, top + row * y).size(column * columns, CELL + row * (rows - 1))
+    /** Where the first row of a page is. On the main page the search field is there. */
+    fun top(kind: Kind) = if (kind == Kind.MAIN) y(92) else y(108)
+
+    fun spot(i: Item, top: Dp) = Modifier.offset(12.dp + column * i.x, top + row * i.y).size(column * i.w, CELL + row * (i.h - 1))
 
     companion object {
         val CELL = 88.dp
@@ -118,7 +119,6 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView) {
     val window = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
     val places = remember(window, density) { with(density) { Places(window.width.toDp(), window.height.toDp()) } }
-    val spots = remember(desk, state.away) { desk.spots(state.away).orEmpty().groupBy { it.page } }
     val start = { a: HomeApp, from: Rect -> runCatching { Apps.start(act, a.app, from) }; Unit }
     val icons = AppIcons.version(act)
     LaunchedEffect(icons) { state.check() }
@@ -139,20 +139,18 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView) {
                     ) {
                         when (page.kind) {
                             Kind.LEFT -> LeftPage(act, view, places)
-                            Kind.MAIN -> MainPage(state, desk, view, places, spots[page.id].orEmpty(), start)
-                            Kind.OTHER -> {
-                                val here = spots[page.id].orEmpty()
-                                if (here.isEmpty()) EmptyPage(places) else Icons(here, state, desk, view, places, 108.dp, start)
-                            }
+                            Kind.MAIN -> MainPage(state, desk, page, view, places, start)
+                            Kind.OTHER -> Items(page, state, desk, view, places, start)
                         }
                     }
                 }
             }
             Dots(desk, view, Modifier.offset(y = places.dots).fillMaxWidth().height(16.dp))
-            desk.dock.forEachIndexed { i, key ->
-                state.apps[key]?.let {
-                    AppButton(it, places.spot(i, 0, places.dock).height(64.dp), Label.NONE, { state.near(desk.dock) }, start)
-                }
+            val dock = desk.on(Desk.DOCK)
+            for (i in dock) key(i.what) {
+                val at = places.spot(i, places.dock).height(64.dp)
+                if (i.isFolder) desk.folder(i.folder)?.let { FolderButton(it, state, view, at, Label.NONE) }
+                else state.apps[i.what]?.let { AppButton(it, at, Label.NONE, { state.near(dock.map { d -> d.what }) }, start) }
             }
         }
         val folder = view.folder?.let(desk::folder)
@@ -267,35 +265,37 @@ private fun LeftPage(act: HomeActivity, view: HomeView, places: Places) {
 }
 
 @Composable
-private fun MainPage(
-    state: HomeState, desk: Desk, view: HomeView, places: Places, spots: List<Desk.Spot>, start: (HomeApp, Rect) -> Unit,
-) {
+private fun MainPage(state: HomeState, desk: Desk, page: DeskPage, view: HomeView, places: Places, start: (HomeApp, Rect) -> Unit) {
     SearchField(view, Modifier.offset(20.dp, 108.dp).size(places.width - 40.dp, 52.dp))
     val query = view.query.trim().lowercase()
-    if (query.isNotEmpty()) return Found(query, state, places, start)
+    if (query.isNotEmpty()) Found(query, state, places, start) else Items(page, state, desk, view, places, start)
+}
 
-    val report = WeatherBox.report
-    if (report != null) key(view.quarter) {
+/** Everything on one page. */
+@Composable
+private fun Items(page: DeskPage, state: HomeState, desk: Desk, view: HomeView, places: Places, start: (HomeApp, Rect) -> Unit) {
+    val here = desk.on(page.id)
+    for (i in here) key(i.what) {
+        val at = places.spot(i, places.top(page.kind))
+        when {
+            i.isFolder -> desk.folder(i.folder)?.let { FolderButton(it, state, view, at, Label.WALL) }
+            i.isWidget -> WidgetBox(i.widget, at)
+            i.isApp -> state.apps[i.what]?.let { AppButton(it, at, Label.WALL, { state.near(here.map { o -> o.what }) }, start) }
+            else -> WeatherItem(desk, view, at)
+        }
+    }
+}
+
+@Composable
+private fun WeatherItem(desk: Desk, view: HomeView, modifier: Modifier) {
+    val report = WeatherBox.report ?: return
+    key(view.quarter) {
         val left = desk.pages.indexOfFirst { it.kind == Kind.LEFT }
         Box(
-            places.spot(0, 0, places.y(208), columns = 4).height(104.dp).clickable(null, null, left >= 0, role = Role.Button) { view.go(left) }
+            modifier.clickable(null, null, left >= 0, role = Role.Button) { view.go(left) }
                 .semantics { contentDescription = "Weather, ${report.place}, ${report.current().degrees} degrees" },
             Alignment.Center,
         ) { WeatherNow(report, Modifier.clearAndSetSemantics { }) }
-    }
-    desk.top?.let(state.apps::get)?.let { AppButton(it, places.spot(4, 0, places.y(218)), Label.WALL, { state.near(spots.map { s -> s.item } + it.app.key) }, start) }
-    Icons(spots, state, desk, view, places, places.y(340), start)
-}
-
-/** The apps and folders of one page. */
-@Composable
-private fun Icons(
-    spots: List<Desk.Spot>, state: HomeState, desk: Desk, view: HomeView, places: Places, top: Dp, start: (HomeApp, Rect) -> Unit,
-) = spots.forEach { s ->
-    key(s.item) {
-        val at = places.spot(s.x, s.y, top)
-        if (s.item[0] == '#') desk.folder(s.item.drop(1))?.let { FolderButton(it, state, view, at) }
-        else state.apps[s.item]?.let { AppButton(it, at, Label.WALL, { state.near(spots.map { o -> o.item }) }, start) }
     }
 }
 
@@ -377,15 +377,6 @@ fun AppButton(a: HomeApp, modifier: Modifier, label: Label, near: (() -> List<Ap
     IconButton(a.app.label, modifier, label, { start(a, it) }, hold) { drawIcon(a.icon, tile) }
 }
 
-@Composable
-private fun FolderButton(f: Folder, state: HomeState, view: HomeView, modifier: Modifier) {
-    val back = LocalKit.current.smallFolder
-    IconButton(f.name, modifier, Label.WALL, { view.openFolder(f.id, Offset(it.exactCenterX(), it.exactCenterY())) }) {
-        drawRoundRect(back, cornerRadius = CornerRadius(20.dp.toPx()))
-        state.minis(f.id)?.picture?.let { drawImage(it) }
-    }
-}
-
 /** An icon that isn't drawn yet is an empty tile. */
 fun DrawScope.drawIcon(icon: Kept, tile: Color) {
     val picture = icon.picture
@@ -393,7 +384,7 @@ fun DrawScope.drawIcon(icon: Kept, tile: Color) {
 }
 
 @Composable
-private fun IconButton(
+fun IconButton(
     name: String, modifier: Modifier, label: Label, press: (Rect) -> Unit, hold: (() -> Unit)? = null, draw: DrawScope.() -> Unit,
 ) {
     val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
