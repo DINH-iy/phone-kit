@@ -44,11 +44,10 @@ enum class Bin(val label: String) { REMOVE("Remove"), UNINSTALL("Uninstall") }
 class HomeHand(private val act: HomeActivity, private val state: HomeState, private val view: HomeView) {
     lateinit var places: Places
     lateinit var density: Density
-    /** The apps in the open folder, in the list of all apps and among what the search field found. */
+    /** The apps in the open folder and in the list of all apps. */
     val inFolder = HashMap<String, LayoutCoordinates>()
     val inList = HashMap<String, LayoutCoordinates>()
-    val inFound = HashMap<String, LayoutCoordinates>()
-    private val marks get() = if (view.folder != null) inFolder else if (view.all.value > 0f) inList else inFound
+    private val marks get() = if (view.folder != null) inFolder else inList
 
     var menu by mutableStateOf<Menu?>(null)
         private set
@@ -102,7 +101,7 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
             options(found, p - found.grip)
             return true
         }
-        val free = view.folder == null && view.all.value == 0f && view.query.isEmpty() && !onSearch(p)
+        val free = view.folder == null && view.all.value == 0f
         if (free) view.edit()
         return free
     }
@@ -111,34 +110,30 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
     fun options(id: String) {
         val desk = state.desk ?: return
         val i = desk.item(id)
-        val box = i?.let { box(it, kind(desk, it.page)) } ?: marks[id]?.takeIf { it.isAttached }?.boundsInRoot() ?: return
+        val box = i?.let(::box) ?: marks[id]?.takeIf { it.isAttached }?.boundsInRoot() ?: return
         options(Held(i ?: Item(id, "", 0, 0), if (i == null) view.folder else null, box.size, Offset.Zero, null), box.topLeft)
     }
 
-    private fun onSearch(p: Offset) = view.onMain && p.y < places.y(92).px + 88f.px
-
     private fun find(desk: Desk, p: Offset): Held? {
         if (view.adding) return null // These are not in the folder yet.
-        if (view.folder != null || view.all.value > 0f || view.query.isNotEmpty()) {
+        if (view.folder != null || view.all.value > 0f) {
             val (key, box) = marks.entries.firstNotNullOfOrNull { (k, c) -> c.takeIf { it.isAttached }?.boundsInRoot()?.takeIf { p in it }?.let { k to it } } ?: return null
             val icon = iconIn(box)
             return Held(Item(key, "", 0, 0), view.folder, icon.size, p - icon.topLeft, null)
         }
         val page = if (p.y > places.dock.px) Desk.DOCK else desk.pages.getOrNull(view.at.roundToInt())?.id ?: return null
-        val i = desk.on(page).find { p in box(it, kind(desk, page)) } ?: return null
-        val all = box(i, kind(desk, page))
+        val i = desk.on(page).find { p in box(it) } ?: return null
+        val all = box(i)
         val box = if (i.isApp || i.isFolder) iconIn(all) else all
         return Held(i, null, box.size, p - box.topLeft, if (i.isWidget) Widgets.picture(i.widget) else null)
     }
 
     private val androidx.compose.ui.unit.Dp.px get() = value * density.density
 
-    private fun kind(desk: Desk, page: String) = desk.pages.find { it.id == page }?.kind
-
     /** Where an item is on its page, in pixels. */
-    fun box(i: Item, kind: Kind?): Rect {
-        val top = if (kind == null) places.dock else places.top(kind)
-        val height = if (kind == null) 64.dp else Places.CELL + places.row * (i.h - 1)
+    fun box(i: Item): Rect {
+        val top = if (i.page == Desk.DOCK) places.dock else places.top
+        val height = if (i.page == Desk.DOCK) 64.dp else Places.CELL + places.row * (i.h - 1)
         return Rect(Offset((12.dp + places.column * i.x).px, (top + places.row * i.y).px), Size((places.column * i.w).px, height.px))
     }
 
@@ -167,8 +162,8 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
             }
             if (h.item.isWidget) {
                 if (Widgets.canConfigure(act, h.item.widget)) rows += Menu.Row("Change widget", PEN) { Widgets.configure(act, h.item.widget) }
-                if (sizes(h.item)) rows += Menu.Row("Resize", RESIZE) { sizing = h.item.id; sizeFrom = state.desk }
             }
+            if (placed && sizes(h.item)) rows += Menu.Row("Resize", RESIZE) { sizing = h.item.id; sizeFrom = state.desk }
             if (h.item.isFolder) rows += Menu.Row("Take apart", APART) { apart(h.item) }
             if (placed || h.folder != null) rows += Menu.Row("Remove", CROSS) { remove(h) }
             if (app != null && removable(app)) rows += Menu.Row("Uninstall", BIN) { uninstall(app) }
@@ -188,7 +183,11 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
         return keys.mapNotNull { state.apps[it]?.app }
     }
 
-    private fun sizes(i: Item) = Widgets.columns(act, i.widget).count() > 1 || Widgets.rows(act, i.widget).count() > 1
+    fun wider(i: Item) = columns(i).count() > 1
+    fun higher(i: Item) = rows(i).count() > 1
+    private fun columns(i: Item) = i.own?.columns ?: if (i.isWidget) Widgets.columns(act, i.widget) else 1..1
+    private fun rows(i: Item) = i.own?.rows ?: if (i.isWidget) Widgets.rows(act, i.widget) else 1..1
+    private fun sizes(i: Item) = wider(i) || higher(i)
 
     private fun removable(a: App) = runCatching {
         act.packageManager.getApplicationInfo(a.component.packageName, 0).flags and ApplicationInfo.FLAG_SYSTEM == 0
@@ -203,7 +202,7 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
     /** Puts something new on this page, or on the next one with room. */
     fun add(i: Item) {
         val desk = state.desk ?: return
-        val here = desk.pages.getOrNull(view.at.roundToInt())?.takeIf { it.kind != Kind.LEFT }?.id ?: desk.home
+        val here = desk.pages.getOrNull(view.at.roundToInt())?.id ?: desk.home
         val new = desk.add(i.copy(page = here))
         state.change(new)
         view.closeAll()
@@ -240,7 +239,7 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
         wanted = null
         // One more page than there are, to make a new page by dropping something there.
         val last = desk.pages.last()
-        base = if (last.kind == Kind.LEFT || desk.on(last.id).any { it.id != h.item.id }) desk.copy(pages = desk.pages + DeskPage(Desk.newId("p"), Kind.OTHER)) else desk
+        base = if (desk.on(last.id).any { it.id != h.item.id }) desk.copy(pages = desk.pages + DeskPage(Desk.newId("p"))) else desk
         state.trial = base
         val app = state.apps[h.item.what]?.app
         bins = listOfNotNull(Bin.REMOVE.takeIf { h.item.page.isNotEmpty() || h.folder != null }, Bin.UNINSTALL.takeIf { app != null && removable(app) })
@@ -261,7 +260,7 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
 
     /** Which place at the top is under the finger. */
     private fun binAt(p: Offset): Bin? =
-        if (p.y > 108f.px || bins.isEmpty()) null else bins[(p.x / (places.width.px / bins.size)).toInt().coerceIn(bins.indices)]
+        if (p.y > 100f.px || bins.isEmpty()) null else bins[(p.x / (places.width.px / bins.size)).toInt().coerceIn(bins.indices)]
 
     private fun aim(h: Held, p: Offset) {
         val desk = base ?: return
@@ -274,16 +273,15 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
         val page = if (p.y > places.dock.px - 12f.px) Desk.DOCK else desk.pages.getOrNull(view.at.roundToInt())?.id ?: return
         val rows = desk.rows(page)
         val i = h.item
-        if (rows.isEmpty() || page == Desk.DOCK && (i.isWidget || i.what == Item.WEATHER)) return want(null) { desk }
-        val kind = kind(desk, page)
-        val first = box(i.copy(x = 0, y = 0), kind)
+        if (page == Desk.DOCK && !i.isApp && !i.isFolder) return want(null) { desk }
+        val first = box(i.copy(page = page, x = 0, y = 0))
         val spot = i.copy(
             page = page,
             x = ((middle.x - first.width / 2 - first.left) / places.column.px).roundToInt().coerceIn(0, Desk.COLUMNS - i.w),
             y = if (page == Desk.DOCK) 0 else ((middle.y - (if (i.isApp || i.isFolder) h.size.height else first.height) / 2 - first.top) / places.row.px).roundToInt().coerceIn(rows.first, rows.last + 1 - i.h),
         )
         val there = desk.items.find { it.id != i.id && it.touches(spot) }
-        if (i.isApp && there != null && (there.isApp || there.isFolder) && (iconIn(box(there, kind)).center - middle).getDistance() < places.column.px * .3f) {
+        if (i.isApp && there != null && (there.isApp || there.isFolder) && (iconIn(box(there)).center - middle).getDistance() < places.column.px * .3f) {
             want(null) { desk }
             onto = there.id
             return
@@ -375,8 +373,8 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
             val to = when {
                 gone != null -> null
                 view.folder != null -> null
-                onto != null -> desk?.item(onto!!)?.let { iconIn(box(it, kind(desk, it.page))) }
-                spot != null -> spot!!.let { s -> box(s, desk?.let { kind(it, s.page) }).let { if (s.isApp || s.isFolder) iconIn(it) else it } }
+                onto != null -> desk?.item(onto!!)?.let { iconIn(box(it)) }
+                spot != null -> spot!!.let { s -> box(s).let { if (s.isApp || s.isFolder) iconIn(it) else it } }
                 else -> null
             }
             if (to != null) at.animateTo(to.topLeft, spring(stiffness = 900f, visibilityThreshold = Offset(1f, 1f)))
@@ -397,9 +395,9 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
 
     /** Saves the new pages, without the pages that this made empty. */
     private fun settle(old: Desk, new: Desk) {
-        val had = old.pages.filter { old.on(it.id).isNotEmpty() || it.kind != Kind.OTHER || it.id == old.home }.map { it.id }
+        val had = old.pages.filter { old.on(it.id).isNotEmpty() || it.id == old.home }.map { it.id }
         val keep = new.pages.filter { p ->
-            new.on(p.id).isNotEmpty() || p.kind != Kind.OTHER || p.id == new.home || p.id in old.pages.map { it.id } && p.id !in had
+            new.on(p.id).isNotEmpty() || p.id == new.home || p.id in old.pages.map { it.id } && p.id !in had
         }
         val here = new.pages.getOrNull(view.at.roundToInt())
         val at = keep.indexOf(here).takeIf { it >= 0 }
@@ -413,7 +411,7 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
 
     /** Gives the widget this place and size, when that is allowed and there is room. */
     fun size(i: Item) {
-        if (i.w !in Widgets.columns(act, i.widget) || i.h !in Widgets.rows(act, i.widget)) return
+        if (i.w !in columns(i) || i.h !in rows(i)) return
         sizeFrom?.put(i)?.let(state::change)
     }
 

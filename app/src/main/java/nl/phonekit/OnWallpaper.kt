@@ -4,9 +4,11 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -144,21 +146,21 @@ fun PageDot(here: Boolean) = Shapes(dot, 12f, Color.White.copy(alpha = if (here)
 
 private val dot = listOf(Stroke("M2.500 6a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0 -7 0z"))
 
-/** The weather on the main page. */
+/** The small weather, with this many of the coming [days]. */
 @Composable
-fun WeatherNow(r: Report, modifier: Modifier) {
+fun WeatherNow(r: Report, days: Int) {
     val now = r.current()
     val moon = Color(LocalKit.current.theme)
-    Column(modifier, Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+    Column(Modifier.clearAndSetSemantics { }, Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             Pin(Modifier)
             WallWords(r.place, 16, 20, 500)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             SkyDrawing(now.sky, now.light, Color.White, moon, 44.dp, true)
-            WallWords("${now.degrees}°", 42, 46, 400, Modifier.padding(start = 10.dp, end = 18.dp))
+            WallWords("${now.degrees}°", 42, 46, 400, Modifier.padding(start = 10.dp, end = if (days > 0) 18.dp else 0.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                r.nextDays(3).forEach { d ->
+                r.nextDays(days).forEach { d ->
                     Column(Modifier.widthIn(min = 34.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
                         SkyDrawing(d.sky, true, Color.White, moon, 30.dp, true)
                         WallWords(d.date.short(), 14, 17, 600)
@@ -169,15 +171,21 @@ fun WeatherNow(r: Report, modifier: Modifier) {
     }
 }
 
-/** The weather card on the left page: now, the next hours and the coming days. */
+/** The big weather: now, the next hours and the coming days, as much as there is room for. */
 @Composable
 fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier) {
     val kit = LocalKit.current
     val now = r.current()
     val moon = Color(kit.theme)
     val quiet = Color(kit.quiet)
-    Column(modifier, Arrangement.spacedBy(10.dp)) {
+    BoxWithConstraints(modifier.padding(16.dp, 12.dp, 16.dp, 14.dp)) {
+        // With big letters every line is higher.
+        val text = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val hours = (maxWidth / (50.dp * text)).toInt().coerceIn(3, 6)
+        val left = maxHeight - 42.dp * text - 10.dp
+        val days = if (left < HOURS * text) 0 else ((left - HOURS * text - 8.dp) / (32.dp * text)).toInt().coerceIn(0, 6)
         val today = r.today()
+        Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
         val spoken = "${r.place}, ${now.degrees} degrees, ${now.sky.label}" + today?.let { ", high ${it.high}, low ${it.low}" }.orEmpty()
         Row(Modifier.clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
             SkyDrawing(now.sky, now.light, kit.cloud, moon, 38.dp, false)
@@ -188,8 +196,8 @@ fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier) {
                 today?.let { Words("${it.high}° / ${it.low}°", 13, 18, 400, color = quiet) }
             }
         }
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            r.nextHours(6).forEach { h ->
+        if (left >= HOURS * text) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            r.nextHours(hours).forEach { h ->
                 val time = h.time.clock(clock24)
                 Column(
                     Modifier.widthIn(min = 44.dp).clearAndSetSemantics { contentDescription = "$time, ${h.degrees} degrees, ${h.sky.label}" },
@@ -201,9 +209,13 @@ fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier) {
                 }
             }
         }
-        Column(Modifier.padding(top = 6.dp), Arrangement.spacedBy(8.dp)) { r.nextDays(6).forEach { DayRow(it) } }
+        if (days > 0) Column(Modifier.weight(1f), Arrangement.SpaceEvenly) { r.nextDays(days).forEach { DayRow(it) } }
+        }
     }
 }
+
+/** How high the row with the next hours is. */
+private val HOURS = 58.dp
 
 @Composable
 private fun DayRow(d: Day) {

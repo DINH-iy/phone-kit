@@ -9,31 +9,26 @@ import kotlin.math.abs
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** [MAIN] is the page with the search field, [LEFT] the page with more weather. */
-enum class Kind { LEFT, MAIN, OTHER }
-
-data class DeskPage(val id: String, val kind: Kind)
+data class DeskPage(val id: String)
 
 /** [apps] are app keys, in order. [colour] is null while it follows the setting for all folders. */
 data class Folder(val id: String, val name: String, val apps: List<String>, val colour: Int? = null)
 
 /**
  * Something on the home screen and where it is. [what] is the key of an app, # and the id of a folder, @ and Android's
- * number of a widget, or [WEATHER]. [x] and [y] are its left column and top row, [w] and [h] how many it covers.
+ * number of a widget, or an [Own] one of Phone Kit. [x] and [y] are its left column and top row, [w] and [h] how many it covers.
  * The same app can be in more than one place, so each has its own [id].
  */
 data class Item(val what: String, val page: String, val x: Int, val y: Int, val w: Int = 1, val h: Int = 1, val id: String = Desk.newId("i")) {
-    val isApp get() = !isFolder && !isWidget && what != WEATHER
+    val isApp get() = !isFolder && !isWidget && !isOwn
     val isFolder get() = what[0] == '#'
     val isWidget get() = what[0] == '@'
+    val isOwn get() = what[0] == '!'
     val folder get() = what.drop(1)
     val widget get() = what.drop(1).toInt()
+    val own get() = Own.entries.find { it.what == what }
 
     fun touches(o: Item) = page == o.page && x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h
-
-    companion object {
-        const val WEATHER = "!weather"
-    }
 }
 
 /**
@@ -50,19 +45,12 @@ data class Desk(val pages: List<DeskPage>, val home: String, val items: List<Ite
     /** Every app that is somewhere on the home screen. */
     fun placed(): Set<String> = folders.flatMapTo(HashSet()) { it.apps } + items.filter { it.isApp }.map { it.what }
 
-    /** The rows of a page where things can be. On the main page the search field has the first row. */
-    fun rows(page: String): IntRange = when {
-        page == DOCK -> 0..0
-        else -> when (pages.find { it.id == page }?.kind) {
-            Kind.MAIN -> 1 until ROWS
-            Kind.OTHER -> 0 until ROWS
-            else -> IntRange.EMPTY
-        }
-    }
+    /** The rows of a page where things can be. */
+    fun rows(page: String): IntRange = if (page == DOCK) 0..0 else 0 until ROWS
 
     /** True when the item is within its page. */
     fun inside(i: Item) = i.x >= 0 && i.x + i.w <= COLUMNS && rows(i.page).let { i.y in it && i.y + i.h - 1 in it } &&
-        (i.page != DOCK || i.w == 1 && !i.isWidget && i.what != Item.WEATHER)
+        (i.page != DOCK || i.isApp || i.isFolder)
 
     fun isFree(i: Item) = inside(i) && items.none { it.id != i.id && it.touches(i) }
 
@@ -81,9 +69,8 @@ data class Desk(val pages: List<DeskPage>, val home: String, val items: List<Ite
 
     /** Puts something new on the first free place, starting at [page]. Makes a new page when everything is full. */
     fun add(i: Item): Desk {
-        val order = pages.filter { it.kind != Kind.LEFT }.let { all -> all.drop(all.indexOfFirst { it.id == i.page }.coerceAtLeast(0)) }
-        for (p in order) near(i.copy(page = p.id, x = 0, y = 0))?.let { return put(it)!! }
-        val new = DeskPage(newId("p"), Kind.OTHER)
+        for (p in pages.drop(pages.indexOfFirst { it.id == i.page }.coerceAtLeast(0))) near(i.copy(page = p.id, x = 0, y = 0))?.let { return put(it)!! }
+        val new = DeskPage(newId("p"))
         return copy(pages = pages + new).put(i.copy(page = new.id, x = 0, y = 0))!!
     }
 
@@ -95,6 +82,10 @@ data class Desk(val pages: List<DeskPage>, val home: String, val items: List<Ite
         val now = folders.mapNotNull { f -> if (f.id != folder) f else f.copy(apps = f.apps - app).takeIf { it.apps.isNotEmpty() } }
         return copy(folders = now, items = items.filter { !it.isFolder || now.any { f -> f.id == it.folder } })
     }
+
+    /** Takes an app off the home screen, wherever it is. */
+    fun without(app: String) = folders.filter { app in it.apps }.fold(this) { d, f -> d.outOf(f.id, app) }
+        .let { d -> d.copy(items = d.items.filter { it.what != app }) }
 
     fun intoFolder(app: String, folder: String) =
         copy(folders = folders.map { if (it.id == folder && app !in it.apps) it.copy(apps = it.apps + app) else it })
@@ -147,7 +138,7 @@ object DeskFile {
     }
 
     private fun write(d: Desk) = JSONObject()
-        .put("pages", JSONArray(d.pages.map { JSONObject().put("id", it.id).put("kind", it.kind.name) }))
+        .put("pages", JSONArray(d.pages.map { JSONObject().put("id", it.id) }))
         .put("home", d.home)
         .put("items", JSONArray(d.items.map {
             JSONObject().put("what", it.what).put("page", it.page).put("x", it.x).put("y", it.y).put("w", it.w).put("h", it.h)
@@ -157,10 +148,17 @@ object DeskFile {
         }))
 
     private fun read(j: JSONObject) = Desk(
-        pages = j.getJSONArray("pages").objects().map { DeskPage(it.getString("id"), Kind.valueOf(it.getString("kind"))) },
+        pages = j.getJSONArray("pages").objects().map { DeskPage(it.getString("id")) },
         home = j.getString("home"),
         items = j.getJSONArray("items").objects().map {
             Item(it.getString("what"), it.getString("page"), it.getInt("x"), it.getInt("y"), it.getInt("w"), it.getInt("h"))
+        } + j.getJSONArray("pages").objects().mapNotNull {
+            // In the first versions these were not widgets yet, but a fixed part of two special pages.
+            when (it.optString("kind")) {
+                "LEFT" -> Own.FORECAST.item(it.getString("id"))
+                "MAIN" -> Own.SEARCH.item(it.getString("id"))
+                else -> null
+            }
         },
         folders = j.getJSONArray("folders").objects().map {
             Folder(it.getString("id"), it.getString("name"), it.getJSONArray("apps").strings(), if (it.has("colour")) it.getInt("colour") else null)

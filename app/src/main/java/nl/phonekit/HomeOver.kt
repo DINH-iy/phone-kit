@@ -84,10 +84,10 @@ private val WIDTH = 230.dp
 
 /** The things to drop on at the top, and what you drag itself. */
 @Composable
-fun Dragged(state: HomeState, desk: Desk, hand: HomeHand) {
+fun Dragged(act: HomeActivity, state: HomeState, desk: Desk, view: HomeView, places: Places, hand: HomeHand) {
     val h = hand.held ?: return
     val kit = LocalKit.current
-    Row(Modifier.offset(y = 52.dp).fillMaxWidth().padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.offset(y = 46.dp).fillMaxWidth().padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
         for (b in hand.bins) Box(
             Modifier.weight(1f).height(48.dp).clip(CircleShape).background(Color(if (hand.bin == b) kit.accent else kit.tile)), Alignment.Center,
         ) { Words(b.label, 16, 22, 600, color = Color(if (hand.bin == b) kit.onAccent else kit.text)) }
@@ -106,7 +106,7 @@ fun Dragged(state: HomeState, desk: Desk, hand: HomeHand) {
         h.item.isFolder -> desk.folder(h.item.folder)?.let { f -> FolderPicture(f, state, under) }
         h.item.isWidget -> h.picture?.let { Image(it, null, under) }
         h.item.isApp -> state.apps[h.item.what]?.let { a -> Box(under.drawBehind { drawIcon(a.icon, tile) }) }
-        else -> WeatherBox.report?.let { r -> Box(under, Alignment.Center) { WeatherNow(r, Modifier) } }
+        else -> h.item.own?.let { OwnWidget(it, act, desk, view, places, under) }
     }
 }
 
@@ -115,7 +115,7 @@ fun Dragged(state: HomeState, desk: Desk, hand: HomeHand) {
 fun Landing(i: Item, places: Places, top: androidx.compose.ui.unit.Dp) = Box(
     places.still(i, top).drawBehind {
         val icon = HomeState.ICON.dp.toPx()
-        val whole = i.isWidget || i.what == Item.WEATHER
+        val whole = i.isWidget || i.isOwn
         val at = if (whole) Offset.Zero else Offset((size.width - icon) / 2, if (i.page == Desk.DOCK) (size.height - icon) / 2 else 0f)
         drawRoundRect(Color.White.copy(alpha = .22f), at, if (whole) size else androidx.compose.ui.geometry.Size(icon, icon), CornerRadius(20.dp.toPx()))
     }
@@ -125,13 +125,12 @@ fun Landing(i: Item, places: Places, top: androidx.compose.ui.unit.Dp) = Box(
 @Composable
 fun Sizing(state: HomeState, hand: HomeHand, view: HomeView, places: Places) {
     val i = hand.sizing?.let { state.desk?.item(it) } ?: return
-    val kind = state.desk?.pages?.find { it.id == i.page }?.kind ?: return
     val kit = LocalKit.current
     val now by rememberUpdatedState(i)
     Box(Modifier.fillMaxSize().clickable(null, null, role = Role.Button) { hand.doneSizing() }.semantics { contentDescription = "Done" })
-    Box(places.still(i, places.top(kind))) {
+    Box(places.still(i, places.top)) {
         Box(Modifier.fillMaxSize().border(2.dp, Color(kit.accent), RoundedCornerShape(24.dp)))
-        for (side in Side.entries) {
+        for (side in Side.entries) if (if (side.dx != 0) hand.wider(i) else hand.higher(i)) {
             var start = i
             var gone = Offset.Zero
             Box(

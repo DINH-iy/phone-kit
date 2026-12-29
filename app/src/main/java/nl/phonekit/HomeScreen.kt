@@ -17,18 +17,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -44,6 +40,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -57,6 +55,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -89,8 +88,8 @@ class Places(val width: Dp, val height: Dp) {
     val dots = height - 185.dp
     val dock = height - 139.dp
 
-    /** Where the first row of a page is. On the main page the search field is there. */
-    fun top(kind: Kind) = if (kind == Kind.MAIN) y(92) else y(108)
+    /** Where the first row of a page is. */
+    val top = y(92)
 
     /** The card of an open folder. */
     val folder = DpRect(20.dp, y(326), width - 20.dp, height - 89.dp)
@@ -115,13 +114,17 @@ class Places(val width: Dp, val height: Dp) {
 fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView, hand: HomeHand) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val desk = state.shown ?: return
     val window = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
     val places = remember(window, density) { with(density) { Places(window.width.toDp(), window.height.toDp()) } }
     SideEffect {
         view.scope = scope
-        view.stopTyping = { focus.clearFocus() }
+        view.stopTyping = {
+            focus.clearFocus()
+            keyboard?.hide()
+        }
         hand.places = places
         hand.density = density
     }
@@ -148,35 +151,28 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView, hand: HomeHa
                             translationX = away * size.width
                             alpha = if (abs(away) < 1f) 1f else 0f
                         }
-                    ) {
-                        when (page.kind) {
-                            Kind.LEFT -> LeftPage(act, view, places)
-                            Kind.MAIN -> MainPage(state, desk, page, view, places, hand, start)
-                            Kind.OTHER -> Items(page.id, places.top(page.kind), state, desk, view, places, hand, start)
-                        }
-                    }
+                    ) { Items(page.id, places.top, act, state, desk, view, places, hand, start) }
                 }
             }
             Dots(desk, view, Modifier.offset(y = places.dots).fillMaxWidth().height(16.dp))
-            Items(Desk.DOCK, places.dock, state, desk, view, places, hand, start)
+            Items(Desk.DOCK, places.dock, act, state, desk, view, places, hand, start)
         }
         val folder = view.folder?.let(desk::folder)
         if (folder != null) CompositionLocalProvider(LocalMarks provides hand.inFolder) { OpenFolder(state, desk, folder, view, places, start) }
         AllApps(state, view, hand, places, start)
-        if (view.editing) Box(if (view.picking) Modifier.clearAndSetSemantics { } else Modifier) { PageCards(act, state, view, places) }
-        if (view.picking) {
+        if (view.editing) Box(if (view.picking != null) Modifier.clearAndSetSemantics { } else Modifier) { PageCards(act, state, view, places) }
+        if (view.picking == Pick.APPS) AppPicker(state, view) { view.picking = null }
+        if (view.picking == Pick.WIDGETS) {
             fun put(i: Item) {
-                view.picking = false
+                view.picking = null
                 view.doneEditing()
                 hand.add(i)
             }
-            val hasWeather = desk.items.any { it.what == Item.WEATHER }
-            WidgetPicker(act, places, hasWeather, { view.picking = false }, { put(Item(Item.WEATHER, "", 0, 0, 4, 1)) }) { id, w, h ->
-                put(Item("@$id", "", 0, 0, w, h))
-            }
+            WidgetPicker(act, places, { view.picking = null }, { put(it.item()) }) { id, w, h -> put(Item("@$id", "", 0, 0, w, h)) }
         }
         Sizing(state, hand, view, places)
-        Dragged(state, desk, hand)
+        ForecastOver(view, places)
+        Dragged(act, state, desk, view, places, hand)
         HoldMenu(hand, places)
         view.message?.let { Message(it, places) }
     } }
@@ -186,42 +182,10 @@ val LocalHand = staticCompositionLocalOf<HomeHand> { error("no home screen") }
 
 // ---- Pages ----
 
-@Composable
-private fun LeftPage(act: HomeActivity, view: HomeView, places: Places) {
-    if (!view.weatherOn) return
-    val report = WeatherBox.report
-    val kit = LocalKit.current
-    val card = Modifier.offset(20.dp, 108.dp).width(places.width - 40.dp)
-    Column(card) {
-        if (report != null) key(view.quarter) {
-            WeatherCard(
-                report, view.clock24,
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(kit.field).padding(16.dp, 12.dp, 16.dp, 14.dp),
-            )
-            // The weather service asks for this in return for its free weather.
-            Box(Modifier.fillMaxWidth().height(48.dp).clickable(null, null) { act.openLink("https://open-meteo.com/") }, Alignment.Center) {
-                WallWords(report.credit, 13, 17, 400)
-            }
-        }
-        if (!view.weatherAllowed) PlacePermission()
-    }
-}
-
-@Composable
-private fun MainPage(
-    state: HomeState, desk: Desk, page: DeskPage, view: HomeView, places: Places, hand: HomeHand, start: (HomeApp, Rect) -> Unit,
-) {
-    // The things to drop on come in its place.
-    if (hand.held == null) SearchField(view, Modifier.offset(20.dp, 108.dp).size(places.width - 40.dp, 52.dp))
-    val query = view.query.trim().lowercase()
-    if (query.isNotEmpty() && !view.allOpen) CompositionLocalProvider(LocalMarks provides hand.inFound) { Found(query, state, places, start) }
-    else Items(page.id, places.top(page.kind), state, desk, view, places, hand, start)
-}
-
 /** Everything on one page, or in the dock. */
 @Composable
 private fun Items(
-    page: String, top: Dp, state: HomeState, desk: Desk, view: HomeView, places: Places, hand: HomeHand, start: (HomeApp, Rect) -> Unit,
+    page: String, top: Dp, act: HomeActivity, state: HomeState, desk: Desk, view: HomeView, places: Places, hand: HomeHand, start: (HomeApp, Rect) -> Unit,
 ) {
     val label = if (page == Desk.DOCK) Label.NONE else Label.WALL
     val back = LocalContext.current.let { Color(FolderStore.load(it).colour(it, LocalKit.current)) }
@@ -241,55 +205,28 @@ private fun Items(
             i.isFolder -> desk.folder(i.folder)?.let { FolderButton(it, state, view, at, label, i.id) }
             i.isWidget -> WidgetBox(i.widget, at)
             i.isApp -> state.apps[i.what]?.let { AppButton(it, at, label, i.id, start) }
-            else -> WeatherItem(desk, view, at)
+            else -> i.own?.let { OwnWidget(it, act, desk, view, places, at, i.id) }
         }
     }
 }
 
 /** A page to look at, on its small card. */
 @Composable
-fun StillPage(page: DeskPage, state: HomeState, desk: Desk, view: HomeView, places: Places) {
-    val kit = LocalKit.current
-    if (page.kind == Kind.LEFT) WeatherBox.report?.takeIf { view.weatherOn }?.let {
-        WeatherCard(
-            it, view.clock24,
-            Modifier.offset(20.dp, 108.dp).width(places.width - 40.dp).clip(RoundedCornerShape(28.dp)).background(kit.field).padding(16.dp, 12.dp, 16.dp, 14.dp),
-        )
-    }
-    if (page.kind == Kind.MAIN) Box(Modifier.offset(20.dp, 108.dp).size(places.width - 40.dp, 52.dp).clip(RoundedCornerShape(26.dp)).background(kit.field))
+fun StillPage(page: DeskPage, act: HomeActivity, state: HomeState, desk: Desk, view: HomeView, places: Places) {
     for (i in desk.on(page.id)) {
-        val at = places.still(i, places.top(page.kind))
+        val at = places.still(i, places.top)
         when {
             i.isFolder -> desk.folder(i.folder)?.let { FolderButton(it, state, view, at, Label.WALL) }
             i.isWidget -> Widgets.picture(i.widget)?.let { Image(it, null, at) }
             i.isApp -> state.apps[i.what]?.let { AppButton(it, at, Label.WALL) { _, _ -> } }
-            else -> WeatherItem(desk, view, at)
+            else -> i.own?.let { OwnWidget(it, act, desk, view, places, at) }
         }
-    }
-}
-
-@Composable
-private fun WeatherItem(desk: Desk, view: HomeView, modifier: Modifier) {
-    val left = desk.pages.indexOfFirst { it.kind == Kind.LEFT }
-    val report = WeatherBox.report
-    if (report == null) {
-        if (view.weatherOn) Box(modifier.clickable(null, null, left >= 0, role = Role.Button) { view.go(left) }, Alignment.Center) {
-            WallWords("No weather yet", 15, 20, 500)
-        }
-        return
-    }
-    key(view.quarter) {
-        Box(
-            modifier.clickable(null, null, left >= 0, role = Role.Button) { view.go(left) }
-                .semantics { contentDescription = "Weather, ${report.place}, ${report.current().degrees} degrees" },
-            Alignment.Center,
-        ) { WeatherNow(report, Modifier.clearAndSetSemantics { }) }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SearchField(view: HomeView, modifier: Modifier) {
+fun SearchField(view: HomeView, modifier: Modifier, focus: FocusRequester) {
     val kit = LocalKit.current
     val text = Color(kit.text)
     // The Back button first closes the keyboard. Then typing is over too.
@@ -299,30 +236,15 @@ fun SearchField(view: HomeView, modifier: Modifier) {
         modifier.clip(RoundedCornerShape(26.dp)).background(kit.field).padding(horizontal = 18.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Drawing("M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.3 15.3L20 20", text, 2f, Modifier.size(22.dp))
+        Drawing(GLASS, text, 2f, Modifier.size(22.dp))
         BasicTextField(
-            view.query, { view.query = it }, Modifier.weight(1f).semantics { contentDescription = "Search apps" },
+            view.query, { view.query = it }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Search apps" },
             singleLine = true,
             textStyle = TextStyle(text, 17.sp, FontWeight.Normal, fontFamily = figtree),
             cursorBrush = SolidColor(Color(kit.accent)),
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
             decorationBox = { field -> Box(Modifier.height(52.dp), Alignment.CenterStart) { field() } },
         )
-    }
-}
-
-/** What the search field finds: installed apps only. */
-@Composable
-private fun Found(query: String, state: HomeState, places: Places, start: (HomeApp, Rect) -> Unit) {
-    val found = remember(query, state.apps) { state.find(query).take(20) }
-    Column(
-        Modifier.offset(12.dp, 188.dp).size(places.width - 24.dp, places.dots - 188.dp).windowInsetsPadding(WindowInsets.ime)
-            .verticalScroll(rememberScrollState()),
-        Arrangement.spacedBy(24.dp),
-    ) {
-        found.chunked(Desk.COLUMNS).forEach { row ->
-            Row { row.forEach { a -> key(a.app.key) { AppButton(a, Modifier.size(places.column, Places.CELL), Label.WALL, start = start) } } }
-        }
     }
 }
 

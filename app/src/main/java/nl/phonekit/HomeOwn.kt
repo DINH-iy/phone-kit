@@ -1,0 +1,116 @@
+package nl.phonekit
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import kotlin.math.min
+
+/**
+ * Phone Kit's own widgets. You hold, move, resize and remove them like any other. [w] and [h] are how big a new one is,
+ * [columns] and [rows] what it can be made.
+ */
+enum class Own(val what: String, val label: String, val w: Int, val h: Int, val columns: IntRange, val rows: IntRange) {
+    SEARCH("!search", "Search", 5, 1, 2..5, 1..1),
+    WEATHER("!weather", "Weather", 4, 1, 2..5, 1..2),
+    FORECAST("!forecast", "Weather forecast", 5, 3, 3..5, 1..5);
+
+    fun item(page: String = "", x: Int = 0, y: Int = 0) = Item(what, page, x, y, w, h)
+}
+
+/** One of our own widgets on a page. [id] is its [Item.id]; without one it is only there to look at. */
+@Composable
+fun OwnWidget(own: Own, act: HomeActivity, desk: Desk, view: HomeView, places: Places, modifier: Modifier, id: String? = null) {
+    val hand = LocalHand.current
+    val hold = if (id == null) Modifier else Modifier.semantics { onLongClick("Options") { hand.options(id); true } }
+    val at = modifier.then(hold).padding(horizontal = Widgets.side(places))
+    if (own == Own.SEARCH) Box(at, Alignment.Center) { SearchPill(Modifier.fillMaxWidth()) { view.openAll(typing = true) } }
+    else {
+        val report = WeatherBox.report
+        if (report == null || !view.weatherOn) return NoWeather(own, act, view, at)
+        key(view.quarter) {
+            if (own == Own.FORECAST) WeatherCard(report, view.clock24, at.clip(CARD).background(LocalKit.current.field))
+            else BoxWithConstraints(
+                at.clickable(null, null, role = Role.Button) { view.showForecast(desk) }
+                    .semantics { contentDescription = "Weather, ${report.place}, ${report.current().degrees} degrees" },
+                Alignment.Center,
+            ) {
+                // With more room everything gets bigger, with less there are fewer days.
+                val by = min(maxWidth / 290.dp, maxHeight / Places.CELL).coerceIn(1f, 1.8f)
+                val days = ((maxWidth / by - 145.dp) / 42.dp).toInt().coerceIn(0, 3)
+                val now = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(now.density * by, now.fontScale)) { WeatherNow(report, days) }
+            }
+        }
+    }
+}
+
+private val CARD = RoundedCornerShape(28.dp)
+
+/** Says what is missing. A tap on it solves that, if you can. */
+@Composable
+private fun NoWeather(own: Own, act: HomeActivity, view: HomeView, modifier: Modifier) {
+    val ask = askForPlace()
+    val (words, press) = when {
+        !view.weatherOn -> "Weather is off" to act::openSettings
+        !view.weatherAllowed -> "Tap to allow location for weather" to ask
+        else -> "No weather yet" to null
+    }
+    val tap = if (press == null) Modifier else Modifier.clickable(null, null, role = Role.Button) { press() }
+    val back = if (own == Own.FORECAST) Modifier.clip(CARD).background(LocalKit.current.field) else Modifier
+    Box(modifier.then(back).then(tap).padding(horizontal = 12.dp), Alignment.Center) {
+        if (own == Own.FORECAST) Words(words, 15, 20, 500, align = TextAlign.Center) else WallWords(words, 15, 20, 500)
+    }
+}
+
+/** It looks like the search field, but typing is done in the list of all apps. */
+@Composable
+fun SearchPill(modifier: Modifier, press: () -> Unit) = Row(
+    modifier.height(52.dp).clip(RoundedCornerShape(26.dp)).background(LocalKit.current.field)
+        .clickable(role = Role.Button, onClick = press).semantics { contentDescription = "Search apps" }.padding(horizontal = 18.dp),
+    Arrangement.Start, Alignment.CenterVertically,
+) { Drawing(GLASS, Color(LocalKit.current.text), 2f, Modifier.size(22.dp)) }
+
+const val GLASS = "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.3 15.3L20 20"
+
+/** The forecast over the home screen, for when it isn't on a page of its own. */
+@Composable
+fun ForecastOver(view: HomeView, places: Places) {
+    val report = WeatherBox.report
+    if (!view.forecast || report == null) return
+    BackHandler { view.forecast = false }
+    Box(
+        Modifier.fillMaxSize().background(LocalKit.current.veil).clickable(null, null, role = Role.Button) { view.forecast = false }
+            .semantics { contentDescription = "Close the forecast" },
+        Alignment.Center,
+    ) {
+        WeatherCard(
+            report, view.clock24,
+            Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(Widgets.height(places, 3)).clip(CARD).background(LocalKit.current.field),
+        )
+    }
+}

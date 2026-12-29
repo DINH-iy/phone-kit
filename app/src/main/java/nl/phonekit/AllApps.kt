@@ -22,7 +22,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -30,10 +33,12 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /**
  * Every app on the phone, by name. Swipe up to open it, pull it down to close it. It is made once, a moment after the
@@ -51,6 +56,17 @@ fun AllApps(state: HomeState, view: HomeView, hand: HomeHand, places: Places, st
     val list = rememberLazyGridState()
     val height = LocalWindowInfo.current.containerSize.height
     LaunchedEffect(view.allOpen) { if (!view.allOpen) list.scrollToItem(0) }
+    val field = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(view.typing) {
+        if (!view.typing) return@LaunchedEffect
+        snapshotFlow { view.all.value > 0f }.first { it } // Before that the field isn't on the screen.
+        withFrameNanos { }
+        field.requestFocus()
+        withFrameNanos { }
+        keyboard?.show()
+        view.typing = false // Only now: this starts the effect again.
+    }
     val pull = remember(height) { Pull(view, height) }
     val query = if (view.allOpen) view.query.trim().lowercase() else ""
     val shown = remember(state.apps, query) { state.find(query) }
@@ -61,7 +77,7 @@ fun AllApps(state: HomeState, view: HomeView, hand: HomeHand, places: Places, st
         }.graphicsLayer { alpha = view.all.value }.background(kit.veil)
     ) {
         Box(Modifier.fillMaxSize().graphicsLayer { translationY = (1f - view.all.value) * 160.dp.toPx() }) {
-            SearchField(view, Modifier.offset(20.dp, TOP).size(places.width - 40.dp, 52.dp))
+            SearchField(view, Modifier.offset(20.dp, TOP).size(places.width - 40.dp, 52.dp), field)
             CompositionLocalProvider(LocalMarks provides hand.inList) {
                 LazyVerticalGrid(
                     GridCells.Fixed(Desk.COLUMNS), Modifier.padding(top = TOP + 64.dp).fillMaxSize().nestedScroll(pull), list,

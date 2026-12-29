@@ -56,13 +56,10 @@ data class Hour(val time: LocalDateTime, val degrees: Int, val sky: Sky, val lig
 /** [rain] is the chance of rain or snow in percent, if it is known. */
 data class Day(val date: LocalDate, val high: Int, val low: Int, val sky: Sky, val rain: Int?)
 
-/** One answer from the weather service. Times are local times at that place. [knmi] says if it was made with KNMI's forecast. */
+/** One answer from the weather service. Times are local times at that place. */
 data class Report(
-    val place: String, val now: Hour, val hours: List<Hour>, val days: List<Day>, val offset: ZoneOffset, val knmi: Boolean,
+    val place: String, val now: Hour, val hours: List<Hour>, val days: List<Day>, val offset: ZoneOffset,
 ) {
-    /** Who made this weather. It has to be shown with it, in return for free weather. */
-    val credit get() = if (knmi) "KNMI and ECMWF, via Open-Meteo.com" else "Weather data by Open-Meteo.com"
-
     private fun localTime() = LocalDateTime.now(offset)
 
     /** The weather at the moment of asking while it is fresh, then the forecast for this hour, so an old report is still about now. */
@@ -140,7 +137,7 @@ object WeatherBox {
         val lon = here?.longitude?.let(::rounded) ?: old!!.getDouble("lon")
         // Without KNMI there is still weather: then Open-Meteo chooses the forecast itself, as it does for the rest of the world.
         val knmi = lat in KNMI_LAT && lon in KNMI_LON
-        val answer = (if (knmi) runCatching { forecast(lat, lon, "&models=knmi_seamless").put("knmi", true) }.getOrNull() else null)
+        val answer = (if (knmi) runCatching { forecast(lat, lon, "&models=knmi_seamless") }.getOrNull() else null)
             ?: forecast(lat, lon, "")
         val same = old != null && old.optDouble("lat") == lat && old.optDouble("lon") == lon
         answer.put("place", if (same) old.getString("place") else nameOf(c, lat, lon))
@@ -234,7 +231,6 @@ object WeatherBox {
                 )
             },
             offset = ZoneOffset.ofTotalSeconds(j.getInt("utc_offset_seconds")),
-            knmi = j.optBoolean("knmi"),
         )
     }
 

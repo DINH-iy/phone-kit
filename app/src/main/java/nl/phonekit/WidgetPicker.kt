@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,20 +70,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import nl.phonekit.HomeState.Companion.px
 
-/** A widget to choose from. [info] is null for Phone Kit's own weather. */
-private class Choice(val info: AppWidgetProviderInfo?, val name: String, val w: Int, val h: Int)
+/** A widget to choose from: Android's, with [info], or one of our [own]. */
+private class Choice(val info: AppWidgetProviderInfo?, val own: Own?, val name: String, val w: Int, val h: Int)
 
 private class WidgetApp(val pack: String, val name: String, val widgets: List<Choice>)
 
 /**
  * All widgets on this phone, by app. [add] gets the number Android gave the widget and how big it likes to be.
- * Phone Kit's own weather is only in the list when it isn't on the home screen; choosing it calls [weather].
+ * Phone Kit's own ones come first; choosing one of those calls [addOwn].
  */
 @Composable
 fun WidgetPicker(
-    act: HomeActivity, places: Places, hasWeather: Boolean, close: () -> Unit, weather: () -> Unit, add: (id: Int, w: Int, h: Int) -> Unit,
+    act: HomeActivity, places: Places, close: () -> Unit, addOwn: (Own) -> Unit, add: (id: Int, w: Int, h: Int) -> Unit,
 ) {
-    val own = remember { WidgetApp(act.packageName, act.getString(R.string.app_name), listOf(Choice(null, "Weather", 4, 1))) }
+    val own = remember { WidgetApp(act.packageName, act.getString(R.string.app_name), Own.entries.map { Choice(null, it, it.label, it.w, it.h) }) }
     val others by produceState(emptyList<WidgetApp>()) { value = withContext(Dispatchers.IO) { find(act, places) } }
     val kit = LocalKit.current
     val previews = remember(kit) { LruCache<Choice, Any>(KEPT) }
@@ -95,9 +96,9 @@ fun WidgetPicker(
     // The home screen is still there underneath, but it may not feel this finger.
     Column(Modifier.pointerInput(Unit) { }.page().imePadding()) {
         Title("Widgets", close)
-        Search(query) { query = it }
+        SearchList(query, "Search widgets") { query = it }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 12.dp, 20.dp, 56.dp)) {
-            for (a in if (hasWeather) others else listOf(own) + others) {
+            for (a in listOf(own) + others) {
                 val byName = words in a.name.lowercase()
                 val found = if (byName) a.widgets else a.widgets.filter { words in it.name.lowercase() }
                 if (found.isEmpty()) continue
@@ -108,7 +109,7 @@ fun WidgetPicker(
                 if (open) items(found.chunked(2), { "${a.pack}/${a.widgets.indexOf(it[0])}" }, { "widgets" }) { two ->
                     Row(Modifier.animateItem().padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
                         for (w in two) WidgetCard(w, places, previews, Modifier.weight(1f)) {
-                            if (w.info == null) weather() else Widgets.add(act, places, w.info, add)
+                            if (w.own != null) addOwn(w.own) else if (w.info != null) Widgets.add(act, places, w.info, add)
                         }
                         if (two.size == 1) Spacer(Modifier.weight(1f))
                     }
@@ -126,7 +127,7 @@ private fun find(c: Context, places: Places): List<WidgetApp> {
         .filter { it.isForHome && it.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_HIDE_FROM_PICKER == 0 }
         .groupBy { it.provider.packageName }
         .map { (pack, all) ->
-            val widgets = all.map { i -> Widgets.Fit(places, i, density).let { Choice(i, i.loadLabel(names).trim(), it.w, it.h) } }
+            val widgets = all.map { i -> Widgets.Fit(places, i, density).let { Choice(i, null, i.loadLabel(names).trim(), it.w, it.h) } }
             WidgetApp(pack, all[0].activityInfo.applicationInfo.loadLabel(names).toString(), widgets.sortedBy { it.name.lowercase() })
         }
         .sortedBy { it.name.lowercase() }
@@ -135,16 +136,16 @@ private fun find(c: Context, places: Places): List<WidgetApp> {
 private val AppWidgetProviderInfo.isForHome get() = widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0
 
 @Composable
-private fun Search(query: String, change: (String) -> Unit) {
+fun SearchList(query: String, name: String, change: (String) -> Unit) {
     val kit = LocalKit.current
     val text = Color(kit.text)
     Row(
         Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(kit.card)).padding(horizontal = 18.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Drawing("M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.3 15.3L20 20", text, 2f, Modifier.size(22.dp))
+        Drawing(GLASS, text, 2f, Modifier.size(22.dp))
         BasicTextField(
-            query, change, Modifier.weight(1f).semantics { contentDescription = "Search widgets" },
+            query, change, Modifier.weight(1f).semantics { contentDescription = name },
             singleLine = true,
             textStyle = TextStyle(text, 17.sp, fontFamily = figtree),
             cursorBrush = SolidColor(Color(kit.accent)),
@@ -181,7 +182,7 @@ private fun icon(pack: String): ImageBitmap? {
     return produceState<ImageBitmap?>(null, pack, kit) {
         value = withContext(Dispatchers.Default) {
             runCatching {
-                IconPainter(c.px(HomeState.ICON)).theme(c.packageManager.getApplicationIcon(pack), kit)
+                IconPainter(c.px(HomeState.ICON)).plain(c.packageManager.getApplicationIcon(pack))
             }.getOrNull()?.asImageBitmap()
         }
     }.value
@@ -196,13 +197,33 @@ private fun WidgetCard(w: Choice, places: Places, previews: LruCache<Choice, Any
         Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.fillMaxWidth().height(138.dp).clip(RoundedCornerShape(20.dp)).background(Color(kit.control)), Alignment.Center) {
-            if (w.info == null) SkyDrawing(Sky.PARTLY, false, kit.cloud, Color(kit.icon), 56.dp, false)
-            else key(previews) { Preview(w, w.info, places, previews) }
+            if (w.own != null) OwnPreview(w.own, places)
+            else if (w.info != null) key(previews) { Preview(w, w.info, places, previews) }
         }
         Column(Modifier.padding(4.dp, 0.dp, 4.dp, 2.dp).clearAndSetSemantics { }) {
             Words(w.name, 16, 21, 600)
             Words("${w.w} × ${w.h}", 14, 19, 400, color = Color(kit.quiet))
         }
+    }
+}
+
+@Composable
+private fun OwnPreview(own: Own, places: Places) {
+    val kit = LocalKit.current
+    val report = WeatherBox.report
+    when {
+        own == Own.SEARCH -> Box(Modifier.width(WIDE.dp).height(30.dp).clip(RoundedCornerShape(15.dp)).background(Color(kit.card)).padding(start = 10.dp), Alignment.CenterStart) {
+            Drawing(GLASS, Color(kit.text), 2f, Modifier.size(14.dp))
+        }
+        own == Own.FORECAST && report != null -> {
+            val width = Widgets.width(places, own.w)
+            val height = Widgets.height(places, own.h)
+            WeatherCard(
+                report, true,
+                Modifier.scale(minOf(WIDE.dp / width, HIGH.dp / height)).requiredSize(width, height).clip(RoundedCornerShape(28.dp)).background(Color(kit.card)),
+            )
+        }
+        else -> SkyDrawing(Sky.PARTLY, false, kit.cloud, Color(kit.icon), 56.dp, false)
     }
 }
 

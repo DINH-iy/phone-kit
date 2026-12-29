@@ -79,11 +79,16 @@ fun PageCards(act: HomeActivity, state: HomeState, view: HomeView, places: Place
         view.doneEditing()
     }
 
+    /** What you choose goes on the page in the middle. */
+    fun pick(what: Pick) {
+        view.jump(at.value.roundToInt())
+        view.picking = what
+    }
+
     fun move(way: Int) {
         val i = at.value.roundToInt()
         val pages = now.pages.toMutableList()
         val other = pages.getOrNull(i + way) ?: return
-        if (pages[i].kind == Kind.LEFT || other.kind == Kind.LEFT) return
         pages[i + way] = pages[i].also { pages[i] = other }
         state.change(now.copy(pages = pages))
         view.scope.launch { at.snapTo(i + way.toFloat()) }
@@ -91,8 +96,7 @@ fun PageCards(act: HomeActivity, state: HomeState, view: HomeView, places: Place
 
     fun delete(p: DeskPage) {
         val old = now
-        if (p.kind == Kind.LEFT) return view.say("This page is for the weather")
-        if (p.kind == Kind.MAIN || p.id == old.home) return view.say("This is your main page")
+        if (p.id == old.home) return view.say("This is your main page")
         val i = old.pages.indexOf(p)
         val gone = old.on(p.id)
         state.change(gone.fold(old) { d, i -> d.remove(i) }.let { it.copy(pages = it.pages - p) })
@@ -117,7 +121,7 @@ fun PageCards(act: HomeActivity, state: HomeState, view: HomeView, places: Place
                         } while (!tapped && (c!!.position - down.position).getDistance() <= slop)
                     } == null
                     if (tapped) return@awaitEachGesture
-                    val lift = held && now.pages.getOrNull(i)?.let { it.kind != Kind.LEFT } == true
+                    val lift = held && i in now.pages.indices
                     if (held && !lift) return@awaitEachGesture
                     if (lift) {
                         touch.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -155,13 +159,13 @@ fun PageCards(act: HomeActivity, state: HomeState, view: HomeView, places: Place
                     }
                 ) {
                     val main = p != null && p.id == desk.home
-                    if (p != null && p.kind != Kind.LEFT && mid) Box(
+                    if (p != null && mid) Box(
                         Modifier.align(Alignment.TopCenter).size(48.dp).clickable(role = Role.Button) { state.change(now.copy(home = p.id)) }
                             .semantics { contentDescription = "Make this the main page"; selected = main },
                         Alignment.Center,
                     ) { Drawing(HOUSE, Color(if (main) LocalKit.current.theme else 0xFFFFFFFF.toInt()), 1.8f, Modifier.size(28.dp), filled = main) }
-                    Card(p, i, state, desk, view, places, wide, high, { if (mid) if (p != null) open(i) else {
-                        state.change(now.copy(pages = now.pages + DeskPage(Desk.newId("p"), Kind.OTHER)))
+                    Card(p, i, act, state, desk, view, places, wide, high, { if (mid) if (p != null) open(i) else {
+                        state.change(now.copy(pages = now.pages + DeskPage(Desk.newId("p"))))
                     } else go(i) }) { if (mid) p?.let(::delete) else go(i) }
                 }
             }
@@ -174,7 +178,8 @@ fun PageCards(act: HomeActivity, state: HomeState, view: HomeView, places: Place
             for ((name, drawing, press) in listOf<Triple<String, String, () -> Unit>>(
                 Triple("Wallpaper", WALL) { act.openWallpapers() },
                 Triple("Themes", DROP) { act.openWallpapers() },
-                Triple("Widgets", PARTS) { view.picking = true },
+                Triple("Widgets", PARTS) { pick(Pick.WIDGETS) },
+                Triple("Apps", Pane.APPS.drawing) { pick(Pick.APPS) },
                 Triple("Settings", KNOBS) { act.openSettings() },
             )) Column(
                 Modifier.weight(1f).height(76.dp).clickable(null, null, role = Role.Button, onClick = press),
@@ -192,12 +197,12 @@ private const val CARD = .757f
 
 @Composable
 private fun Card(
-    p: DeskPage?, i: Int, state: HomeState, desk: Desk, view: HomeView, places: Places,
+    p: DeskPage?, i: Int, act: HomeActivity, state: HomeState, desk: Desk, view: HomeView, places: Places,
     wide: androidx.compose.ui.unit.Dp, high: androidx.compose.ui.unit.Dp, open: () -> Unit, delete: () -> Unit,
 ) = Box(
     Modifier.offset(y = 59.dp).size(wide, high - 88.dp).clip(RoundedCornerShape(28.dp)).background(Color.White.copy(alpha = if (LocalKit.current.dark) .14f else .3f))
         .clickable(null, null, role = Role.Button, onClick = open)
-        .semantics { contentDescription = if (p == null) "Add page" else if (p.kind == Kind.LEFT) "Weather page" else "Page ${i + 1}" },
+        .semantics { contentDescription = if (p == null) "Add page" else "Page ${i + 1}" },
 ) {
     if (p == null) Drawing("M12 3.5v17M3.5 12h17", Color.White, 1.4f, Modifier.align(Alignment.Center).size(40.dp)) else {
         Box(
@@ -211,7 +216,7 @@ private fun Card(
                     }
                 }
             }.clearAndSetSemantics { }
-        ) { StillPage(p, state, desk, view, places) }
+        ) { StillPage(p, act, state, desk, view, places) }
         Box(Modifier.offset(20.dp, 60.dp).size(wide - 40.dp, 1.dp).background(Color(0x59FFFFFF)))
         Box(
             Modifier.align(Alignment.TopCenter).offset(y = 6.dp).size(48.dp).clickable(role = Role.Button, onClick = delete).semantics { contentDescription = "Delete this page" },

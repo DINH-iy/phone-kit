@@ -22,6 +22,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+enum class Pick { APPS, WIDGETS }
+
 /** Where you are on the home screen: which page, which folder is open, what is typed in the search field. */
 class HomeView(private val state: HomeState) {
     /** The page on the screen. In between two pages while swiping. */
@@ -69,9 +71,17 @@ class HomeView(private val state: HomeState) {
     /** Almost there doesn't count, so an app can be tapped right after a swipe. */
     val isMoving get() = moving?.isActive == true && abs(at - from) > .03f
     private val last get() = (state.shown?.pages?.size ?: 1) - 1
-    val onMain get() = state.shown?.pages?.getOrNull(at.roundToInt())?.kind == Kind.MAIN
     /** Something covers the pages. */
-    val covered get() = folder != null || allOpen || picking
+    val covered get() = folder != null || allOpen || picking != null || forecast
+
+    /** The forecast is over the home screen. */
+    var forecast by mutableStateOf(false)
+
+    /** Goes to the page with the forecast. When you took it off the home screen, it comes over it for a moment. */
+    fun showForecast(desk: Desk) {
+        val page = desk.items.find { it.own == Own.FORECAST }?.page
+        if (page != null) go(desk.pages.indexOfFirst { it.id == page }) else forecast = true
+    }
 
     fun seen(c: Context) {
         clock24 = DateFormat.is24HourFormat(c)
@@ -86,7 +96,8 @@ class HomeView(private val state: HomeState) {
         query = ""
         closeAll(animate = false)
         editing = false
-        picking = false
+        picking = null
+        forecast = false
     }
 
     // ---- Pages ----
@@ -146,7 +157,8 @@ class HomeView(private val state: HomeState) {
         closeFolder(animate)
         closeAll(animate)
         editing = false
-        picking = false
+        picking = null
+        forecast = false
         if (animate) go(home) else jump(home)
     }
 
@@ -155,7 +167,7 @@ class HomeView(private val state: HomeState) {
             adding -> adding = false
             folder != null -> closeFolder()
             allOpen -> closeAll()
-            picking -> picking = false
+            picking != null -> picking = null
             editing -> editing = false
             else -> goHome(animate = true)
         }
@@ -210,12 +222,18 @@ class HomeView(private val state: HomeState) {
         sliding = scope.launch { all.snapTo(0f) }
     }
 
-    fun openAll() = slideAll(true)
+    /** With [typing] the keyboard comes too. */
+    fun openAll(typing: Boolean = false) {
+        this.typing = typing
+        slideAll(true)
+    }
+    var typing by mutableStateOf(false)
 
     private fun slideAll(open: Boolean, speed: Float = 0f) {
         sliding?.cancel()
         allOpen = open
         if (!open) {
+            typing = false
             stopTyping()
             query = ""
         }
@@ -227,7 +245,8 @@ class HomeView(private val state: HomeState) {
     /** An empty spot was held: the pages become small cards. */
     var editing by mutableStateOf(false)
         private set
-    var picking by mutableStateOf(false)
+    /** Choosing something to put on the page. */
+    var picking by mutableStateOf<Pick?>(null)
 
     fun edit() {
         editing = true

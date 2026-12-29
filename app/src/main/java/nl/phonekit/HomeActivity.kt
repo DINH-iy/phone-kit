@@ -261,7 +261,6 @@ class HomeActivity : ComponentActivity() {
         if (HomeFront.barFading) barFading(300)
     }
 
-    fun openLink(link: String) = open(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
     /** Google's own screen for the wallpaper and the colours. */
     fun openWallpapers() {
         val google = Intent(Intent.ACTION_SET_WALLPAPER).setPackage("com.google.android.apps.wallpaper")

@@ -6,12 +6,12 @@ import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.MediaStore
 
-/** How the home screen starts: the weather, and five apps in the dock. All the rest is up to you. */
+/** How the home screen starts: search, the weather, and five apps in the dock. All the rest is up to you. */
 object FirstFill {
     fun make(c: Context, apps: List<App>) = Desk(
-        pages = listOf(DeskPage("left", Kind.LEFT), DeskPage("main", Kind.MAIN)),
+        pages = listOf(DeskPage("left"), DeskPage("main")),
         home = "main",
-        items = listOf(Item(Item.WEATHER, "main", 0, 1, 4, 1)) + dock(c, apps).mapIndexed { i, a -> Item(a.key, Desk.DOCK, i, 0) },
+        items = listOf(Own.FORECAST.item("left"), Own.SEARCH.item("main"), Own.WEATHER.item("main", y = 1)) + dock(c, apps).mapIndexed { i, a -> Item(a.key, Desk.DOCK, i, 0) },
         folders = emptyList(),
     )
 
