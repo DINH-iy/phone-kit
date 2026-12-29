@@ -55,7 +55,7 @@ class EdgeLabel(c: Context, words: String, size: Float, line: Float, weight: Int
     fun oneLine(wide: Float) = apply {
         maxLines = 1
         val needs = paint.measureText(text.toString())
-        if (needs > px(wide)) setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize * px(wide) / needs)
+        if (needs > px(wide)) setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize * px(wide) / needs * .98f)
     }
 }
 

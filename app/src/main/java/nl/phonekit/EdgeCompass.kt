@@ -81,10 +81,11 @@ class CompassTool(c: Context, private val kit: Kit, private val host: EdgePanel)
         addView(top, LayoutParams(MATCH_PARENT, px(304f)).apply { topMargin = px(74f) })
         val middle = FrameLayout(c)
         middle.setPadding(px(8f), 0, px(8f), 0)
-        middle.minimumHeight = px(76f)
+        middle.minimumHeight = px(86f)
         note.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         middle.addView(note, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
-        addView(middle, LayoutParams(MATCH_PARENT, 0, 1f))
+        addView(middle, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        quality.setPadding(0, px(8f), 0, 0)
         val low = FrameLayout(c)
         low.addView(place, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
         low.addView(quality, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
@@ -98,9 +99,9 @@ class CompassTool(c: Context, private val kit: Kit, private val host: EdgePanel)
     private fun calibrate(on: Boolean) {
         calibrating = on
         dial.visibility = if (on) INVISIBLE else VISIBLE
-        place.visibility = dial.visibility
         eight.visibility = if (on) VISIBLE else INVISIBLE
-        quality.visibility = eight.visibility
+        place.visibility = if (on) GONE else VISIBLE
+        quality.visibility = if (on) VISIBLE else GONE
         key.text = if (on) "Done" else "Calibrate"
         key.shape(if (on) kit.accent else kit.onPanel, 24f).setTextColor(if (on) kit.onAccent else kit.text)
         judge()

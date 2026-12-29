@@ -61,9 +61,11 @@ fun OwnWidget(own: Own, act: HomeActivity, desk: Desk, view: HomeView, places: P
             ) {
                 // With more room everything gets bigger, with less there are fewer days.
                 val by = min(maxWidth / 290.dp, maxHeight / Places.CELL).coerceIn(1f, 1.8f)
-                val days = ((maxWidth / by - 145.dp) / 42.dp).toInt().coerceIn(0, 3)
                 val now = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides Density(now.density * by, now.fontScale)) { WeatherNow(report, days) }
+                // Big letters only as far as they fit in the height. They also leave room for fewer days.
+                val text = min(now.fontScale, (maxHeight / by - 8.dp) / 66.dp)
+                val days = ((maxWidth / by - 145.dp * text) / (42.dp * text)).toInt().coerceIn(0, 3)
+                CompositionLocalProvider(LocalDensity provides Density(now.density * by, text)) { WeatherNow(report, days) }
             }
         }
     }
