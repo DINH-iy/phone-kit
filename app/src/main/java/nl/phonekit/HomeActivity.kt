@@ -60,11 +60,9 @@ class HomeActivity : ComponentActivity() {
         // After unlocking, Android gives us the bar while it can still be seen, also when we had hidden it before.
         window.insetsController?.addOnControllableInsetsChangedListener { _, types ->
             ours = types and WindowInsets.Type.navigationBars() != 0
+            if (hiding && ours) barFading(2000) // After a PIN it can take a while before Android lets us.
             HomeFront.barGone = hiding && ours
-            if (hiding && ours) {
-                barFading(2000) // After a PIN it can take a while before Android lets us.
-                pushBack()
-            }
+            if (hiding && ours) pushBack()
         }
         getSystemService(WallpaperManager::class.java).addOnColorsChangedListener(wallpaperChanged, Handler(mainLooper))
     }
