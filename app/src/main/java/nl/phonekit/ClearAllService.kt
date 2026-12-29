@@ -52,6 +52,10 @@ class ClearAllService : AccessibilityService() {
     private var surface: SurfaceControl? = null
     private var made = emptyList<Any>()
     private var window = NONE
+
+    /** Recent apps is a screen of its own, that turns with the phone. Not so while Google's home screen is in use. */
+    private var turns = false
+    private var waitUntil = 0L
     private var tapped = 0L
     private var lastTap = "none"
 
@@ -72,8 +76,18 @@ class ClearAllService : AccessibilityService() {
     /** Only the name of the screen is used, never the content that belongs to the event. */
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         if (e.packageName != LAUNCHER || e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        val gone = e.contentChangeTypes and AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED != 0
-        if (!gone && e.text.firstOrNull()?.toString() == recentsName()) show(e.windowId) else hide()
+        fun change(type: Int) = e.contentChangeTypes and type != 0
+        val now = SystemClock.uptimeMillis()
+        if (e.text.firstOrNull()?.toString() != recentsName()) {
+            // Google's "Choose another app" for split screen needs the same place. It says Recent apps again right after.
+            if (e.windowId == window && change(AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_APPEARED)) waitUntil = now + 1000
+            hide()
+        } else if (change(AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED)) {
+            hide()
+        } else if (now >= waitUntil) {
+            turns = e.className == "com.android.quickstep.RecentsActivity"
+            show(e.windowId)
+        }
     }
 
     /** Dark or light mode, theme colour, text size and turning the phone. */
@@ -97,7 +111,7 @@ class ClearAllService : AccessibilityService() {
         window = id
         val view = current().view as ClearAllButton
         val s = surface ?: return
-        val (x, y) = place(view)
+        val (x, y) = place(view) ?: return takeOff()
         SurfaceControl.Transaction().use { it.setPosition(s, x, y).setLayer(s, 1).setVisibility(s, true).apply() }
         attachAccessibilityOverlayToWindow(id, s)
     }
@@ -146,9 +160,14 @@ class ClearAllService : AccessibilityService() {
         }
     }
 
-    /** Above the lines in the middle, or next to them in the bottom corner when they are at the side. Whole pixels. */
-    private fun place(v: ClearAllButton): Pair<Float, Float> {
+    /**
+     * Above the lines in the middle, or next to them in the bottom corner when they are at the side. Whole pixels.
+     * Null when there is no right place: over a sideways app, Google's home screen shows recent apps in an upright
+     * window that it turns by itself, and a button in there would end up lying on its side somewhere else.
+     */
+    private fun place(v: ClearAllButton): Pair<Float, Float>? {
         val m = getSystemService(WindowManager::class.java).maximumWindowMetrics
+        if (m.bounds.width() > m.bounds.height() && !turns) return null
         val bar = m.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars())
         val side = v.dp(16f)
         val w = v.measuredWidth - 2 * v.room
