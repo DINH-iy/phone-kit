@@ -37,7 +37,9 @@
 
         <activity
             android:name=".IconActivity"
-            android:exported="false" />
+            android:autoRemoveFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="nl.phonekit.icon" />
 
         <service
             android:name=".StripService"

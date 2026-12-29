@@ -80,6 +80,7 @@ import kotlin.math.roundToInt
 class IconActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        screens++
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
         val names = intent.getStringArrayListExtra(NAMES)
@@ -92,7 +93,8 @@ class IconActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing) IconCutter.rest()
+        // Opened again for another icon, the new screen starts before this one is gone.
+        if (--screens == 0 && isFinishing) IconCutter.rest()
         super.onDestroy()
     }
 
@@ -100,12 +102,13 @@ class IconActivity : ComponentActivity() {
         private const val APPS = "apps"
         private const val NAMES = "names"
         private const val FIRST = "first"
+        private var screens = 0
 
         /** [near] are the icons to choose from at the top, such as the whole dock when [app] is in it. */
         fun open(c: Context, app: App, near: List<App> = listOf(app)) {
             val all = if (app in near) near else listOf(app)
             c.startActivity(
-                Intent(c, IconActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                Intent(c, IconActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                     .putStringArrayListExtra(APPS, ArrayList(all.map { it.key }))
                     .putStringArrayListExtra(NAMES, ArrayList(all.map { it.label }))
                     .putExtra(FIRST, all.indexOf(app))
@@ -291,9 +294,9 @@ private fun LazyListScope.kitIcons(now: IconChoice.Drawn?, hue: Hue, pick: (Sket
     }
 }
 
-/** A small square to choose from, with a ring when it is the chosen one. */
+/** A small square to choose from, with a ring when it is the chosen one: on it, or [around] it so it also shows on a dark picture. */
 @Composable
-private fun Swatch(label: String, on: Boolean, pick: () -> Unit, modifier: Modifier = Modifier, inside: @Composable () -> Unit) {
+private fun Swatch(label: String, on: Boolean, pick: () -> Unit, modifier: Modifier = Modifier, around: Boolean = false, inside: @Composable () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Box(
         modifier.height(48.dp).clip(CircleShape).selectable(on, role = Role.RadioButton, onClick = pick).semantics { contentDescription = label },
@@ -301,8 +304,9 @@ private fun Swatch(label: String, on: Boolean, pick: () -> Unit, modifier: Modif
     ) {
         Box(Modifier.size(32.dp).clip(shape)) {
             inside()
-            if (on) Box(Modifier.fillMaxSize().border(3.dp, Color(LocalKit.current.text), shape))
+            if (on && !around) Box(Modifier.fillMaxSize().border(3.dp, Color(LocalKit.current.text), shape))
         }
+        if (on && around) Box(Modifier.size(44.dp).border(3.dp, Color(LocalKit.current.text), RoundedCornerShape(18.dp)))
     }
 }
 
@@ -341,7 +345,7 @@ private fun LazyListScope.packIcons(
         Card(Modifier.padding(20.dp, 12.dp, 20.dp, 0.dp), PaddingValues(16.dp, 8.dp)) {
             Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup()) {
                 packs.forEach { p ->
-                    Swatch(p.label, p.id == chosen, { open(p) }, Modifier.width(48.dp)) {
+                    Swatch(p.label, p.id == chosen, { open(p) }, Modifier.width(48.dp), around = true) {
                         val c = LocalContext.current
                         val icon = packPicture(p.id, 32) { runCatching { IconPainter(it, 0f).plain(c.packageManager.getApplicationIcon(p.id)) }.getOrNull() }
                         icon?.let { Image(it, null, Modifier.fillMaxSize()) }
