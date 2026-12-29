@@ -10,6 +10,17 @@ object Widgets {
     /** Widgets only do something while the home screen is seen. */
     fun seen(c: Context, now: Boolean) {}
 
+    /** How it looks right now, to draw under your finger while you move it. */
+    fun picture(id: Int): androidx.compose.ui.graphics.ImageBitmap? = null
+
+    /** True when a swipe up or down is for the widget itself. */
+    fun scrolls(id: Int) = false
+    fun canConfigure(c: Context, id: Int) = false
+    fun configure(act: HomeActivity, id: Int) {}
+
+    /** Widgets with another number are left over and go away. */
+    fun keepOnly(c: Context, ids: Set<Int>) {}
+
     /** The widget was taken off the home screen. */
     fun delete(c: Context, id: Int) {}
 

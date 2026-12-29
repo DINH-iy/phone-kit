@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 class HomeActivity : ComponentActivity() {
     private lateinit var state: HomeState
     private lateinit var view: HomeView
+    private lateinit var hand: HomeHand
     private var kit by mutableStateOf<Kit?>(null)
     private var hiding = false
     private var gone = true
@@ -42,12 +43,13 @@ class HomeActivity : ComponentActivity() {
         kit = Kit(this)
         state = HomeState.get(this)
         view = HomeView(state)
+        hand = HomeHand(this, state, view)
         HomeFront.ready = true
         WeatherBox.load(this)
         onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() = view.back() // Back never leaves the home screen.
+            override fun handleOnBackPressed() = if (hand.busy) hand.letGo() else view.back() // Back never leaves the home screen.
         })
-        setContent { kit?.let { KitTheme(it) { HomeScreen(this, state, view); StatusBar(); Bar() } } }
+        setContent { kit?.let { KitTheme(it) { HomeScreen(this, state, view, hand); StatusBar(); Bar() } } }
         window.insetsController?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_DEFAULT
         window.decorView.setWindowInsetsAnimationCallback(object : WindowInsetsAnimation.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
             /** A swipe up from the bottom also makes Android bring the bar back. */
@@ -95,9 +97,9 @@ class HomeActivity : ComponentActivity() {
 
     @Composable
     private fun StatusBar() {
-        val light = if (view.folder != null) kit?.dark == false else lightWallpaper
-        LaunchedEffect(view.folder != null, light) {
-            HomeFront.light = view.folder != null && light
+        val light = if (view.covered) kit?.dark == false else lightWallpaper
+        LaunchedEffect(view.covered, light) {
+            HomeFront.light = view.covered && light
             val which = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
             window.insetsController?.setSystemBarsAppearance(if (light) which else 0, which)
         }
@@ -106,6 +108,7 @@ class HomeActivity : ComponentActivity() {
     /** Home was pressed or swiped. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        hand.letGo()
         view.goHome(animate = !gone)
     }
 
@@ -129,6 +132,7 @@ class HomeActivity : ComponentActivity() {
         HomeFront.visible = false
         HomeFront.barGone = false
         stopPushing()
+        hand.letGo()
         view.left()
         super.onStop()
     }
@@ -245,6 +249,12 @@ class HomeActivity : ComponentActivity() {
     }
 
     fun openLink(link: String) = open(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+    /** Google's own screen for the wallpaper and the colours. */
+    fun openWallpapers() {
+        val google = Intent(Intent.ACTION_SET_WALLPAPER).setPackage("com.google.android.apps.wallpaper")
+        if (!open(google)) open(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), null))
+    }
+
     fun openSettings() = open(Intent(this, MainActivity::class.java))
     private fun open(i: Intent) = runCatching { startActivity(i) }.isSuccess
 }

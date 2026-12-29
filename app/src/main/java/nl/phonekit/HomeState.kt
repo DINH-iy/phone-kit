@@ -48,6 +48,10 @@ class HomeState private constructor(private val c: Context) {
     var apps by mutableStateOf(emptyMap<String, HomeApp>())
         private set
 
+    /** What the pages would look like if you let go now of what you are moving. */
+    var trial by mutableStateOf<Desk?>(null)
+    val shown get() = trial ?: desk
+
     /** The small icons in a closed folder, by folder. */
     private val minis = mutableStateMapOf<String, Kept>()
 
@@ -68,10 +72,12 @@ class HomeState private constructor(private val c: Context) {
         drawIcons()
     }
 
-    fun minis(folder: String): Kept? = minis[folder]
+    /** The apps with this in their name. The ones that start with it go first. */
+    fun find(query: String): List<HomeApp> =
+        if (query.isEmpty()) apps.values.toList()
+        else apps.values.filter { query in it.app.label.lowercase() }.sortedBy { !it.app.label.lowercase().startsWith(query) }
 
-    /** The apps among these items, without folders and empty places. */
-    fun near(items: List<String>): List<App> = items.mapNotNull { apps[it]?.app }
+    fun minis(folder: String): Kept? = minis[folder]
 
     /** Call when the home screen comes back. Does nothing when no colour, size or icon changed. */
     fun check() {

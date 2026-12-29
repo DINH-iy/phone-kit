@@ -32,8 +32,11 @@ class HomeView(private val state: HomeState) {
     /** Choosing apps to put in the open folder. */
     var adding by mutableStateOf(false)
     var query by mutableStateOf("")
-    var message by mutableStateOf("")
+    var message by mutableStateOf<Message?>(null)
         private set
+
+    /** A short message, with a button to take back what just happened when there is an [undo]. */
+    class Message(val text: String, val undo: (() -> Unit)?)
 
     /** Middle of the small folder that is open, on the screen. */
     var origin = Offset.Zero
@@ -63,7 +66,10 @@ class HomeView(private val state: HomeState) {
 
     /** Almost there doesn't count, so an app can be tapped right after a swipe. */
     val isMoving get() = moving?.isActive == true && abs(at - from) > .03f
-    private val last get() = (state.desk?.pages?.size ?: 1) - 1
+    private val last get() = (state.shown?.pages?.size ?: 1) - 1
+    val onMain get() = state.shown?.pages?.getOrNull(at.roundToInt())?.kind == Kind.MAIN
+    /** Something covers the pages. */
+    val covered get() = folder != null || allOpen
 
     fun seen(c: Context) {
         clock24 = DateFormat.is24HourFormat(c)
@@ -76,6 +82,9 @@ class HomeView(private val state: HomeState) {
     fun left() {
         stopTyping()
         query = ""
+        closeAll(animate = false)
+        editing = false
+        picking = false
     }
 
     // ---- Pages ----
@@ -121,7 +130,7 @@ class HomeView(private val state: HomeState) {
         from = to.toInt()
     }
 
-    private fun jump(page: Int) {
+    fun jump(page: Int) {
         moving?.cancel()
         at = page.coerceIn(0, last).toFloat()
         from = at.toInt()
@@ -132,6 +141,8 @@ class HomeView(private val state: HomeState) {
         query = ""
         val home = state.desk?.homeIndex ?: return
         closeFolder(animate)
+        closeAll(animate)
+        editing = false
         if (animate) go(home) else jump(home)
     }
 
@@ -139,6 +150,9 @@ class HomeView(private val state: HomeState) {
         when {
             adding -> adding = false
             folder != null -> closeFolder()
+            allOpen -> closeAll()
+            picking -> picking = false
+            editing -> editing = false
             else -> goHome(animate = true)
         }
     }
@@ -166,14 +180,72 @@ class HomeView(private val state: HomeState) {
         }
     }
 
+    // ---- All apps ----
+
+    /** 0 is away, 1 is open. */
+    val all = Animatable(0f)
+    /** Open, or on its way to it. */
+    var allOpen by mutableStateOf(false)
+        private set
+    private var sliding: Job? = null
+
+    fun dragAll(by: Float) {
+        sliding?.cancel()
+        sliding = scope.launch { all.snapTo((all.value + by).coerceIn(0f, 1f)) }
+    }
+
+    /** [speed] is in times the whole way per second, up is more than 0. */
+    fun letGoAll(speed: Float) = slideAll(if (abs(speed) > .8f) speed > 0 else all.value > if (allOpen) .7f else .3f, speed)
+
+    fun closeAll(animate: Boolean = true) {
+        if (all.value == 0f && !allOpen) return
+        if (animate) return slideAll(false)
+        sliding?.cancel()
+        allOpen = false
+        query = ""
+        sliding = scope.launch { all.snapTo(0f) }
+    }
+
+    fun openAll() = slideAll(true)
+
+    private fun slideAll(open: Boolean, speed: Float = 0f) {
+        sliding?.cancel()
+        allOpen = open
+        if (!open) {
+            stopTyping()
+            query = ""
+        }
+        sliding = scope.launch { all.animateTo(if (open) 1f else 0f, spring(Spring.DampingRatioNoBouncy, 500f, .001f), speed) }
+    }
+
+    // ---- Changing the pages ----
+
+    /** An empty spot was held: the pages become small cards. */
+    var editing by mutableStateOf(false)
+        private set
+    var picking by mutableStateOf(false)
+
+    fun edit() {
+        editing = true
+    }
+
+    fun doneEditing() {
+        editing = false
+    }
+
     // ---- Short messages ----
 
-    fun say(text: String) {
+    fun say(text: String, undo: (() -> Unit)? = null) {
         talking?.cancel()
         talking = scope.launch {
-            message = text
-            delay(1500)
-            message = ""
+            message = Message(text, undo?.let { { it(); hush() } })
+            delay(if (undo == null) 1500 else 4000)
+            message = null
         }
+    }
+
+    private fun hush() {
+        talking?.cancel()
+        message = null
     }
 }

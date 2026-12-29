@@ -136,14 +136,11 @@ private fun Shapes(parts: List<Stroke>, grid: Float, plain: Color, theme: Color,
         onDrawBehind { drawIntoCanvas { c -> ready.forEach { (path, paint) -> c.nativeCanvas.drawPath(path, paint) } } }
     })
 
-private val house = listOf(Stroke("M6 .8L11 5v5a1.2 1.2 0 0 1-1.2 1.2H2.2A1.2 1.2 0 0 1 1 10V5z"))
-private val left = listOf(Stroke("M3 2h6a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-6a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z"))
-private val dot = listOf(Stroke("M2 6a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z"))
-
-/** One page under the pages: the weather page is a small block, the page where Home goes is a house. */
+/** One page under the pages. */
 @Composable
-fun PageDot(weather: Boolean, home: Boolean, here: Boolean) =
-    Shapes(if (weather) left else if (home) house else dot, 12f, Color.White.copy(alpha = if (here) 1f else .55f), Color.White, true, Modifier.size(12.dp))
+fun PageDot(here: Boolean) = Shapes(dot, 12f, Color.White.copy(alpha = if (here) 1f else .45f), Color.White, true, Modifier.size(12.dp))
+
+private val dot = listOf(Stroke("M2.500 6a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0 -7 0z"))
 
 /** The weather on the main page. */
 @Composable

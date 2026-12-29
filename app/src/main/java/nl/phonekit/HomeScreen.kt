@@ -1,11 +1,13 @@
 package nl.phonekit
 
 import android.graphics.Rect
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateIntOffsetAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -36,54 +39,42 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.horizontalScrollAxisRange
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.ui.semantics.pageLeft
-import androidx.compose.ui.semantics.pageRight
-import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.math.sign
 
 /**
  * Where everything is. The design is 412 x 915 dp; on another screen the columns get wider or narrower and the rows
@@ -100,7 +91,19 @@ class Places(val width: Dp, val height: Dp) {
     /** Where the first row of a page is. On the main page the search field is there. */
     fun top(kind: Kind) = if (kind == Kind.MAIN) y(92) else y(108)
 
-    fun spot(i: Item, top: Dp) = Modifier.offset(12.dp + column * i.x, top + row * i.y).size(column * i.w, CELL + row * (i.h - 1))
+    /** The card of an open folder. */
+    val folder = DpRect(20.dp, y(326), width - 20.dp, height - 89.dp)
+
+    fun still(i: Item, top: Dp) = Modifier.offset(12.dp + column * i.x, top + row * i.y).size(size(i))
+    private fun size(i: Item) = DpSize(column * i.w, if (i.page == Desk.DOCK) 64.dp else CELL + row * (i.h - 1))
+
+    /** The same, but it slides when the place changes, for example to make room. */
+    @Composable
+    fun spot(i: Item, top: Dp): Modifier {
+        val to = with(LocalDensity.current) { IntOffset((12.dp + column * i.x).roundToPx(), (top + row * i.y).roundToPx()) }
+        val now = animateIntOffsetAsState(to, spring(stiffness = 700f), label = "place")
+        return Modifier.offset { now.value }.size(size(i))
+    }
 
     companion object {
         val CELL = 88.dp
@@ -108,26 +111,32 @@ class Places(val width: Dp, val height: Dp) {
 }
 
 @Composable
-fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView) {
+fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView, hand: HomeHand) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
-    SideEffect {
-        view.scope = scope
-        view.stopTyping = { focus.clearFocus() }
-    }
-    val desk = state.desk ?: return
+    val desk = state.shown ?: return
     val window = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
     val places = remember(window, density) { with(density) { Places(window.width.toDp(), window.height.toDp()) } }
+    SideEffect {
+        view.scope = scope
+        view.stopTyping = { focus.clearFocus() }
+        hand.places = places
+        hand.density = density
+    }
     val start = { a: HomeApp, from: Rect -> runCatching { Apps.start(act, a.app, from) }; Unit }
     val icons = AppIcons.version(act)
     LaunchedEffect(icons) { state.check() }
+    val small = remember { Animatable(0f) }
+    LaunchedEffect(view.editing) { small.animateTo(if (view.editing) 1f else 0f, tween(220)) }
 
-    val hand = LocalViewConfiguration.current
-    val slowHand = remember(hand) { SlowHand(hand) }
-    CompositionLocalProvider(LocalViewConfiguration provides slowHand) { Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalHand provides hand) { Box(Modifier.fillMaxSize().touches(view, hand, desk.pages.size)) {
         BlurredWallpaper(view) // First: it wipes whatever is drawn before it.
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - view.grow.value }.pageSwipes(view, desk.pages.size, places.dock).hold { act.openSettings() }) {
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            alpha = (1f - maxOf(view.grow.value, view.all.value, small.value))
+            scaleX = 1f - .2f * small.value
+            scaleY = scaleX
+        }) {
             desk.pages.forEachIndexed { i, page ->
                 key(page.id) {
                     Box(
@@ -139,113 +148,38 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView) {
                     ) {
                         when (page.kind) {
                             Kind.LEFT -> LeftPage(act, view, places)
-                            Kind.MAIN -> MainPage(state, desk, page, view, places, start)
-                            Kind.OTHER -> Items(page, state, desk, view, places, start)
+                            Kind.MAIN -> MainPage(state, desk, page, view, places, hand, start)
+                            Kind.OTHER -> Items(page.id, places.top(page.kind), state, desk, view, places, hand, start)
                         }
                     }
                 }
             }
             Dots(desk, view, Modifier.offset(y = places.dots).fillMaxWidth().height(16.dp))
-            val dock = desk.on(Desk.DOCK)
-            for (i in dock) key(i.what) {
-                val at = places.spot(i, places.dock).height(64.dp)
-                if (i.isFolder) desk.folder(i.folder)?.let { FolderButton(it, state, view, at, Label.NONE) }
-                else state.apps[i.what]?.let { AppButton(it, at, Label.NONE, { state.near(dock.map { d -> d.what }) }, start) }
-            }
+            Items(Desk.DOCK, places.dock, state, desk, view, places, hand, start)
         }
         val folder = view.folder?.let(desk::folder)
-        if (folder != null) OpenFolder(state, desk, folder, view, places, start)
-        Message(view.message, places)
+        if (folder != null) CompositionLocalProvider(LocalMarks provides hand.inFolder) { OpenFolder(state, desk, folder, view, places, start) }
+        AllApps(state, view, hand, places, start)
+        if (view.editing) PageCards(act, state, view, places)
+        if (view.picking) WidgetPicker(act, places, { view.picking = false }) { id, w, h ->
+            view.picking = false
+            view.doneEditing()
+            hand.add(Item("@$id", "", 0, 0, w, h))
+        }
+        Sizing(state, hand, view, places)
+        Dragged(state, desk, hand)
+        HoldMenu(hand, places)
+        view.message?.let { Message(it, places) }
     } }
 }
 
-/** Holding takes a bit longer here than Android's standard, so it doesn't happen by accident. */
-private class SlowHand(usual: ViewConfiguration) : ViewConfiguration by usual {
-    override val longPressTimeoutMillis = usual.longPressTimeoutMillis.coerceAtLeast(HOLD)
-}
-
-/** Swiping goes one page at a time. The page follows the finger. */
-@Composable
-private fun Modifier.pageSwipes(view: HomeView, count: Int, dock: Dp): Modifier {
-    val width = LocalWindowInfo.current.containerSize.width.toFloat()
-    return pointerInput(width, dock) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            // Touching a page that still moves stops it. The dock doesn't move along, so there a tap is just a tap.
-            var mine = view.isMoving && down.position.y < dock.toPx()
-            if (mine) {
-                down.consume()
-                view.grab()
-            }
-            val speed = VelocityTracker().apply { addPointerInputChange(down) }
-            var last = down.position.x
-            var time = 0L
-            do {
-                val c = awaitPointerEvent().changes.find { it.id == down.id } ?: break
-                val moved = c.position - down.position
-                if (!mine) {
-                    // Something on the page needs this swipe itself. (Every button takes the first touch, that's fine.)
-                    if (c.isConsumed && c.previousPressed) return@awaitEachGesture
-                    if (abs(moved.x) > viewConfiguration.touchSlop && abs(moved.x) > abs(moved.y)) {
-                        mine = true
-                        last += sign(moved.x) * viewConfiguration.touchSlop
-                        view.stopTyping()
-                        view.grab()
-                    }
-                }
-                speed.addPointerInputChange(c)
-                // Also when the finger goes up: when the phone is busy, the last part of a quick swipe can arrive only then.
-                if (mine) {
-                    view.drag((last - c.position.x) / width)
-                    last = c.position.x
-                    c.consume()
-                }
-                time = c.uptimeMillis - down.uptimeMillis
-            } while (c.pressed)
-            if (mine) view.letGo(-speed.calculateVelocity().x / width, time)
-        }
-    }.semantics {
-        horizontalScrollAxisRange = ScrollAxisRange({ view.at }, { count - 1f })
-        scrollBy { x, _ -> view.go(view.at.roundToInt() + sign(x).toInt()); true }
-        pageLeft { view.go(view.at.roundToInt() - 1); true }
-        pageRight { view.go(view.at.roundToInt() + 1); true }
-    }
-}
-
-/** Holding an empty spot. Apps, folders and swipes take the finger for themselves, so those don't get here. */
-@Composable
-private fun Modifier.hold(done: () -> Unit): Modifier {
-    val touch = LocalHapticFeedback.current
-    val now by rememberUpdatedState(done)
-    return pointerInput(Unit) {
-        awaitEachGesture {
-            val down = awaitFirstDown()
-            val let = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                do {
-                    val e = awaitPointerEvent()
-                    val moved = e.changes.any { it.isConsumed || (it.position - down.position).getDistance() > viewConfiguration.touchSlop }
-                } while (!moved && e.changes.size == 1 && e.changes[0].pressed)
-            }
-            if (let == null) {
-                touch.performHapticFeedback(HapticFeedbackType.LongPress)
-                now()
-            }
-        }
-    }.semantics { onLongClick("Phone Kit settings") { now(); true } }
-}
-
-/** Milliseconds. */
-private const val HOLD = 575L
+val LocalHand = staticCompositionLocalOf<HomeHand> { error("no home screen") }
 
 // ---- Pages ----
 
 @Composable
-private fun EmptyPage(places: Places) =
-    WallWords("Empty page", 17, 22, 500, Modifier.offset(y = places.y(380)).fillMaxWidth(), TextAlign.Center)
-
-@Composable
 private fun LeftPage(act: HomeActivity, view: HomeView, places: Places) {
-    if (!view.weatherOn) return EmptyPage(places)
+    if (!view.weatherOn) return
     val report = WeatherBox.report
     val kit = LocalKit.current
     val card = Modifier.offset(20.dp, 108.dp).width(places.width - 40.dp)
@@ -265,22 +199,61 @@ private fun LeftPage(act: HomeActivity, view: HomeView, places: Places) {
 }
 
 @Composable
-private fun MainPage(state: HomeState, desk: Desk, page: DeskPage, view: HomeView, places: Places, start: (HomeApp, Rect) -> Unit) {
-    SearchField(view, Modifier.offset(20.dp, 108.dp).size(places.width - 40.dp, 52.dp))
+private fun MainPage(
+    state: HomeState, desk: Desk, page: DeskPage, view: HomeView, places: Places, hand: HomeHand, start: (HomeApp, Rect) -> Unit,
+) {
+    // The things to drop on come in its place.
+    if (hand.held == null) SearchField(view, Modifier.offset(20.dp, 108.dp).size(places.width - 40.dp, 52.dp))
     val query = view.query.trim().lowercase()
-    if (query.isNotEmpty()) Found(query, state, places, start) else Items(page, state, desk, view, places, start)
+    if (query.isNotEmpty() && !view.allOpen) CompositionLocalProvider(LocalMarks provides hand.inFound) { Found(query, state, places, start) }
+    else Items(page.id, places.top(page.kind), state, desk, view, places, hand, start)
 }
 
-/** Everything on one page. */
+/** Everything on one page, or in the dock. */
 @Composable
-private fun Items(page: DeskPage, state: HomeState, desk: Desk, view: HomeView, places: Places, start: (HomeApp, Rect) -> Unit) {
-    val here = desk.on(page.id)
-    for (i in here) key(i.what) {
-        val at = places.spot(i, places.top(page.kind))
+private fun Items(
+    page: String, top: Dp, state: HomeState, desk: Desk, view: HomeView, places: Places, hand: HomeHand, start: (HomeApp, Rect) -> Unit,
+) {
+    val label = if (page == Desk.DOCK) Label.NONE else Label.WALL
+    val back = LocalKit.current.smallFolder
+    hand.spot?.takeIf { it.page == page }?.let { Landing(it, places, top) }
+    for (i in desk.on(page)) key(i.id) {
+        val held = hand.held?.item?.id == i.id
+        val onto = hand.onto == i.id
+        val at = places.spot(i, top).graphicsLayer { alpha = if (held) 0f else 1f }.drawBehind {
+            // Letting go here makes a folder, or puts it in this one.
+            if (!onto) return@drawBehind
+            val icon = HomeState.ICON.dp.toPx()
+            val edge = 9.dp.toPx()
+            val y = if (page == Desk.DOCK) (size.height - icon) / 2 else 0f
+            drawRoundRect(back, Offset((size.width - icon) / 2 - edge, y - edge), Size(icon + 2 * edge, icon + 2 * edge), CornerRadius(27.dp.toPx()))
+        }
+        when {
+            i.isFolder -> desk.folder(i.folder)?.let { FolderButton(it, state, view, at, label, i.id) }
+            i.isWidget -> WidgetBox(i.widget, at)
+            i.isApp -> state.apps[i.what]?.let { AppButton(it, at, label, i.id, start) }
+            else -> WeatherItem(desk, view, at)
+        }
+    }
+}
+
+/** A page to look at, on its small card. */
+@Composable
+fun StillPage(page: DeskPage, state: HomeState, desk: Desk, view: HomeView, places: Places) {
+    val kit = LocalKit.current
+    if (page.kind == Kind.LEFT) WeatherBox.report?.takeIf { view.weatherOn }?.let {
+        WeatherCard(
+            it, view.clock24,
+            Modifier.offset(20.dp, 108.dp).width(places.width - 40.dp).clip(RoundedCornerShape(28.dp)).background(kit.field).padding(16.dp, 12.dp, 16.dp, 14.dp),
+        )
+    }
+    if (page.kind == Kind.MAIN) Box(Modifier.offset(20.dp, 108.dp).size(places.width - 40.dp, 52.dp).clip(RoundedCornerShape(26.dp)).background(kit.field))
+    for (i in desk.on(page.id)) {
+        val at = places.still(i, places.top(page.kind))
         when {
             i.isFolder -> desk.folder(i.folder)?.let { FolderButton(it, state, view, at, Label.WALL) }
-            i.isWidget -> WidgetBox(i.widget, at)
-            i.isApp -> state.apps[i.what]?.let { AppButton(it, at, Label.WALL, { state.near(here.map { o -> o.what }) }, start) }
+            i.isWidget -> Widgets.picture(i.widget)?.let { Image(it, null, at) }
+            i.isApp -> state.apps[i.what]?.let { AppButton(it, at, Label.WALL) { _, _ -> } }
             else -> WeatherItem(desk, view, at)
         }
     }
@@ -301,7 +274,7 @@ private fun WeatherItem(desk: Desk, view: HomeView, modifier: Modifier) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SearchField(view: HomeView, modifier: Modifier) {
+fun SearchField(view: HomeView, modifier: Modifier) {
     val kit = LocalKit.current
     val text = Color(kit.text)
     // The Back button first closes the keyboard. Then typing is over too.
@@ -326,16 +299,14 @@ private fun SearchField(view: HomeView, modifier: Modifier) {
 /** What the search field finds: installed apps only. */
 @Composable
 private fun Found(query: String, state: HomeState, places: Places, start: (HomeApp, Rect) -> Unit) {
-    val found = remember(query, state.apps) {
-        state.apps.values.filter { query in it.app.label.lowercase() }.sortedBy { !it.app.label.lowercase().startsWith(query) }.take(20)
-    }
+    val found = remember(query, state.apps) { state.find(query).take(20) }
     Column(
         Modifier.offset(12.dp, 188.dp).size(places.width - 24.dp, places.dots - 188.dp).windowInsetsPadding(WindowInsets.ime)
             .verticalScroll(rememberScrollState()),
         Arrangement.spacedBy(24.dp),
     ) {
         found.chunked(Desk.COLUMNS).forEach { row ->
-            Row { row.forEach { a -> key(a.app.key) { AppButton(a, Modifier.size(places.column, Places.CELL), Label.WALL, { found.map { it.app } }, start) } } }
+            Row { row.forEach { a -> key(a.app.key) { AppButton(a, Modifier.size(places.column, Places.CELL), Label.WALL, start = start) } } }
         }
     }
 }
@@ -346,20 +317,23 @@ private fun Dots(desk: Desk, view: HomeView, modifier: Modifier) {
     Row(
         modifier.semantics { contentDescription = "Page ${now + 1} of ${desk.pages.size}" },
         Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
-    ) { desk.pages.forEachIndexed { i, p -> PageDot(p.kind == Kind.LEFT, p.id == desk.home, i == now) } }
+    ) { for (i in desk.pages.indices) PageDot(i == now) }
 }
 
 /** A short message above the dock. */
 @Composable
-private fun Message(text: String, places: Places) {
-    if (text.isEmpty()) return
+private fun Message(m: HomeView.Message, places: Places) {
     val kit = LocalKit.current
     Box(Modifier.offset(y = places.dots - 46.dp).fillMaxWidth(), Alignment.Center) {
-        Words(
-            text, 15, 20, 500,
-            Modifier.clip(RoundedCornerShape(24.dp)).background(Color(kit.tile)).padding(20.dp, 12.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite },
-        )
+        Row(
+            Modifier.clip(RoundedCornerShape(24.dp)).background(Color(kit.tile)).semantics { liveRegion = LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Words(m.text, 15, 20, 500, Modifier.padding(20.dp, 14.dp))
+            if (m.undo != null) Box(Modifier.height(48.dp).clickable(role = Role.Button, onClick = m.undo).padding(start = 8.dp, end = 20.dp), Alignment.Center) {
+                Words("Undo", 15, 20, 600, color = Color(kit.accent))
+            }
+        }
     }
 }
 
@@ -368,13 +342,10 @@ private fun Message(text: String, places: Places) {
 /** How the name under an icon is written: not, on the wallpaper, or on the open folder. */
 enum class Label { NONE, WALL, FOLDER }
 
-/** [near] are the apps around it, for the screen that changes icons. Null when holding should do nothing. */
 @Composable
-fun AppButton(a: HomeApp, modifier: Modifier, label: Label, near: (() -> List<App>)?, start: (HomeApp, Rect) -> Unit) {
+fun AppButton(a: HomeApp, modifier: Modifier, label: Label, id: String = a.app.key, start: (HomeApp, Rect) -> Unit) {
     val tile = Color(LocalKit.current.tile)
-    val c = LocalContext.current
-    val hold = if (near == null) null else changeIcon?.let { change -> { change(c, a.app, near()) } }
-    IconButton(a.app.label, modifier, label, { start(a, it) }, hold) { drawIcon(a.icon, tile) }
+    IconButton(id, a.app.label, modifier, label, { start(a, it) }) { drawIcon(a.icon, tile) }
 }
 
 /** An icon that isn't drawn yet is an empty tile. */
@@ -384,15 +355,18 @@ fun DrawScope.drawIcon(icon: Kept, tile: Color) {
 }
 
 @Composable
-fun IconButton(
-    name: String, modifier: Modifier, label: Label, press: (Rect) -> Unit, hold: (() -> Unit)? = null, draw: DrawScope.() -> Unit,
-) {
+fun IconButton(id: String, name: String, modifier: Modifier, label: Label, press: (Rect) -> Unit, draw: DrawScope.() -> Unit) {
     val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val hand = LocalHand.current
+    val marks = LocalMarks.current
+    if (marks != null) DisposableEffect(id) { onDispose { marks.remove(id) } }
     Column(
-        modifier.combinedClickable(null, null, role = Role.Button, onLongClickLabel = hold?.let { "Change icon" }, onLongClick = hold) {
+        modifier.onPlaced { marks?.put(id, it) }.clickable(null, null, role = Role.Button) {
             at[0]?.boundsInWindow()?.let { press(Rect(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt())) }
-        }
-            .semantics { contentDescription = name },
+        }.semantics {
+            contentDescription = name
+            onLongClick("Options") { hand.options(id); true }
+        },
         Arrangement.spacedBy(8.dp, if (label == Label.NONE) Alignment.CenterVertically else Alignment.Top), Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(HomeState.ICON.dp).onPlaced { at[0] = it }.drawBehind(draw))

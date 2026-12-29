@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -44,12 +45,24 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.compose.ui.viewinterop.AndroidView
 
 @Composable
-fun FolderButton(f: Folder, state: HomeState, view: HomeView, modifier: Modifier, label: Label) {
+fun FolderButton(f: Folder, state: HomeState, view: HomeView, modifier: Modifier, label: Label, id: String = "") {
+    val draw = folderDrawing(f, state)
+    IconButton(id, f.name, modifier, label, { view.openFolder(f.id, Offset(it.exactCenterX(), it.exactCenterY())) }, draw)
+}
+
+/** Only the picture of a closed folder. */
+@Composable
+fun FolderPicture(f: Folder, state: HomeState, modifier: Modifier) = Box(modifier.drawBehind(folderDrawing(f, state)))
+
+@Composable
+private fun folderDrawing(f: Folder, state: HomeState): DrawScope.() -> Unit {
     val back = LocalKit.current.smallFolder
-    IconButton(f.name, modifier, label, { view.openFolder(f.id, Offset(it.exactCenterX(), it.exactCenterY())) }) {
+    return {
         drawRoundRect(back, cornerRadius = CornerRadius(20.dp.toPx()))
         state.minis(f.id)?.picture?.let { drawImage(it) }
     }
@@ -60,10 +73,10 @@ fun FolderButton(f: Folder, state: HomeState, view: HomeView, modifier: Modifier
 fun OpenFolder(state: HomeState, desk: Desk, f: Folder, view: HomeView, places: Places, start: (HomeApp, Rect) -> Unit) {
     val kit = LocalKit.current
     val text = Color(kit.text)
-    val left = 20.dp
-    val top = places.y(326)
-    val width = places.width - 40.dp
-    val height = places.height - 89.dp - top
+    val left = places.folder.left
+    val top = places.folder.top
+    val width = places.folder.width
+    val height = places.folder.height
     val density = LocalDensity.current
     val from = remember(f.id, places) {
         with(density) { TransformOrigin((view.origin.x - left.toPx()) / width.toPx(), (view.origin.y - top.toPx()) / height.toPx()) }
@@ -98,8 +111,7 @@ fun OpenFolder(state: HomeState, desk: Desk, f: Folder, view: HomeView, places: 
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
         items(shown, key = { it.app.key }) { a ->
-            val near = if (view.adding) null else fun() = state.near(f.apps)
-            AppButton(a, Modifier.fillMaxWidth().height(Places.CELL), Label.FOLDER, near) { app, at ->
+            AppButton(a, Modifier.fillMaxWidth().height(Places.CELL), Label.FOLDER) { app, at ->
                 if (view.adding) {
                     state.change(desk.intoFolder(app.app.key, f.id))
                     view.say("${app.app.label} added")
@@ -116,11 +128,11 @@ fun SmallButton(name: String, drawing: String, press: () -> Unit) = Box(
 ) { Drawing(drawing, Color(LocalKit.current.text), 2f, Modifier.size(26.dp)) }
 
 /**
- * Lets Android blur the wallpaper while a folder is open. The app itself never sees the wallpaper. Android only
+ * Lets Android blur the wallpaper while a folder or the list of apps is open. The app itself never sees the wallpaper. Android only
  * does this again when something on the screen changes, so an open folder that doesn't move costs nothing.
  */
 @Composable
-fun BlurredWallpaper(view: HomeView) = AndroidView({ BlurView(it) }, Modifier.fillMaxSize()) { it.show(view.grow.value) }
+fun BlurredWallpaper(view: HomeView) = AndroidView({ BlurView(it) }, Modifier.fillMaxSize()) { it.show(maxOf(view.grow.value, view.all.value)) }
 
 @SuppressLint("ViewConstructor")
 private class BlurView(c: Context) : SurfaceView(c) {
