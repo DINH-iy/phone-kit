@@ -7,6 +7,8 @@
     <!-- Only for the weather. The place is only asked for while the home screen is open. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Only for the compass, which can show exactly where you are. Asked there when you want that. It stays on the phone. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- To open Android's own question when you choose Uninstall. Android always asks you first. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- To notice that a device you chose connects. Asked when you add one. It gives no location and no searching. -->
@@ -93,6 +95,13 @@
             android:autoRemoveFromRecents="true"
             android:exported="false"
             android:taskAffinity="nl.phonekit.icon" />
+        <!-- Invisible. Asks for your location, for the compass in the side panel. -->
+        <activity
+            android:name=".PlaceActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Opens from the ruler in the side panel. -->
         <activity
             android:name=".CalibrateActivity"

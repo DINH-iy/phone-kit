@@ -429,6 +429,8 @@ class EdgePanel(private val service: AccessibilityService) {
     }
 
     fun calibrate() = go(Intent(service, CalibrateActivity::class.java))
+    fun askPlace() = go(Intent(service, PlaceActivity::class.java))
+    fun placeSettings() = go(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
 
     private fun go(i: Intent) {
         close(now = true)
@@ -735,7 +737,7 @@ class PanelView(
 
     private fun toolView(): View {
         val view = when (tool) {
-            Tool.COMPASS -> CompassTool(context, kit)
+            Tool.COMPASS -> CompassTool(context, kit, host)
             Tool.COUNTER -> CounterTool(context, kit)
             Tool.TORCH -> TorchTool(context, kit)
             Tool.LEVEL -> LevelTool(context, kit, tall)

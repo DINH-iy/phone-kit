@@ -188,7 +188,7 @@ object WeatherBox {
     }
 
     /** The nearest place in the list. A big town reaches further than a village. */
-    private fun nameOf(c: Context, lat: Double, lon: Double): String {
+    fun nameOf(c: Context, lat: Double, lon: Double): String {
         var best = ""
         var least = Double.MAX_VALUE
         val narrow = cos(Math.toRadians(lat))

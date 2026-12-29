@@ -115,6 +115,11 @@ object EdgeStore {
         get() = prefs(this).getInt("tally", 0)
         set(v) = prefs(this).edit().putInt("tally", v).apply()
 
+    /** How bright the torch is, from 1 to [Torch.LEVELS]. */
+    var Context.torchLevel: Int
+        get() = prefs(this).getInt("torch", Torch.LEVELS).coerceIn(1, Torch.LEVELS)
+        set(v) = prefs(this).edit().putInt("torch", v).apply()
+
     var Context.inches: Boolean
         get() = prefs(this).getBoolean("inches", false)
         set(v) = prefs(this).edit().putBoolean("inches", v).apply()

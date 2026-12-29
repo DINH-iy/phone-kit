@@ -8,22 +8,17 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.hardware.camera2.CameraAccessException
-import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraManager
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.Surface
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
-import androidx.core.graphics.PathParser
 import nl.phonekit.EdgeStore.inches
 import nl.phonekit.EdgeStore.pixelsPerCm
 import nl.phonekit.EdgeStore.tally
 import kotlin.math.abs
 import kotlin.math.asin
-import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -32,7 +27,7 @@ import kotlin.math.sqrt
 /** Follows one sensor while this view is on the screen. */
 @SuppressLint("ViewConstructor")
 abstract class SensorStack(c: Context, gap: Float, private val type: Int) : Stack(c, gap), SensorEventListener {
-    private val sensors = c.getSystemService(SensorManager::class.java)
+    protected val sensors: SensorManager = c.getSystemService(SensorManager::class.java)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -52,89 +47,6 @@ abstract class SensorStack(c: Context, gap: Float, private val type: Int) : Stac
         Surface.ROTATION_180 -> -y
         Surface.ROTATION_270 -> -x
         else -> y
-    }
-}
-
-/** Shows magnetic north. True north can be a few degrees off, and finding it would need your location. */
-@SuppressLint("ViewConstructor")
-class CompassTool(c: Context, private val kit: Kit) : SensorStack(c, 20f, Sensor.TYPE_ROTATION_VECTOR) {
-    private val dial = Dial(c, kit).apply { contentDescription = "Compass dial" }
-    private val degrees = EdgeLabel(c, "", 34f, 42f, 400, kit.text)
-    private val direction = EdgeLabel(c, "", 17f, 22f, 400, kit.quiet)
-    private val turn = FloatArray(9)
-    private var east = 0f
-    private var north = 0f
-    private var written = -1
-
-    init {
-        put(dial, px(136f), px(136f))
-        put(degrees)
-        put(direction, MATCH_PARENT)
-    }
-
-    override fun onSensorChanged(e: SensorEvent) {
-        SensorManager.getRotationMatrixFromVector(turn, e.values)
-        // Flat on the table, the top of the screen counts. Held upright, the back of the phone does. Both point
-        // the same way when you tilt the phone, so adding them up works in every position in between.
-        val x = up(turn[0], turn[1]) - turn[2]
-        val y = up(turn[3], turn[4]) - turn[5]
-        val first = east == 0f && north == 0f
-        val follow = if (first) 1f else .2f
-        east += (x - east) * follow
-        north += (y - north) * follow
-        val heading = (Math.toDegrees(atan2(east, north).toDouble()).toFloat() + 360) % 360
-        dial.turnTo(heading)
-        val weak = e.accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW
-        // Only writes when it really changed, so the number doesn't jump up and down between two values.
-        val off = abs((heading - written + 540) % 360 - 180)
-        if (first || off > .7f) {
-            written = heading.roundToInt() % 360
-            degrees.text = "$written°"
-        }
-        val words = if (weak) "Move the phone in a figure 8" else NAMES[(written / 45f).roundToInt() % 8]
-        if (words != direction.text) direction.text = words
-    }
-
-    private class Dial(c: Context, kit: Kit) : View(c) {
-        private var heading = 0f
-        private val dp = resources.displayMetrics.density
-        private val main = pen(kit.text, 2.5f)
-        private val minor = pen(kit.quiet, 2f)
-        private val tip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = kit.accent }
-        private val tail = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Kit.fade(kit.quiet, .5f) }
-        private val quarters = path("M68 6v12M68 118v12M6 68h12M118 68h12")
-        private val between = path(
-            "M37 14.3l4 7M14.3 37l7 4M14.3 99l7-4M37 121.7l4-7M99 121.7l-4-7M121.7 99l-7-4M121.7 37l-7 4M99 14.3l-4 7"
-        )
-        private val toNorth = path("M68 26l13 42H55z")
-        private val toSouth = path("M68 110l13-42H55z")
-
-        private fun path(d: String) = PathParser.createPathFromPathData(d)
-        private fun pen(c: Int, w: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = c
-            style = Paint.Style.STROKE
-            strokeWidth = w
-            strokeCap = Paint.Cap.ROUND
-        }
-
-        fun turnTo(degrees: Float) {
-            if (abs(degrees - heading) < .1f) return
-            heading = degrees
-            invalidate()
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            canvas.scale(dp, dp)
-            canvas.rotate(-heading, 68f, 68f)
-            canvas.drawPath(quarters, main)
-            canvas.drawPath(between, minor)
-            canvas.drawPath(toNorth, tip)
-            canvas.drawPath(toSouth, tail)
-        }
-    }
-
-    private companion object {
-        val NAMES = listOf("North", "North-east", "East", "South-east", "South", "South-west", "West", "North-west")
     }
 }
 
@@ -190,75 +102,6 @@ class LevelTool(c: Context, kit: Kit, room: Int) : SensorStack(c, 24f, Sensor.TY
             val most = middle - w / 2
             canvas.drawCircle(w / 2, middle - at.coerceIn(-most, most), px(23f).toFloat(), paint)
         }
-    }
-}
-
-/** The camera light. It is only followed between [watch] and [leave], also when it is switched somewhere else. */
-class Torch(c: Context, private val changed: (on: Boolean, free: Boolean) -> Unit) : CameraManager.TorchCallback() {
-    private val cameras = c.getSystemService(CameraManager::class.java)
-    private val id = runCatching {
-        cameras.cameraIdList.find { cameras.getCameraCharacteristics(it)[CameraCharacteristics.FLASH_INFO_AVAILABLE] == true }
-    }.getOrNull()
-    private var on = false
-
-    fun watch() {
-        if (id == null) changed(false, false)
-        cameras.registerTorchCallback(this, null) // Tells right away whether it is on.
-    }
-
-    fun leave() = cameras.unregisterTorchCallback(this)
-
-    fun switch() {
-        try {
-            cameras.setTorchMode(id ?: return, !on)
-        } catch (_: CameraAccessException) {
-            // Another app just took the camera. onTorchModeUnavailable follows.
-        }
-    }
-
-    override fun onTorchModeChanged(camera: String, enabled: Boolean) {
-        if (camera != id) return
-        on = enabled
-        changed(on, true)
-    }
-
-    /** An app is using the camera, or the phone is too hot. */
-    override fun onTorchModeUnavailable(camera: String) {
-        if (camera != id) return
-        on = false
-        changed(false, false)
-    }
-}
-
-@SuppressLint("ViewConstructor")
-class TorchTool(c: Context, private val kit: Kit) : Stack(c, 20f) {
-    private val drawing = DrawingView(c, "M12 4v8M7 6.5a8 8 0 1 0 10 0", 44f, 2.2f, kit.text)
-    private val words = EdgeLabel(c, "Off", 19f, 24f, 500, kit.text)
-    private val torch = Torch(c, ::show)
-
-    init {
-        put(drawing.button("Torch") { torch.switch() }, px(126f), px(200f))
-        put(words)
-        words.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        show(on = false, free = true)
-    }
-
-    private fun show(on: Boolean, free: Boolean) {
-        drawing.shape(if (on) kit.accent else kit.onPanel, 63f)
-        drawing.color(if (on) kit.onAccent else kit.text)
-        drawing.isEnabled = free
-        words.text = if (on) "On" else "Off"
-        drawing.stateDescription = words.text
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        torch.watch()
-    }
-
-    override fun onDetachedFromWindow() {
-        torch.leave()
-        super.onDetachedFromWindow()
     }
 }
 
