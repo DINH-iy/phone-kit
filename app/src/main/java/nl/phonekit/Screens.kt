@@ -85,7 +85,7 @@ private fun Permission(name: String, why: String, drawing: String, allowed: Bool
 }
 
 @Composable
-fun ButtonsScreen(back: () -> Unit) {
+fun ButtonsScreen(back: () -> Unit, connect: () -> Unit) {
     val context = LocalContext.current
     val kit = LocalKit.current
     var look by remember { mutableStateOf(Store.load(context)) }
@@ -126,6 +126,7 @@ fun ButtonsScreen(back: () -> Unit) {
                 SwitchRow("Glow", look.glow) { set(look.copy(glow = it)) }
                 SwitchRow("Vibration", look.buzz) { set(look.copy(buzz = it)) }
             }
+            RoundButton("Open on connect", connect, Modifier.fillMaxWidth().height(56.dp), kit.control, kit.text, 17)
         }
     }
 }

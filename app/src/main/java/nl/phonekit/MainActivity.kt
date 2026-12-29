@@ -30,8 +30,11 @@ class MainActivity : ComponentActivity() {
             // The activity restarts on a dark, light or theme colour change, so this is always current.
             KitTheme(Kit(this)) {
                 var buttons by rememberSaveable { mutableStateOf(ready) }
+                var connect by rememberSaveable { mutableStateOf(false) }
                 BackHandler(buttons) { buttons = false }
-                if (buttons) ButtonsScreen(back = { buttons = false })
+                BackHandler(connect) { connect = false }
+                if (connect) ConnectScreen(back = { connect = false })
+                else if (buttons) ButtonsScreen(back = { buttons = false }, connect = { connect = true })
                 else SetupScreen(
                     access, onTop,
                     allowAccess = { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
