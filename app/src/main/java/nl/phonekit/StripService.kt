@@ -74,7 +74,10 @@ class StripService : AccessibilityService() {
         running = true
 
         Store.prefs(this).registerOnSharedPreferenceChangeListener(lookChanged)
-        registerReceiver(power, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) })
+        registerReceiver(power, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_UNLOCKED)
+        })
         // DISPLAY_CHANGED covers turning the phone, but not refresh rate changes, which happen all the time.
         getSystemService(DisplayManager::class.java).registerDisplayListener(
             mainExecutor, DisplayManager.EVENT_TYPE_DISPLAY_CHANGED or DisplayManager.EVENT_TYPE_DISPLAY_STATE, screen,
@@ -137,10 +140,15 @@ class StripService : AccessibilityService() {
         }
     }
 
-    /** For when you switch the screen off and on again so quickly that it never really went off. */
+    /**
+     * For when you switch the screen off and on again so quickly that it never really went off. And for the first
+     * unlock after a restart: some keyboards are only there from then on.
+     */
     private val power = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            if (running) updateVisible()
+            if (!running) return
+            if (i.action == Intent.ACTION_USER_UNLOCKED) updateLook()
+            updateVisible()
         }
     }
 
