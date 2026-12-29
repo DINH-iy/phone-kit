@@ -89,6 +89,7 @@ class ClearAllService : AccessibilityService() {
         val now = SystemClock.uptimeMillis()
         if (e.text.firstOrNull()?.toString() != recentsName()) {
             // Google's "Choose another app" for split screen needs the same place. It says Recent apps again right after.
+            // Google's home screen often doesn't tell us about it, and then our button stays over part of that text.
             if (e.windowId == window && change(AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_APPEARED)) waitUntil = now + 1000
             hide()
         } else if (change(AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED)) {
