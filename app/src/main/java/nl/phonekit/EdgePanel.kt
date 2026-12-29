@@ -69,16 +69,21 @@ class EdgePanel(private val service: AccessibilityService) {
 
     /** After a restart, settings and apps can only be read once the phone was unlocked. Until then this waits. */
     fun attach() {
-        if (service.getSystemService(UserManager::class.java).isUserUnlocked) start()
-        else service.registerReceiver(unlocked, IntentFilter(Intent.ACTION_USER_UNLOCKED)).also { waiting = true }
+        // Listens first and looks after that, so an unlock in between is not missed.
+        service.registerReceiver(unlocked, IntentFilter(Intent.ACTION_USER_UNLOCKED))
+        waiting = true
+        if (service.getSystemService(UserManager::class.java).isUserUnlocked) unlocked()
     }
 
     private var waiting = false
     private val unlocked = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) {
-            stopWaiting()
-            start()
-        }
+        override fun onReceive(c: Context, i: Intent) = unlocked()
+    }
+
+    private fun unlocked() {
+        if (!waiting) return
+        stopWaiting()
+        start()
     }
 
     private fun stopWaiting() {
@@ -112,8 +117,9 @@ class EdgePanel(private val service: AccessibilityService) {
     }
 
     /**
-     * [show] is false on the lock screen and with the screen off. [strip] is false when an app hides the button bar:
-     * then there is room at that side too. [blur] is false when the strip needs all of Android's blurs itself.
+     * Can be called very often. [show] is false on the lock screen and with the screen off. [strip] tells whether the
+     * lines are there: without them there is room at that side too. [blur] is false when the lines need all of Android's
+     * blurs themselves. The panel is then solid.
      */
     fun visible(show: Boolean, strip: Boolean = true, blur: Boolean = true) {
         if (show == awake && strip == this.strip && blur == blurLeft) return
@@ -126,7 +132,7 @@ class EdgePanel(private val service: AccessibilityService) {
 
     /** One of the bottom lines was used. True when the panel took care of it. */
     fun key(key: Key): Boolean {
-        val p = panel ?: return false
+        val p = panel?.takeIf { !it.leaving } ?: return false
         if (key == Key.BACK && p.back()) return true
         close()
         return key == Key.BACK
@@ -161,7 +167,7 @@ class EdgePanel(private val service: AccessibilityService) {
     private val blurChanged = Consumer<Boolean> { on ->
         if (on != blurOn) {
             blurOn = on
-            panel?.let { open(it.pane) }
+            update(again = true)
         }
     }
 
@@ -171,8 +177,11 @@ class EdgePanel(private val service: AccessibilityService) {
     private fun update(again: Boolean = false) {
         val before = free
         free = freeSpace()
+        val p = panel
         if (!awake || !look.on) close(now = true)
-        else if (again || free != before) panel?.let { open(it.pane) }
+        // A panel that is just closing must not come back, for example because the app you started goes full screen.
+        else if (p != null && p.leaving) { if (free.width() != before.width()) close(now = true) }
+        else if (p != null && (again || free != before)) remake(p)
 
         val old = handle
         if (!look.on) {
@@ -183,9 +192,15 @@ class EdgePanel(private val service: AccessibilityService) {
         if (!awake && old == null) return
         val h = old ?: HandleView(service, this)
         h.update(look, Kit(service))
-        h.visibility = if (awake && panel == null) View.VISIBLE else View.GONE
         if (old != null) windows.updateViewLayout(h, handleParams())
         else if (add(h, handleParams())) handle = h
+        showHandle()
+    }
+
+    /** It is away while the panel is open, but not under a finger that is still pulling: then Android would end the swipe. */
+    private fun showHandle() {
+        val h = handle ?: return
+        h.visibility = if (awake && (panel == null || h.touched)) View.VISIBLE else View.GONE
     }
 
     /** The screen without the strip, if it is there. */
@@ -207,7 +222,7 @@ class EdgePanel(private val service: AccessibilityService) {
 
     /** A finger is on the handle: puts the panel ready, still outside the screen. */
     fun prepare() {
-        if (panel == null) make(service.pane, 0f)
+        panel?.hold() ?: make(service.pane, 0f)
     }
 
     /** The side of the panel follows the finger. */
@@ -218,35 +233,49 @@ class EdgePanel(private val service: AccessibilityService) {
 
     /** The finger let go. [speed] in pixels per second, above 0 when opening. */
     fun letGo(speed: Float, open: Boolean) {
-        panel?.slide(open, speed)
-        if (open) handle?.visibility = View.GONE
+        val p = panel ?: return
+        p.slide(open, speed)
+        if (open) showHandle()
     }
 
-    /** Opens without a finger on it, or puts an open panel back after something changed. */
+    /** Opens without a finger on it. */
     fun open(pane: Pane = service.pane, message: String? = null) {
-        val again = panel != null
-        close(now = true)
         if (!awake || !look.on) return
-        make(pane, if (again) 1f else 0f)
-        if (!again) panel?.slide(true, 0f)
-        if (message != null) panel?.say(message)
-        handle?.visibility = View.GONE
+        close(now = true)
+        make(pane, 0f)
+        val p = panel ?: return
+        p.slide(true, 0f)
+        if (message != null) p.say(message)
+        showHandle()
+    }
+
+    /** Puts an open panel back after something changed. A finger that was pulling it out just goes on. */
+    private fun remake(p: PanelView) {
+        val shown = if (handle?.touched == true) p.shown else 1f
+        close(now = true)
+        make(p.pane, shown)
+        showHandle()
     }
 
     fun close(now: Boolean = false) {
         val p = panel ?: return
-        if (!now) return p.slide(false, 0f)
+        if (!now) return if (p.leaving) Unit else p.slide(false, 0f)
         p.stop()
         windows.removeViewImmediate(p)
         panel = null
-        if (awake) handle?.visibility = View.VISIBLE
+        showHandle()
+    }
+
+    /** This panel has reached the edge. */
+    fun gone(p: PanelView) {
+        if (panel === p) close(now = true)
     }
 
     private fun make(pane: Pane, shown: Float) {
         val m = windows.maximumWindowMetrics
         val camera = m.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout())
         val hidden = if (look.right) camera.right - (m.bounds.right - free.right) else camera.left - free.left
-        val p = PanelView(service, this, Kit(service), look, blur, free.height(), max(0, hidden), pane)
+        val p = PanelView(service, this, Kit(service), look, blur, free.width(), free.height(), max(0, hidden), pane)
         p.shown = shown
         if (add(p, panelParams(p))) panel = p
     }
@@ -256,12 +285,12 @@ class EdgePanel(private val service: AccessibilityService) {
         y = free.top
         // Without this, a level or ruler would turn the screen as soon as you put the phone on its side.
         if (p.pane == Pane.TOOLS) screenOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
+        if (p.leaving) flags = flags or LayoutParams.FLAG_NOT_TOUCHABLE
     }
 
-    /** The panel shows something else now. */
+    /** The panel shows something else now, or starts to close. */
     fun switched(p: PanelView) {
-        service.pane = p.pane
-        windows.updateViewLayout(p, panelParams(p))
+        if (panel === p) windows.updateViewLayout(p, panelParams(p))
     }
 
     // ---- What the buttons do ----
@@ -284,7 +313,7 @@ class EdgePanel(private val service: AccessibilityService) {
         close(now = true)
         h.visibility = View.GONE
         h.postDelayed({ service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT) }, 100)
-        h.postDelayed({ if (awake && panel == null) h.visibility = View.VISIBLE }, 1100)
+        h.postDelayed(::showHandle, 1100)
     }
 
     fun lock() {
@@ -349,6 +378,8 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
     private var look = EdgeLook()
 
     private var speed: VelocityTracker? = null
+    /** A finger is on it. */
+    val touched get() = speed != null
     private var startX = 0f
     private var startY = 0f
     private var swiping = false
@@ -393,16 +424,17 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
                 follow(e)
                 val quick = e.eventTime - e.downTime < ViewConfiguration.getLongPressTimeout()
                 val still = abs(e.rawX - startX) < slop && abs(e.rawY - startY) < slop
+                val v = inward()
+                end()
                 when {
-                    swiping -> inward().let { v -> host.letGo(v, open = if (abs(v) > FLING * dp) v > 0 else pulled > farthest / 2) }
+                    swiping -> host.letGo(v, open = if (abs(v) > FLING * dp) v > 0 else pulled > farthest / 2)
                     still && quick -> host.letGo(0f, open = true)
                     else -> host.letGo(0f, open = false)
                 }
-                end()
             }
             MotionEvent.ACTION_CANCEL -> {
-                host.letGo(0f, open = false)
                 end()
+                host.letGo(0f, open = false)
             }
         }
         return true
@@ -437,7 +469,7 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
 @SuppressLint("ViewConstructor")
 class PanelView(
     c: Context, private val host: EdgePanel, private val kit: Kit, private val look: EdgeLook,
-    private val blur: Boolean, private val room: Int, private val camera: Int, pane: Pane,
+    private val blur: Boolean, private val across: Int, private val room: Int, private val camera: Int, pane: Pane,
 ) : FrameLayout(c) {
     var pane = pane
         private set
@@ -467,6 +499,14 @@ class PanelView(
             place()
         }
 
+    /** On its way out. Touches then already go to the app behind it. */
+    var leaving = false
+        private set(v) {
+            if (field == v) return
+            field = v
+            host.switched(this)
+        }
+
     init {
         addView(View(c).button("Close Edge Panel") { host.close() })
         sheet.accessibilityPaneTitle = "Edge Panel"
@@ -483,6 +523,7 @@ class PanelView(
     private fun show(p: Pane) {
         if (p == pane && !choosing) return
         pane = p
+        context.pane = p
         choosing = false
         fill()
         host.switched(this)
@@ -504,7 +545,7 @@ class PanelView(
     private fun fill() {
         closeMenu()
         sheet.removeAllViews()
-        val wide = px(if (choosing) 84f * ChooseApps.COLUMNS else if (pane == Pane.TOOLS) 158f else 84f)
+        val wide = min(px(if (choosing) 84f * ChooseApps.COLUMNS else if (pane == Pane.TOOLS) 158f else 84f), across - camera)
         val out = if (look.right) CORNER else -CORNER
         if (blur) sheet.addView(Glass(context, CORNER, out))
         val inside = FrameLayout(context).shape(if (blur) kit.panel else kit.panel or (0xFF shl 24), CORNER, out)
@@ -614,18 +655,25 @@ class PanelView(
         switcher.alpha = shown
     }
 
-    fun pull(inward: Float) {
+    /** A finger takes over. */
+    fun hold() {
         stop()
+        leaving = false
+    }
+
+    fun pull(inward: Float) {
+        hold()
         // With animations removed it is simply open or closed.
         if (ValueAnimator.areAnimatorsEnabled()) shown = (inward / wide()).coerceIn(0f, 1f)
     }
 
     fun slide(open: Boolean, speed: Float) {
         stop()
+        leaving = !open
         val to = if (open) 1f else 0f
         if (shown == to || !ValueAnimator.areAnimatorsEnabled()) {
             shown = to
-            if (!open) post { host.close(now = true) }
+            if (!open) post { if (leaving) host.gone(this) }
             return
         }
         // Goes on at the speed of the finger, and never takes longer than the 300 ms from the design.
@@ -636,7 +684,7 @@ class PanelView(
             interpolator = DecelerateInterpolator(1.5f)
             addUpdateListener { shown = it.animatedValue as Float }
             if (!open) addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(a: Animator) = host.close(now = true)
+                override fun onAnimationEnd(a: Animator) = host.gone(this@PanelView)
             })
             start()
         }
