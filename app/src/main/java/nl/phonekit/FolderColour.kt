@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -146,7 +148,8 @@ fun ColourPicker(shown: Boolean, now: MutableIntState, old: Int, view: HomeView,
             }
             if (spectrum) Spectrum(plain, pick) else Swatches(plain, pick)
             Opacity(now)
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            // With big text the values go on over two lines.
+            FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 NewAndOld(now, old)
                 Value("Hex") { hex(plain.value) }
                 Value("Red") { "${red(plain.value)}" }
@@ -189,7 +192,7 @@ private fun Recent(now: State<Int>, pick: (Int) -> Unit) {
 private fun Opacity(now: MutableIntState) = Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
     val percent = now.intValue.opaque
     Slider("Opacity", percent, 0..100, Modifier.weight(1f)) { now.intValue = now.intValue.opacity(it) }
-    Words("$percent%", 17, 22, 500, Modifier.width(48.dp), align = TextAlign.End)
+    Words("$percent%", 17, 22, 500, Modifier.widthIn(min = 48.dp), align = TextAlign.End)
 }
 
 @Composable
