@@ -137,7 +137,6 @@ fun BigFolder(inside: List<App>, colour: () -> Int, width: Dp, modifier: Modifie
 @Composable
 fun OpenFolder(state: HomeState, desk: Desk, f: Folder, view: HomeView, places: Places, start: (HomeApp, Rect) -> Unit) {
     val kit = LocalKit.current
-    val text = Color(kit.text)
     val left = places.folder.left
     val top = places.folder.top
     val width = places.folder.width
@@ -184,7 +183,7 @@ fun OpenFolder(state: HomeState, desk: Desk, f: Folder, view: HomeView, places: 
                         Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { view.stopTyping(); colours = true }
                             .semantics { contentDescription = "Folder colour" },
                         Alignment.Center,
-                    ) { Box(Modifier.size(24.dp).background(Color(colour), CircleShape).border(2.5.dp, text, CircleShape)) }
+                    ) { Box(Modifier.size(26.dp).background(Color(colour), CircleShape).border(1.dp, Color(kit.border), CircleShape)) }
                 }
             }
         }

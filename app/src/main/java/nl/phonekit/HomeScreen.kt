@@ -270,9 +270,15 @@ fun StillPage(page: DeskPage, state: HomeState, desk: Desk, view: HomeView, plac
 
 @Composable
 private fun WeatherItem(desk: Desk, view: HomeView, modifier: Modifier) {
-    val report = WeatherBox.report ?: return
+    val left = desk.pages.indexOfFirst { it.kind == Kind.LEFT }
+    val report = WeatherBox.report
+    if (report == null) {
+        if (view.weatherOn) Box(modifier.clickable(null, null, left >= 0, role = Role.Button) { view.go(left) }, Alignment.Center) {
+            WallWords("No weather yet", 15, 20, 500)
+        }
+        return
+    }
     key(view.quarter) {
-        val left = desk.pages.indexOfFirst { it.kind == Kind.LEFT }
         Box(
             modifier.clickable(null, null, left >= 0, role = Role.Button) { view.go(left) }
                 .semantics { contentDescription = "Weather, ${report.place}, ${report.current().degrees} degrees" },
