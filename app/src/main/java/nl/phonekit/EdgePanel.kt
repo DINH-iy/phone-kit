@@ -117,10 +117,11 @@ class EdgePanel(private val service: AccessibilityService) {
      */
     fun visible(show: Boolean, strip: Boolean = true, blur: Boolean = true) {
         if (show == awake && strip == this.strip && blur == blurLeft) return
+        val other = blur != blurLeft
         awake = show
         this.strip = strip
         blurLeft = blur
-        if (running) update()
+        if (running) update(again = other)
     }
 
     /** One of the bottom lines was used. True when the panel took care of it. */
