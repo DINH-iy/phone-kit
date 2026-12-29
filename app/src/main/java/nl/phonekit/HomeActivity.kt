@@ -62,7 +62,7 @@ class HomeActivity : ComponentActivity() {
             ours = types and WindowInsets.Type.navigationBars() != 0
             HomeFront.barGone = hiding && ours
             if (hiding && ours) {
-                barFading()
+                barFading(2000) // After a PIN it can take a while before Android lets us.
                 pushBack()
             }
         }
@@ -163,16 +163,21 @@ class HomeActivity : ComponentActivity() {
     private var ours = false
 
     private val barFaded = Runnable { HomeFront.barFading = false }
-    private fun barFading() {
+    private fun barFading(ms: Long) {
         HomeFront.barFading = true
         window.decorView.removeCallbacks(barFaded)
-        window.decorView.postDelayed(barFaded, 400)
+        window.decorView.postDelayed(barFaded, ms)
     }
 
     /** The notification panel shows Google's bar over us. */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         HomeFront.barGone = hasFocus && hiding && ours
+    }
+
+    private fun pushed() {
+        pushing = false
+        if (HomeFront.barFading) barFading(300)
     }
 
     /** A swipe up from the bottom also makes Android bring the bar back. This stops that before it can be seen. */
@@ -185,8 +190,8 @@ class HomeActivity : ComponentActivity() {
                     control.setInsetsAndAlpha(control.hiddenStateInsets, 0f, 1f)
                     control.finish(false)
                 }
-                override fun onFinished(control: WindowInsetsAnimationController) { pushing = false }
-                override fun onCancelled(control: WindowInsetsAnimationController?) { pushing = false }
+                override fun onFinished(control: WindowInsetsAnimationController) = pushed()
+                override fun onCancelled(control: WindowInsetsAnimationController?) = pushed()
             },
         )
     }
