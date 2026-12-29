@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.UserManager
 import java.io.File
 import kotlin.math.max
 
@@ -31,8 +32,29 @@ data class Look(
     val order get() = if (swap) listOf(Key.BACK, Key.HOME, Key.RECENTS) else listOf(Key.RECENTS, Key.HOME, Key.BACK)
 }
 
+/**
+ * Kept in the part of the storage that can also be read before the first unlock after a restart, because the
+ * strip starts that early. There is nothing private in it.
+ */
 object Store {
-    fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("bottom_buttons", Context.MODE_PRIVATE)
+    private const val NAME = "bottom_buttons"
+    private var moved = false
+
+    private fun early(c: Context): Context {
+        val e = c.createDeviceProtectedStorageContext()
+        // The first versions kept it in the normal part.
+        if (!moved && c.getSystemService(UserManager::class.java).isUserUnlocked) {
+            moved = true
+            e.moveSharedPreferencesFrom(c, NAME)
+            for (k in Key.entries) File(c.filesDir, name(k)).takeIf { it.exists() }?.let {
+                it.copyTo(File(e.filesDir, name(k)), overwrite = true)
+                it.delete()
+            }
+        }
+        return e
+    }
+
+    fun prefs(c: Context): SharedPreferences = early(c).getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
     fun load(c: Context): Look = prefs(c).run {
         val d = Look()
@@ -56,7 +78,8 @@ object Store {
         .putBoolean("swap", l.swap).putBoolean("glow", l.glow).putBoolean("buzz", l.buzz)
         .apply()
 
-    private fun file(c: Context, k: Key) = File(c.filesDir, "button_${k.name.lowercase()}.png")
+    private fun name(k: Key) = "button_${k.name.lowercase()}.png"
+    private fun file(c: Context, k: Key) = File(early(c).filesDir, name(k))
 
     fun pictures(c: Context): Map<Key, Bitmap> =
         Key.entries.mapNotNull { k -> BitmapFactory.decodeFile(file(c, k).path)?.let { k to it } }.toMap()
