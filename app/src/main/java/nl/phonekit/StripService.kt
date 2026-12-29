@@ -112,8 +112,7 @@ class StripService : AccessibilityService() {
             strip.removeCallbacks(rotateButtonGone)
             strip.removeCallbacks(lockCheck)
             strip.removeCallbacks(peekOver)
-            strip.removeCallbacks(askSoon)
-            strip.removeCallbacks(askLater)
+            strip.removeCallbacks(ask)
             strip.removeCallbacks(wallpaperGone)
             removeProbe()
             windows.removeViewImmediate(edge)
@@ -352,13 +351,12 @@ class StripService : AccessibilityService() {
         updateVisible()
     }
     private fun barShows() = windows.maximumWindowMetrics.windowInsets.isVisible(WindowInsets.Type.navigationBars())
-    private val askSoon = Runnable { askForBar() }
-    private val askLater = Runnable { askForBar() }
+    private val ask = Runnable { askForBar() }
+
+    /** A few times, because on a busy phone Android can still be on its way. */
     private fun askAgain() {
-        strip.removeCallbacks(askSoon)
-        strip.removeCallbacks(askLater)
-        strip.postDelayed(askSoon, 500)
-        strip.postDelayed(askLater, GOOGLE_BAR_STAYS)
+        strip.removeCallbacks(ask)
+        for (ms in longArrayOf(500, 1500, GOOGLE_BAR_STAYS)) strip.postDelayed(ask, ms)
     }
 
     /** Where Google's bar is, also when it is hidden for a moment. Null when there is none. */
