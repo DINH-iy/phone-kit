@@ -36,7 +36,6 @@ class HomeActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(null) // Nothing to restore: the home screen always starts at the main page.
-        window.isNavigationBarContrastEnforced = false
         window.setDecorFitsSystemWindows(false)
         kit = Kit(this)
         state = HomeState.get(this)
