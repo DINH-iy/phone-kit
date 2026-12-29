@@ -1,5 +1,6 @@
 package nl.phonekit
 
+import android.content.SharedPreferences
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -52,6 +53,13 @@ fun EdgePanelScreen(back: () -> Unit) {
     val kit = LocalKit.current
     var look by remember { mutableStateOf(EdgeStore.load(context)) }
     val set = { l: EdgeLook -> look = l; EdgeStore.save(context, l) }
+
+    // The bar can also be moved by hand while this page is open.
+    DisposableEffect(Unit) {
+        val moved = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> look = EdgeStore.load(context) }
+        EdgeStore.prefs(context).registerOnSharedPreferenceChangeListener(moved)
+        onDispose { EdgeStore.prefs(context).unregisterOnSharedPreferenceChangeListener(moved) }
+    }
 
     Column(Modifier.page().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Title("Edge Panel", back, gap = 8)

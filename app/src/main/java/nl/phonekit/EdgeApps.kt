@@ -79,15 +79,19 @@ class AppsPane(c: Context, private val kit: Kit, private val open: (AppCell) -> 
     init {
         isVerticalScrollBarEnabled = false
         addView(list)
-        fill(PanelApps.kept(c, kit))
+        fill(PanelApps.kept(c, kit).ifEmpty { c.panelApps.orEmpty().map { null } })
     }
 
-    private fun fill(apps: List<Pair<App, Bitmap>>) {
+    /** Null is an app that is still being looked up: only its place is kept free, so the panel doesn't grow after opening. */
+    private fun fill(apps: List<Pair<App, Bitmap>?>) {
         list.removeAllViews()
-        for ((app, picture) in apps) {
+        for (a in apps) {
             val cell = AppCell(context, kit)
-            cell.show(app, picture)
-            list.put(cell.button(app.label) { open(cell) }, MATCH_PARENT)
+            if (a == null) cell.visibility = INVISIBLE else {
+                cell.show(a.first, a.second)
+                cell.button(a.first.label) { open(cell) }
+            }
+            list.put(cell, MATCH_PARENT)
         }
         list.put(plus, px(48f), px(48f))
     }
@@ -99,7 +103,7 @@ class AppsPane(c: Context, private val kit: Kit, private val open: (AppCell) -> 
         scope = MainScope().apply {
             launch {
                 val now = withContext(Dispatchers.IO) { PanelApps.load(context, kit, px(57f)) }
-                if (now != before) fill(now)
+                if (now != before || now.isEmpty()) fill(now)
             }
         }
     }

@@ -23,6 +23,7 @@ import android.media.AudioManager
 import android.os.IBinder
 import android.os.UserManager
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
@@ -36,6 +37,7 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import androidx.core.view.ViewCompat
 import nl.phonekit.EdgeStore.pane
 import nl.phonekit.EdgeStore.tool
 import java.util.function.Consumer
@@ -213,11 +215,49 @@ class EdgePanel(private val service: AccessibilityService) {
         return all
     }
 
-    private fun handleParams() = params(dp(14f), min(dp(look.touch.toFloat()), freeSpace(bar = true).height()), "Phone Kit handle").apply {
+    private fun handleParams() = params(dp(14f), handleHeight(), "Phone Kit handle").apply {
         x = if (look.right) free.right - width else free.left
+        y = dragged ?: handleTop(look)
+    }
+
+    private fun handleHeight() = min(dp(look.touch.toFloat()), freeSpace(bar = true).height())
+
+    private fun handleTop(l: EdgeLook): Int {
         // Always as if the bar is there, so the handle doesn't jump when an app goes full screen.
         val room = freeSpace(bar = true)
-        y = room.top + (look.top * room.height()).toInt().coerceIn(0, room.height() - height)
+        return room.top + (l.top * room.height()).toInt().coerceIn(0, room.height() - handleHeight())
+    }
+
+    // ---- Moving the handle ----
+
+    /** Where the finger has the handle now. Null when it is not being moved. */
+    private var dragged: Int? = null
+
+    /** The finger held the handle still. From now on it moves the handle, and no panel comes out. */
+    fun hold() = close(now = true)
+
+    /** [down] is how far the finger went since it touched the handle, in pixels. It stays where the slider can put it too. */
+    fun drag(down: Float) {
+        val h = handle ?: return
+        dragged = (handleTop(look) + down.toInt()).coerceIn(handleTop(look.copy(height = 0)), handleTop(look.copy(height = 100)))
+        windows.updateViewLayout(h, handleParams())
+    }
+
+    /** The finger let go, or Android took the touch away: then it goes back to its old place. */
+    fun drop(keep: Boolean) {
+        val y = dragged ?: return
+        dragged = null
+        val room = freeSpace(bar = true)
+        if (keep) put(EdgeLook.heightAt((y - room.top) / room.height().toFloat())) else update()
+    }
+
+    /** For TalkBack. */
+    fun step(by: Int) = put(look.height + by)
+
+    private fun put(height: Int) {
+        look = look.copy(height = height.coerceIn(0, 100))
+        EdgeStore.save(service, look)
+        update()
     }
 
     // ---- The panel ----
@@ -277,7 +317,8 @@ class EdgePanel(private val service: AccessibilityService) {
         val m = windows.maximumWindowMetrics
         val camera = m.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout())
         val hidden = if (look.right) camera.right - (m.bounds.right - free.right) else camera.left - free.left
-        val p = PanelView(service, this, Kit(service), look, blur, free, whole(), max(0, hidden), pane)
+        val middle = handleTop(look) + handleHeight() / 2 - free.top
+        val p = PanelView(service, this, Kit(service), look, blur, free, whole(), max(0, hidden), middle, pane)
         p.shown = shown
         if (add(p, panelParams(p))) panel = p
     }
@@ -378,7 +419,7 @@ class EdgePanel(private val service: AccessibilityService) {
     }
 }
 
-/** The bar at the edge. Swipe it inwards or tap it. */
+/** The bar at the edge. Swipe it inwards or tap it. Hold it to move it up or down. */
 @SuppressLint("ViewConstructor")
 class HandleView(c: Context, private val host: EdgePanel) : View(c) {
     private val dp = resources.displayMetrics.density
@@ -397,17 +438,29 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
     private var pulled = 0f
     private var farthest = 0f
 
+    /** The finger held it, so now it moves along. It is thicker and brighter then. */
+    private var loose = false
+    private val holding = Runnable {
+        loose = true
+        update(look, Kit(context))
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        host.hold()
+    }
+
     init {
         button("Open Edge Panel") { host.open() }
         stateListAnimator = null
+        ViewCompat.addAccessibilityAction(this, "Move up") { _, _ -> host.step(-10); true }
+        ViewCompat.addAccessibilityAction(this, "Move down") { _, _ -> host.step(10); true }
     }
 
     fun update(look: EdgeLook, kit: Kit) {
         this.look = look
-        val x = (if (look.right) 6 else 3) * dp
+        val wide = if (loose) 8 else 5
+        val x = (if (look.right) 11 - wide else 3) * dp
         bar.reset()
-        bar.addRoundRect(x, 12 * dp, x + 5 * dp, (12 + look.length) * dp, 3 * dp, 3 * dp, Path.Direction.CW)
-        paint.color = Kit.fade(look.shade.color(context, kit), look.opacity / 100f)
+        bar.addRoundRect(x, 12 * dp, x + wide * dp, (12 + look.length) * dp, 4 * dp, 4 * dp, Path.Direction.CW)
+        paint.color = Kit.fade(look.shade.color(context, kit), if (loose) 1f else look.opacity / 100f)
         invalidate()
     }
 
@@ -428,34 +481,36 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
                 farthest = 0f
                 swiping = false
                 speed = VelocityTracker.obtain()
+                postDelayed(holding, ViewConfiguration.getLongPressTimeout().toLong())
                 host.prepare()
             }
-            MotionEvent.ACTION_MOVE -> follow(e)
-            MotionEvent.ACTION_UP -> {
+            MotionEvent.ACTION_MOVE -> if (loose) host.drag(e.rawY - startY) else follow(e)
+            MotionEvent.ACTION_UP -> if (loose) end() else {
                 follow(e)
-                val quick = e.eventTime - e.downTime < ViewConfiguration.getLongPressTimeout()
-                val still = abs(e.rawX - startX) < slop && abs(e.rawY - startY) < slop
                 val v = inward()
+                val still = still(e)
                 end()
                 when {
                     swiping -> host.letGo(v, open = if (abs(v) > FLING * dp) v > 0 else pulled > farthest / 2)
-                    still && quick -> host.letGo(0f, open = true)
-                    else -> host.letGo(0f, open = false)
+                    else -> host.letGo(0f, open = still)
                 }
             }
             MotionEvent.ACTION_CANCEL -> {
-                end()
+                end(keep = false)
                 host.letGo(0f, open = false)
             }
         }
         return true
     }
 
+    private fun still(e: MotionEvent) = abs(e.rawX - startX) < slop && abs(e.rawY - startY) < slop
+
     private fun follow(e: MotionEvent) {
         // The window doesn't move, so its own coordinates are fine for the speed.
         speed?.addMovement(e)
         pulled = if (look.right) startX - e.rawX else e.rawX - startX
         farthest = max(farthest, pulled)
+        if (!still(e)) removeCallbacks(holding)
         if (pulled > slop) swiping = true
         if (swiping) host.pull(e.rawX)
     }
@@ -466,9 +521,14 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
         return if (look.right) -v.xVelocity else v.xVelocity
     }
 
-    private fun end() {
+    private fun end(keep: Boolean = true) {
+        removeCallbacks(holding)
         speed?.recycle()
         speed = null
+        if (!loose) return
+        loose = false
+        update(look, Kit(context))
+        host.drop(keep)
     }
 
     private companion object {
@@ -480,7 +540,7 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
 @SuppressLint("ViewConstructor")
 class PanelView(
     c: Context, private val host: EdgePanel, private val kit: Kit, private val look: EdgeLook,
-    private val blur: Boolean, free: Rect, whole: Rect, private val camera: Int, pane: Pane,
+    private val blur: Boolean, free: Rect, whole: Rect, private val camera: Int, private val handle: Int, pane: Pane,
 ) : FrameLayout(c) {
     private val across = free.width()
     private val room = free.height()
@@ -567,11 +627,12 @@ class PanelView(
         val inside = FrameLayout(context).shape(if (blur) kit.panel else kit.panel or (0xFF shl 24), CORNER, out)
         inside.keepTouches()
         if (look.right) inside.setPadding(0, 0, camera, 0) else inside.setPadding(camera, 0, 0, 0)
-        val high = if (pane == Pane.QUICK) WRAP_CONTENT else MATCH_PARENT
+        val small = !choosing && pane != Pane.TOOLS
+        val high = if (small) WRAP_CONTENT else MATCH_PARENT
         inside.addView(content(), LayoutParams(MATCH_PARENT, high))
         sheet.addView(inside, LayoutParams(MATCH_PARENT, high))
 
-        sheet.layoutParams = LayoutParams(wide + camera, if (pane == Pane.QUICK) WRAP_CONTENT else tall, Gravity.BOTTOM or side)
+        sheet.layoutParams = LayoutParams(wide + camera, if (small) WRAP_CONTENT else tall, Gravity.BOTTOM or side)
             .apply { setMargins(0, room - tall - below, 0, below) }
         val next = wide + camera + px(10f)
         switcher.visibility = if (choosing) GONE else VISIBLE
@@ -657,6 +718,15 @@ class PanelView(
         tool = t
         context.tool = t
         fill()
+    }
+
+    /** A panel that is not as high as the screen comes out next to the [handle]. */
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val highest = paddingTop + room - tall - below
+        val lowest = paddingTop + room - below - sheet.height
+        sheet.offsetTopAndBottom((paddingTop + handle - sheet.height / 2).coerceIn(highest, max(highest, lowest)) - sheet.top)
+        switcher.offsetTopAndBottom(sheet.bottom - switcher.bottom)
     }
 
     // ---- Sliding ----

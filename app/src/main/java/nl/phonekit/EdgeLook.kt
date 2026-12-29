@@ -2,6 +2,7 @@ package nl.phonekit
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlin.math.roundToInt
 
 /** The three panels behind the handle, with their drawings for the switcher. */
 enum class Pane(val label: String, val drawing: String) {
@@ -52,6 +53,11 @@ data class EdgeLook(
 
     /** Top of the touch area as a part of the screen above the strip, as in the design: 108 to 668 of 867 dp. */
     val top get() = (108 + height * 5.6f) / 867
+
+    companion object {
+        /** The other way around, for when the handle was moved by hand. */
+        fun heightAt(top: Float) = ((top * 867 - 108) / 5.6f).roundToInt()
+    }
 }
 
 object EdgeStore {
