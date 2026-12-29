@@ -271,9 +271,9 @@ class StripService : AccessibilityService() {
         val show = stripOn && bar && screenOn && !locked
         strip.visibility = if (show) View.VISIBLE else View.GONE
         if (!show) glow.visibility = View.INVISIBLE
-        // This can run every 50 ms, so it only passes on what is known. The lines can be there without Google's bar on our
-        // own home screen. With several keyboards they need all of Android's blurs.
-        edgePanel?.visible(screenOn && !locked, bar = bar || show, blur = !(show && keyboards))
+        // This can run every 50 ms, so it only passes on what is known. With several keyboards the lines need all of
+        // Android's blurs.
+        edgePanel?.visible(screenOn && !locked, google = bar, lines = show, blur = !(show && keyboards))
     }
 
     /** Where Google's bar is, also when it is hidden for a moment. Null when there is none. */

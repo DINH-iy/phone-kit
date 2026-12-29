@@ -57,8 +57,9 @@ class EdgePanel(private val service: AccessibilityService) {
     private var running = false
     /** False while the screen is off or locked. */
     private var awake = false
-    /** Whether there is a button bar, with our lines or Google's own buttons. Everything here stays clear of it. */
-    private var bar = true
+    /** Whether Google's button bar and our lines are there. Everything here stays clear of them. */
+    private var google = true
+    private var lines = true
     /** Whether the lines leave one of Android's 10 blurs for the panel, and whether Android has blur switched on. */
     private var blurLeft = true
     private var blurOn = true
@@ -117,15 +118,16 @@ class EdgePanel(private val service: AccessibilityService) {
     }
 
     /**
-     * Can be called very often. [show] is false on the lock screen and with the screen off. [bar] is false when an app
-     * hides the button bar: then there is room at that side too. [blur] is false when the lines need all of Android's
-     * blurs themselves. The panel is then solid.
+     * Can be called very often. [show] is false on the lock screen and with the screen off. [google] is false when an app
+     * hides Google's button bar. Without that and without our [lines] there is room at that side too. [blur] is false
+     * when the lines need all of Android's blurs themselves. The panel is then solid.
      */
-    fun visible(show: Boolean, bar: Boolean, blur: Boolean) {
-        if (show == awake && bar == this.bar && blur == blurLeft) return
-        val other = blur != blurLeft
+    fun visible(show: Boolean, google: Boolean, lines: Boolean, blur: Boolean) {
+        if (show == awake && google == this.google && lines == this.lines && blur == blurLeft) return
+        val other = blur != blurLeft || lines != this.lines
         awake = show
-        this.bar = bar
+        this.google = google
+        this.lines = lines
         blurLeft = blur
         if (running) update(again = other)
     }
@@ -199,7 +201,7 @@ class EdgePanel(private val service: AccessibilityService) {
     }
 
     /** The screen without the button bar, if it is there. */
-    private fun freeSpace(bar: Boolean = this.bar): Rect {
+    private fun freeSpace(bar: Boolean = google || lines): Rect {
         val m = windows.maximumWindowMetrics
         val all = Rect(m.bounds)
         if (bar) all.inset(m.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()))
@@ -270,17 +272,26 @@ class EdgePanel(private val service: AccessibilityService) {
         val m = windows.maximumWindowMetrics
         val camera = m.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout())
         val hidden = if (look.right) camera.right - (m.bounds.right - free.right) else camera.left - free.left
-        val p = PanelView(service, this, Kit(service), look, blur, free.width(), free.height(), max(0, hidden), pane)
+        val p = PanelView(service, this, Kit(service), look, blur, free, whole(), max(0, hidden), pane)
         p.shown = shown
         if (add(p, panelParams(p))) panel = p
     }
 
-    private fun panelParams(p: PanelView) = params(free.width(), free.height(), "Phone Kit panel").apply {
-        x = free.left
-        y = free.top
-        // Without this, a level or ruler would turn the screen as soon as you put the phone on its side.
-        if (p.pane == Pane.TOOLS) screenOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
-        if (p.leaving) flags = flags or LayoutParams.FLAG_NOT_TOUCHABLE
+    /**
+     * What the panel's window covers. Our lines tell the panel when they are used, but Google's own buttons don't. So
+     * without the lines the window lies over those buttons too, and a tap there closes the panel, like one next to it.
+     */
+    private fun whole() = if (google && !lines) Rect(windows.maximumWindowMetrics.bounds) else free
+
+    private fun panelParams(p: PanelView): LayoutParams {
+        val all = whole()
+        return params(all.width(), all.height(), "Phone Kit panel").apply {
+            x = all.left
+            y = all.top
+            // Without this, a level or ruler would turn the screen as soon as you put the phone on its side.
+            if (p.pane == Pane.TOOLS) screenOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
+            if (p.leaving) flags = flags or LayoutParams.FLAG_NOT_TOUCHABLE
+        }
     }
 
     /** The panel shows something else now, or starts to close. */
@@ -464,8 +475,10 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
 @SuppressLint("ViewConstructor")
 class PanelView(
     c: Context, private val host: EdgePanel, private val kit: Kit, private val look: EdgeLook,
-    private val blur: Boolean, private val across: Int, private val room: Int, private val camera: Int, pane: Pane,
+    private val blur: Boolean, free: Rect, whole: Rect, private val camera: Int, pane: Pane,
 ) : FrameLayout(c) {
+    private val across = free.width()
+    private val room = free.height()
     var pane = pane
         private set
     private var tool = c.tool.takeIf { it in look.tools } ?: look.tools.first()
@@ -503,7 +516,10 @@ class PanelView(
         }
 
     init {
-        addView(View(c).button("Close Edge Panel") { host.close() })
+        setPadding(free.left - whole.left, free.top - whole.top, whole.right - free.right, whole.bottom - free.bottom)
+        addView(View(c).button("Close Edge Panel") { host.close() }, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply {
+            setMargins(-paddingLeft, -paddingTop, -paddingRight, -paddingBottom)
+        })
         sheet.accessibilityPaneTitle = "Edge Panel"
         addView(sheet)
         for (p in Pane.entries) {
