@@ -4,6 +4,9 @@
     <!-- Only for the invisible 1 pixel window that notices when an app hides the button bar. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <!-- To notice that a device you chose connects. Asked when you add one. It gives no location and no searching. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
     <!-- Google's button bar is part of this app. Only used to look up where it puts its buttons. -->
     <queries>
         <package android:name="com.google.android.apps.nexuslauncher" />
@@ -12,6 +15,8 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- To ask Android Auto whether it is running. -->
+        <provider android:authorities="androidx.car.app.connection" />
     </queries>
 
     <application
