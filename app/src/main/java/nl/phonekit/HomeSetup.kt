@@ -23,7 +23,11 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 @Composable
 fun HomeAppPermission() {
     val c = LocalContext.current
-    Permission("Home app", "Opens Phone Kit when you go home.", HOUSE, checkedOnReturn { isHomeApp(c) }.value, askForHome())
+    var on by checkedOnReturn { isHomeApp(c) }
+    Permission("Home app", "Opens Phone Kit when you go home.", HOUSE, on, askForHome()) {
+        homeScreen(c, false)
+        on = isHomeApp(c)
+    }
 }
 
 /** The home screen on the Phone Kit page. On means that Phone Kit is the home app. */

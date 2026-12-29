@@ -1,6 +1,7 @@
 package nl.phonekit
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -27,7 +28,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
         check()
-        val first = if (intent.hasExtra("edge_panel")) Page.EDGE else if (access) Page.KIT else Page.SETUP
+        val first = if (intent.hasExtra("edge_panel")) Page.EDGE else if (access || starting()) Page.KIT else Page.SETUP
         setContent {
             // The activity restarts on a dark, light or theme colour change, so this is always current.
             KitTheme(Kit(this)) {
@@ -84,6 +85,10 @@ class MainActivity : ComponentActivity() {
     private fun switchClearAll(on: Boolean) {
         if (on || !ClearAllService.stop()) open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
+
+    /** Right after an update the lines are allowed, but Android is still starting them again. */
+    private fun starting() = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        .split(':').any { ComponentName.unflattenFromString(it) == ComponentName(this, StripService::class.java) }
 
     private fun isOn(service: Class<*>) = getSystemService(AccessibilityManager::class.java)
         .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)

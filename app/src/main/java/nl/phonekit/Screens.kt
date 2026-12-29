@@ -67,7 +67,7 @@ fun SetupScreen(access: Boolean, onTop: Boolean, allowAccess: () -> Unit, allowO
 }
 
 @Composable
-fun Permission(name: String, why: String, drawing: String, allowed: Boolean, allow: () -> Unit) {
+fun Permission(name: String, why: String, drawing: String, allowed: Boolean, allow: () -> Unit, undo: (() -> Unit)? = null) {
     val kit = LocalKit.current
     Card(Modifier.heightIn(min = 144.dp), PaddingValues(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -80,6 +80,9 @@ fun Permission(name: String, why: String, drawing: String, allowed: Boolean, all
                 if (allowed) Row(Modifier.height(48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Drawing("M5 12.5l4.5 4.5L19 7.5", Color(kit.accent), 2f, Modifier.size(22.dp))
                     Words("Allowed", 16, 22, 600, color = Color(kit.accent))
+                    if (undo != null) RoundButton(
+                        "Change back", undo, Modifier.padding(start = 8.dp).size(130.dp, 48.dp), kit.control, kit.text, 16, "Change back $name",
+                    )
                 } else RoundButton("Allow", allow, Modifier.size(89.dp, 48.dp), kit.accent, kit.onAccent, 16, "Allow $name")
             }
         }
