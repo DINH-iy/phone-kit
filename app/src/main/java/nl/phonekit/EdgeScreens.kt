@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -77,6 +78,7 @@ fun EdgePanelScreen(back: () -> Unit) {
                     }
                 }
             }
+            Card(inside = PaddingValues(16.dp, 4.dp)) { SwitchRow("Show the bar", look.shown) { set(look.copy(shown = it)) } }
             Card {
                 Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.SpaceBetween) {
                     Shade.entries.forEach { s -> ShadeButton(s, look.shade == s) { set(look.copy(shade = s)) } }
@@ -107,10 +109,10 @@ private fun Preview(look: EdgeLook) {
     Box(Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(28.dp)).semantics { contentDescription = "Preview" }) {
         Image(painterResource(R.drawable.preview), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         val top = 8 + look.height / 100f * (96 - look.length * .5f)
-        Box(
-            Modifier.align(if (look.right) Alignment.TopEnd else Alignment.TopStart).padding(horizontal = 6.dp)
-                .offset(y = top.dp).size(5.dp, (look.length * .5f).dp)
-                .clip(RoundedCornerShape(3.dp)).background(Color(Kit.fade(look.shade.color(context, kit), look.opacity / 100f)))
+        if (look.shown) Box(
+            Modifier.align(if (look.right) Alignment.TopEnd else Alignment.TopStart).padding(horizontal = 3.dp)
+                .offset(y = top.dp).size(2.dp, (look.length * .5f).dp).clip(RoundedCornerShape(1.dp))
+                .background(Color(Kit.fade(look.shade.color(context, kit, light = true), look.opacity / 100f)))
         )
     }
 }
@@ -128,14 +130,17 @@ private fun Side(label: String, on: Boolean, pick: () -> Unit) {
 @Composable
 private fun ShadeButton(s: Shade, on: Boolean, pick: () -> Unit) {
     val kit = LocalKit.current
-    val fill = if (s == Shade.THEME) kit.accent else s.color(LocalContext.current, kit)
+    // Automatic is half white and half dark, as with the bottom buttons.
+    val (one, two) = if (s == Shade.AUTO) Color.White to Color(0xFF10202F)
+    else Color(if (s == Shade.THEME) kit.accent else s.color(LocalContext.current, kit, light = true)).let { it to it }
     Box(
         Modifier.size(48.dp).clip(CircleShape).selectable(on, role = Role.RadioButton, onClick = pick)
             .semantics { contentDescription = s.label },
         Alignment.Center,
     ) {
         Box(
-            Modifier.size(32.dp).clip(CircleShape).background(Color(fill))
+            Modifier.size(32.dp).clip(CircleShape)
+                .background(Brush.linearGradient(0f to one, .5f to one, .5f to two, 1f to two))
                 .border(if (on) 4.dp else 1.dp, Color(if (on) kit.text else kit.border), CircleShape)
         )
     }

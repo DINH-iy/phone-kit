@@ -14,6 +14,7 @@ import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
@@ -67,6 +68,8 @@ class EdgePanel(private val service: AccessibilityService) {
     private var blurOn = true
     private val blur get() = blurLeft && blurOn
     private var free = Rect()
+    /** Whether our own home screen is there, with nothing light over the wallpaper. The handle is white on it, like the lines. */
+    private var wallpaper = false
 
     // ---- For StripService ----
 
@@ -125,12 +128,14 @@ class EdgePanel(private val service: AccessibilityService) {
      * when the lines need all of Android's blurs themselves. The panel is then solid.
      */
     fun visible(show: Boolean, google: Boolean, lines: Boolean, blur: Boolean) {
-        if (show == awake && google == this.google && lines == this.lines && blur == blurLeft) return
+        val home = lines && HomeFront.visible && !HomeFront.light
+        if (show == awake && google == this.google && lines == this.lines && blur == blurLeft && home == wallpaper) return
         val other = blur != blurLeft || lines != this.lines
         awake = show
         this.google = google
         this.lines = lines
         blurLeft = blur
+        wallpaper = home
         if (running) update(again = other)
     }
 
@@ -195,7 +200,7 @@ class EdgePanel(private val service: AccessibilityService) {
         val old = handle
         if (!awake && old == null) return
         val h = old ?: HandleView(service, this)
-        h.update(look, Kit(service))
+        h.update(look, Kit(service), wallpaper)
         if (old != null) windows.updateViewLayout(h, handleParams())
         else if (add(h, handleParams())) handle = h
         showHandle()
@@ -425,9 +430,10 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
     private val dp = resources.displayMetrics.density
     private val slop = ViewConfiguration.get(c).scaledTouchSlop
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { setShadowLayer(3 * dp, 0f, 0f, 0x80000000.toInt()) }
+    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bar = Path()
     private var look = EdgeLook()
+    private var light = true
 
     private var speed: VelocityTracker? = null
     /** A finger is on it. */
@@ -442,7 +448,7 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
     private var loose = false
     private val holding = Runnable {
         loose = true
-        update(look, Kit(context))
+        draw(Kit(context))
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         host.hold()
     }
@@ -454,17 +460,28 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
         ViewCompat.addAccessibilityAction(this, "Move down") { _, _ -> host.step(10); true }
     }
 
-    fun update(look: EdgeLook, kit: Kit) {
+    /** What is behind it can't be known, but apps are dark or light like the phone, and on a [wallpaper] white is best. */
+    fun update(look: EdgeLook, kit: Kit, wallpaper: Boolean) {
         this.look = look
-        val wide = if (loose) 8 else 5
+        light = kit.dark || wallpaper
+        draw(kit)
+    }
+
+    private fun draw(kit: Kit) {
+        val wide = if (loose) 6 else 2
         val x = (if (look.right) 11 - wide else 3) * dp
         bar.reset()
-        bar.addRoundRect(x, 12 * dp, x + wide * dp, (12 + look.length) * dp, 4 * dp, 4 * dp, Path.Direction.CW)
-        paint.color = Kit.fade(look.shade.color(context, kit), if (loose) 1f else look.opacity / 100f)
+        bar.addRoundRect(x, 12 * dp, x + wide * dp, (12 + look.length) * dp, 3 * dp, 3 * dp, Path.Direction.CW)
+        val color = look.shade.color(context, kit, light)
+        val strength = if (loose) 1f else if (look.shown) look.opacity / 100f else 0f
+        paint.color = Kit.fade(color, strength)
+        // A soft edge the other way round, so it can also be seen where the guess is wrong.
+        shadow.setShadowLayer(2 * dp, 0f, 0f, Kit.fade(if (color == Shade.BLACK) Color.WHITE else Color.BLACK, strength / 2))
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (paint.alpha == 0) return
         canvas.save()
         canvas.clipOutPath(bar)
         canvas.drawPath(bar, shadow)
@@ -492,7 +509,8 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
                 end()
                 when {
                     swiping -> host.letGo(v, open = if (abs(v) > FLING * dp) v > 0 else pulled > farthest / 2)
-                    else -> host.letGo(0f, open = still)
+                    // A tap on something you can't see is never meant for it.
+                    else -> host.letGo(0f, open = still && look.shown)
                 }
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -527,7 +545,7 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
         speed = null
         if (!loose) return
         loose = false
-        update(look, Kit(context))
+        draw(Kit(context))
         host.drop(keep)
     }
 

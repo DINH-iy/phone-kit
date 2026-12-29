@@ -25,27 +25,35 @@ enum class Tool(val label: String) {
 
 /** Colours for the handle. */
 enum class Shade(val label: String) {
-    THEME("Theme colour"), DARK("Theme shade 1"), DEEP("Theme shade 2"), MEDIUM("Theme shade 3"),
-    LIGHT("Theme shade 4"), WHITE("White");
+    AUTO("Automatic"), THEME("Theme colour"), DARK("Theme shade 1"), DEEP("Theme shade 2"), MEDIUM("Theme shade 3"),
+    WHITE("White");
 
-    fun color(c: Context, kit: Kit) = when (this) {
-        THEME, LIGHT -> kit.theme
+    /** Automatic is [light] on something dark and dark on something light. */
+    fun color(c: Context, kit: Kit, light: Boolean) = when (this) {
+        AUTO -> if (light) android.graphics.Color.WHITE else BLACK
+        THEME -> kit.theme
         DARK -> c.getColor(android.R.color.system_accent1_700)
         DEEP -> kit.tint(Tint.DEEP, 0)
         MEDIUM -> kit.tint(Tint.MEDIUM, 0)
         WHITE -> android.graphics.Color.WHITE
+    }
+
+    companion object {
+        const val BLACK = 0xFF1F1F1F.toInt()
     }
 }
 
 /** Everything that can be set on the Edge Panel screen. */
 data class EdgeLook(
     val right: Boolean = true,
+    /** Off means that the handle can't be seen. It still works. */
+    val shown: Boolean = true,
     /** 0 is high, 100 is low. */
     val height: Int = 59,
     /** Of the visible bar, in dp. */
-    val length: Int = 88,
-    val opacity: Int = 85,
-    val shade: Shade = Shade.THEME,
+    val length: Int = 140,
+    val opacity: Int = 60,
+    val shade: Shade = Shade.AUTO,
     val tools: Set<Tool> = Tool.entries.toSet(),
 ) {
     /** The touch area sticks out 12 dp above and below the bar. */
@@ -66,18 +74,25 @@ object EdgeStore {
     fun load(c: Context): EdgeLook = prefs(c).run {
         val d = EdgeLook()
         val off = getStringSet("tools_off", null).orEmpty()
+        // The handle first was a wide bar. Whoever never changed that gets the thin line.
+        val first = !contains("shown")
         EdgeLook(
             right = getBoolean("right", d.right),
+            shown = getBoolean("shown", d.shown),
             height = getInt("height", d.height),
-            length = getInt("length", d.length),
-            opacity = getInt("opacity", d.opacity),
-            shade = Shade.entries.find { it.name == getString("shade", null) } ?: d.shade,
+            length = getInt("length", d.length).let { if (first && it == 88) d.length else it },
+            opacity = getInt("opacity", d.opacity).let { if (first && it == 85) d.opacity else it },
+            shade = when (val s = getString("shade", null)) {
+                "THEME" -> if (first) d.shade else Shade.THEME
+                "LIGHT" -> Shade.THEME // It was the same colour.
+                else -> Shade.entries.find { it.name == s } ?: d.shade
+            },
             tools = Tool.entries.filter { it.name !in off }.toSet(),
         )
     }
 
     fun save(c: Context, l: EdgeLook) = prefs(c).edit()
-        .putBoolean("right", l.right)
+        .putBoolean("right", l.right).putBoolean("shown", l.shown)
         .putInt("height", l.height).putInt("length", l.length).putInt("opacity", l.opacity)
         .putString("shade", l.shade.name)
         .putStringSet("tools_off", Tool.entries.filter { it !in l.tools }.map { it.name }.toSet())
