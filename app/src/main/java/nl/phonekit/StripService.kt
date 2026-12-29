@@ -107,6 +107,7 @@ class StripService : AccessibilityService() {
             turning.removeProposedRotationListener(heldSideways)
             strip.removeCallbacks(rotateButtonGone)
             strip.removeCallbacks(lockCheck)
+            strip.removeCallbacks(askForBar)
             strip.removeCallbacks(wallpaperGone)
             removeProbe()
             windows.removeViewImmediate(glow)
@@ -201,7 +202,27 @@ class StripService : AccessibilityService() {
     private fun updateParts() {
         stripOn = Switches.on(this, Part.STRIP)
         // Without our lines the home screen has to leave Google's bar alone.
-        HomeFront.changed = if (stripOn) ::updateVisible else null
+        HomeFront.changed = if (stripOn) ::homeChanged else null
+        updateVisible()
+    }
+
+    /**
+     * Something about our own home screen. The probe hears nothing while an app hides such windows, like banking apps
+     * and Android's Settings do. Going there from home, the lines could stay away. So this asks Android itself, and
+     * twice more after leaving home, because on a busy phone Android can still be on its way.
+     */
+    private fun homeChanged() {
+        askForBar.run()
+        strip.removeCallbacks(askForBar)
+        if (HomeFront.visible) return
+        strip.postDelayed(askForBar, 300)
+        strip.postDelayed(askForBar, 1500)
+    }
+
+    private val askForBar = Runnable {
+        if (probe != null && !HomeFront.barGone) {
+            barVisible = windows.maximumWindowMetrics.windowInsets.isVisible(WindowInsets.Type.navigationBars())
+        }
         updateVisible()
     }
 

@@ -6,7 +6,9 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Handler
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowInsets
 import android.view.WindowInsetsAnimation
@@ -48,20 +50,25 @@ class HomeActivity : ComponentActivity() {
         setContent { kit?.let { KitTheme(it) { HomeScreen(this, state, view); StatusBar(); Bar() } } }
         window.insetsController?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_DEFAULT
         window.decorView.setWindowInsetsAnimationCallback(object : WindowInsetsAnimation.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
-            override fun onPrepare(animation: WindowInsetsAnimation) {
-                if (!hiding || pushing || animation.typeMask and WindowInsets.Type.navigationBars() == 0) return
-                pushing = true
+            /** A swipe up from the bottom also makes Android bring the bar back. */
+            override fun onStart(animation: WindowInsetsAnimation, bounds: WindowInsetsAnimation.Bounds): WindowInsetsAnimation.Bounds {
+                val shows = window.decorView.rootWindowInsets?.isVisible(BAR) == true
                 // Right after this animation has started: before that it can't be replaced.
-                window.decorView.handler.postAtFrontOfQueue { pushBack() }
+                if (shows && hiding && pushing == null && animation.typeMask and BAR != 0) {
+                    window.decorView.handler.postAtFrontOfQueue { pushBack() }
+                }
+                return bounds
             }
             override fun onProgress(insets: WindowInsets, running: List<WindowInsetsAnimation>) = insets
         })
         // After unlocking, Android gives us the bar while it can still be seen, also when we had hidden it before.
         window.insetsController?.addOnControllableInsetsChangedListener { _, types ->
-            ours = types and WindowInsets.Type.navigationBars() != 0
-            if (hiding && ours) barFading(2000) // After a PIN it can take a while before Android lets us.
+            val before = ours
+            ours = types and BAR != 0
+            arrived = hiding && ours && (arrived || !before) // Pushing back makes Android call this as well.
+            if (arrived) barFading(2000) // After a PIN it can take a while before Android lets us.
             HomeFront.barGone = hiding && ours
-            if (hiding && ours) pushBack()
+            if (arrived) pushBack()
         }
         getSystemService(WallpaperManager::class.java).addOnColorsChangedListener(wallpaperChanged, Handler(mainLooper))
     }
@@ -121,6 +128,7 @@ class HomeActivity : ComponentActivity() {
         gone = true
         HomeFront.visible = false
         HomeFront.barGone = false
+        pushing?.cancel()
         view.left()
         super.onStop()
     }
@@ -139,7 +147,7 @@ class HomeActivity : ComponentActivity() {
         hiding = HomeFront.changed != null || starting
         val bars = window.insetsController ?: return
         HomeFront.barGone = hiding && ours && hasWindowFocus()
-        if (hiding) bars.hide(WindowInsets.Type.navigationBars()) else bars.show(WindowInsets.Type.navigationBars())
+        if (hiding) bars.hide(BAR) else bars.show(BAR)
     }
 
     /** When the phone has just started, the lines come a moment later than the home screen. */
@@ -156,8 +164,11 @@ class HomeActivity : ComponentActivity() {
         hideBar()
     }
 
-    private var pushing = false
+    /** Android lets our window decide about the bar. */
     private var ours = false
+
+    /** It just started to, so the bar can still be on the screen. */
+    private var arrived = false
 
     private val barFaded = Runnable { HomeFront.barFading = false }
     private fun barFading(ms: Long) {
@@ -170,30 +181,52 @@ class HomeActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         HomeFront.barGone = hasFocus && hiding && ours
+        if (!hasFocus) pushing?.cancel() else if (arrived) pushBack()
     }
 
-    private fun pushed() {
-        pushing = false
-        if (HomeFront.barFading) barFading(300)
-    }
+    private var pushing: CancellationSignal? = null
+    private var pushes = 0
+    private var lastPush = 0L
 
-    /** A swipe up from the bottom also makes Android bring the bar back. This stops that before it can be seen. */
+    /**
+     * Hides the bar at once, without Android's animation, before it can be seen. For that Android first shows it for a
+     * moment, which can look like a new reason to push back. So there is a limit: after three times it has to be
+     * quiet for two seconds.
+     */
     private fun pushBack() {
-        pushing = true
-        window.insetsController?.controlWindowInsetsAnimation(
-            WindowInsets.Type.navigationBars(), 0, null, null,
+        val bars = window.insetsController
+        if (bars == null || pushing != null || !hiding || !ours || gone || !hasWindowFocus()) return
+        arrived = false
+        val now = SystemClock.uptimeMillis()
+        if (now - lastPush > 2000) pushes = 0
+        lastPush = now
+        if (++pushes > 3) return bars.hide(BAR)
+        val stop = CancellationSignal()
+        pushing = stop
+        bars.controlWindowInsetsAnimation(
+            BAR, 0, null, stop,
             object : WindowInsetsAnimationControlListener {
                 override fun onReady(control: WindowInsetsAnimationController, types: Int) {
                     control.setInsetsAndAlpha(control.hiddenStateInsets, 0f, 1f)
                     control.finish(false)
                 }
                 override fun onFinished(control: WindowInsetsAnimationController) = pushed()
-                override fun onCancelled(control: WindowInsetsAnimationController?) = pushed()
+                override fun onCancelled(control: WindowInsetsAnimationController?) {
+                    pushed()
+                    if (hiding) bars.hide(BAR)
+                }
             },
         )
+    }
+
+    private fun pushed() {
+        pushing = null
+        if (HomeFront.barFading) barFading(300)
     }
 
     fun openLink(link: String) = open(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
     fun openSettings() = open(Intent(this, MainActivity::class.java))
     private fun open(i: Intent) = runCatching { startActivity(i) }.isSuccess
 }
+
+private val BAR = WindowInsets.Type.navigationBars()
