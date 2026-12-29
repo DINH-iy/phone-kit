@@ -197,8 +197,12 @@ class StripService : AccessibilityService() {
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         // On our own home screen Google's bar is hidden, but the lines stay.
         val show = place != null && (barVisible || HomeFront.visible) && screenOn && !locked
-        strip.covering = barVisible
-        strip.onWallpaper = HomeFront.visible && !HomeFront.light && !barVisible
+        val p = place
+        if (p != null && (strip.layoutParams as LayoutParams).flags != TOUCHABLE or wallpaper) windows.updateViewLayout(strip, stripParams(p))
+        // The probe is not told when it was hidden, as Android's Settings does with windows like that.
+        val bar = barVisible && !HomeFront.barGone
+        strip.covering = bar
+        strip.onWallpaper = HomeFront.visible && !HomeFront.light && !bar
         strip.visibility = if (show) View.VISIBLE else View.GONE
         if (!show) glow.visibility = View.INVISIBLE
     }
@@ -274,7 +278,9 @@ class StripService : AccessibilityService() {
 
     private fun dp(v: Float) = Math.round(v * resources.displayMetrics.density)
 
-    private fun stripParams(p: Place) = params(p.edge, p.size, 0, TOUCHABLE, PixelFormat.TRANSLUCENT, "Phone Kit strip")
+    /** See [HomeFront.keepWallpaper]. */
+    private val wallpaper get() = if (HomeFront.keepWallpaper) LayoutParams.FLAG_SHOW_WALLPAPER else 0
+    private fun stripParams(p: Place) = params(p.edge, p.size, 0, TOUCHABLE or wallpaper, PixelFormat.TRANSLUCENT, "Phone Kit strip")
     private fun glowParams(p: Place) =
         params(p.edge, dp(GlowView.OUT), p.size, UNTOUCHABLE, PixelFormat.TRANSLUCENT, "Phone Kit glow")
 

@@ -25,6 +25,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The home screen. Android keeps it for as long as the phone is on, so it only has to be built once. */
 class HomeActivity : ComponentActivity() {
@@ -56,8 +57,13 @@ class HomeActivity : ComponentActivity() {
             }
             override fun onProgress(insets: WindowInsets, running: List<WindowInsetsAnimation>) = insets
         })
+        // After unlocking, Android gives us the bar while it can still be seen, also when we had hidden it before.
+        window.insetsController?.addOnControllableInsetsChangedListener { _, types ->
+            ours = types and WindowInsets.Type.navigationBars() != 0
+            HomeFront.barGone = hiding && ours
+            if (hiding && ours) pushBack()
+        }
         getSystemService(WallpaperManager::class.java).addOnColorsChangedListener(wallpaperChanged, Handler(mainLooper))
-        lookAtWallpaper()
     }
 
     override fun onDestroy() {
@@ -75,6 +81,9 @@ class HomeActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.Default) {
             val colors = getSystemService(WallpaperManager::class.java).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
             lightWallpaper = colors != null && colors.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0
+            val still = getSystemService(WallpaperManager::class.java).wallpaperInfo == null
+            val keep = still && isHomeApp(this@HomeActivity)
+            withContext(Dispatchers.Main) { HomeFront.keepWallpaper = keep }
         }
     }
 
@@ -97,6 +106,7 @@ class HomeActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         HomeFront.visible = true
+        lookAtWallpaper()
         state.check()
     }
 
@@ -111,6 +121,7 @@ class HomeActivity : ComponentActivity() {
     override fun onStop() {
         gone = true
         HomeFront.visible = false
+        HomeFront.barGone = false
         view.left()
         super.onStop()
     }
@@ -128,6 +139,7 @@ class HomeActivity : ComponentActivity() {
     private fun hideBar() {
         hiding = HomeFront.changed != null || starting
         val bars = window.insetsController ?: return
+        HomeFront.barGone = hiding && ours && hasWindowFocus()
         if (hiding) bars.hide(WindowInsets.Type.navigationBars()) else bars.show(WindowInsets.Type.navigationBars())
     }
 
@@ -146,9 +158,17 @@ class HomeActivity : ComponentActivity() {
     }
 
     private var pushing = false
+    private var ours = false
+
+    /** The notification panel shows Google's bar over us. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        HomeFront.barGone = hasFocus && hiding && ours
+    }
 
     /** A swipe up from the bottom also makes Android bring the bar back. This stops that before it can be seen. */
     private fun pushBack() {
+        pushing = true
         window.insetsController?.controlWindowInsetsAnimation(
             WindowInsets.Type.navigationBars(), 0, null, null,
             object : WindowInsetsAnimationControlListener {
@@ -165,5 +185,4 @@ class HomeActivity : ComponentActivity() {
     fun openLink(link: String) = open(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
     fun openSettings() = open(Intent(this, MainActivity::class.java))
     private fun open(i: Intent) = runCatching { startActivity(i) }.isSuccess
-
 }
