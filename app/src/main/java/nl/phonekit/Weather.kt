@@ -61,7 +61,7 @@ data class Report(
     val place: String, val now: Hour, val hours: List<Hour>, val days: List<Day>, val offset: ZoneOffset, val knmi: Boolean,
 ) {
     /** Who made this weather. It has to be shown with it, in return for free weather. */
-    val credit get() = if (knmi) "Weather data by KNMI and ECMWF, via Open-Meteo.com" else "Weather data by Open-Meteo.com"
+    val credit get() = if (knmi) "KNMI and ECMWF, via Open-Meteo.com" else "Weather data by Open-Meteo.com"
 
     private fun localTime() = LocalDateTime.now(offset)
 
