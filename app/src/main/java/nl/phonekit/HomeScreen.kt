@@ -127,6 +127,8 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView, hand: HomeHa
     val start = { a: HomeApp, from: Rect -> runCatching { Apps.start(act, a.app, from) }; Unit }
     val icons = AppIcons.version(act)
     LaunchedEffect(icons) { state.check() }
+    // Not while Undo can still bring one back.
+    LaunchedEffect(view.message) { if (view.message == null) Widgets.keepOnly(act, state.desk?.items.orEmpty().filter { it.isWidget }.map { it.widget }.toSet()) }
     val small = remember { Animatable(0f) }
     LaunchedEffect(view.editing) { small.animateTo(if (view.editing) 1f else 0f, tween(220)) }
 
@@ -161,10 +163,16 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView, hand: HomeHa
         if (folder != null) CompositionLocalProvider(LocalMarks provides hand.inFolder) { OpenFolder(state, desk, folder, view, places, start) }
         AllApps(state, view, hand, places, start)
         if (view.editing) PageCards(act, state, view, places)
-        if (view.picking) WidgetPicker(act, places, { view.picking = false }) { id, w, h ->
-            view.picking = false
-            view.doneEditing()
-            hand.add(Item("@$id", "", 0, 0, w, h))
+        if (view.picking) {
+            fun put(i: Item) {
+                view.picking = false
+                view.doneEditing()
+                hand.add(i)
+            }
+            val hasWeather = desk.items.any { it.what == Item.WEATHER }
+            WidgetPicker(act, places, hasWeather, { view.picking = false }, { put(Item(Item.WEATHER, "", 0, 0, 4, 1)) }) { id, w, h ->
+                put(Item("@$id", "", 0, 0, w, h))
+            }
         }
         Sizing(state, hand, view, places)
         Dragged(state, desk, hand)
