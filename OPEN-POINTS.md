@@ -1,6 +1,6 @@
 # Phone Kit: open points
 
-Last updated: 29 December 2026, 20:05
+Last updated: 29 December 2026, 20:10
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -54,7 +54,3 @@ These can't be solved, only made less visible.
 - **Clear all** needs its own permission, because it has to read the recent apps screen. It ignores every other screen, and it is off until you switch it on.
 
 - **Recent apps right after a change between dark and light** can stay empty once, with Phone Kit as the home app. That is Google's own recent apps screen, it also happens with all other parts of Phone Kit switched off. Open it again and it is fine.
-
-## 6. Cleaning up
-
-- [ ] Remove the old branches and working copies when everything is in one version.
