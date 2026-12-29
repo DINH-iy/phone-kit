@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.ActivityOptions
 import android.app.KeyguardManager
 import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHeadset
@@ -23,6 +24,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.os.UserManager
 import android.view.Display
+import android.window.SplashScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,15 +35,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Opens the chosen app when Android Auto starts or a chosen Bluetooth device connects.
+ * Opens the chosen apps when Android Auto starts or a chosen Bluetooth device connects.
  * It lives in [StripService]: Android lets an app with a running accessibility service open other apps.
  * The switch on the Phone Kit page starts and stops it. Off means that nothing listens at all.
  *
  * It only listens for what is set, and Android wakes it when something connects. No app set, nothing running.
- * Android Auto goes first: while it is on, Bluetooth devices don't open anything.
+ *
+ * A car often connects with Bluetooth and Android Auto, in any order. It ends the same: every app of both had one turn,
+ * and you see the first app of Android Auto. An app that is open already isn't touched.
  */
 object ConnectWatcher {
-    /** Lost and back within this time counts as the same connection, so the app doesn't open again. */
+    /** Lost and back within this time counts as the same connection, so its apps don't open again. */
     private const val SHORT = 2 * 60_000L
 
     /** Android Auto may first show something of its own on the phone. */
@@ -49,6 +53,12 @@ object ConnectWatcher {
 
     /** Phones also connect in the background for a moment. Android ends such a link after 4 idle seconds. */
     private const val STEADY = 6_000L
+
+    /** Many apps first show a loading screen. Covered too soon, they come back over the others when they are ready. */
+    private const val LOADING = 1_500L
+
+    /** Some need even longer. After this time, one look whether that happened. */
+    private const val LATE = 3_000L
 
     private const val AUTO = "auto"
 
@@ -60,13 +70,18 @@ object ConnectWatcher {
     private var hearsAuto = false
     private var devices = emptySet<String>()
 
-    /** What is connected now: [AUTO] or the address of a device. */
-    private val on = mutableSetOf<String>()
+    /** What is connected now, the newest last: [AUTO] or the address of a device. */
+    private val on = linkedSetOf<String>()
     private val lost = mutableMapOf<String, Long>()
     private val settling = mutableMapOf<String, Job>()
 
-    /** Its app opens as soon as the phone is unlocked and the screen is on. */
-    private var waiting: String? = null
+    /** The apps that had their turn. It counts for every connection that has the same app. */
+    private val done = mutableSetOf<String>()
+
+    private var opening: Job? = null
+
+    /** An app that belongs behind another is still in front of it. */
+    private var covered = false
     private var hearsScreen = false
 
     fun start(service: Context) {
@@ -83,16 +98,20 @@ object ConnectWatcher {
         if (!ready) c.unregisterReceiver(unlocked)
         ready = false
         set = Connections()
+        covered = false
         listen(restarted = false)
         scope?.cancel()
+        hearScreen()
         scope = null
         context = null
     }
 
-    /** After a change on the screen. */
+    /** After a change on the screen. An app you add to something that is connected waits for the next time. */
     fun refresh() {
         if (!ready) return
+        val before = set
         set = ConnectStore.load(context!!)
+        on.forEach { done += apps(it) - apps(it, before).toSet() }
         listen(restarted = false)
     }
 
@@ -111,7 +130,7 @@ object ConnectWatcher {
     }
 
     /**
-     * Listens for exactly what is set. Something that is already connected doesn't open its app,
+     * Listens for exactly what is set. Something that is already connected doesn't open its apps,
      * unless the phone was [restarted] and connected before you unlocked it.
      */
     @SuppressLint("MissingPermission")
@@ -131,7 +150,7 @@ object ConnectWatcher {
         }
 
         val allowed = c.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-        val now = if (allowed) set.devices.filter { it.app.isNotEmpty() }.map { it.address }.toSet() else emptySet()
+        val now = if (allowed) set.devices.filter { it.apps.isNotEmpty() }.map { it.address }.toSet() else emptySet()
         val before = devices
         devices = now
         if (now.isEmpty() != before.isEmpty()) {
@@ -143,13 +162,14 @@ object ConnectWatcher {
                 addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
                 addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
                 addAction(BluetoothLeAudio.ACTION_LE_AUDIO_CONNECTION_STATE_CHANGED)
+                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             }, Context.RECEIVER_EXPORTED)
         }
         (before - now).forEach(::forget)
         val new = now - before
         if (new.isNotEmpty()) c.getSystemService(BluetoothManager::class.java).adapter?.bondedDevices.orEmpty()
             .filter { it.address in new && there(it) }
-            .forEach { if (restarted) connected(it.address, STEADY) else on += it.address }
+            .forEach { if (restarted) connected(it.address, STEADY) else already(it.address) }
     }
 
     // ---- Android Auto ----
@@ -178,7 +198,7 @@ object ConnectWatcher {
                 askAgain = false
                 val running = withContext(Dispatchers.IO) { autoRuns(c) }
                 if (!hearsAuto) break
-                if (!running) gone(AUTO) else if (first) on += AUTO else connected(AUTO, AFTER_AUTO)
+                if (!running) gone(AUTO) else if (first) already(AUTO) else connected(AUTO, AFTER_AUTO)
                 first = false
             }
         }
@@ -201,11 +221,22 @@ object ConnectWatcher {
     @SuppressLint("MissingPermission")
     private val bluetooth = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
+            // Not every sound and call connection says goodbye when you switch Bluetooth off.
+            if (i.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
+                if (i.getIntExtra(BluetoothAdapter.EXTRA_STATE, 0) != BluetoothAdapter.STATE_OFF) return
+                sound.clear()
+                return devices.forEach(::gone)
+            }
             val d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
             if (d.address !in devices) return
             when (i.action) {
                 BluetoothDevice.ACTION_ACL_CONNECTED -> if (!forSound(d)) connected(d.address, STEADY)
-                BluetoothDevice.ACTION_ACL_DISCONNECTED -> if (!there(d)) gone(d.address)
+                BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                    // Without the link, what went over it is gone too.
+                    val small = i.getIntExtra(BluetoothDevice.EXTRA_TRANSPORT, 0) == BluetoothDevice.TRANSPORT_LE
+                    sound.removeAll { it.first == d.address && (it.second == BluetoothLeAudio.ACTION_LE_AUDIO_CONNECTION_STATE_CHANGED) == small }
+                    if (!there(d)) gone(d.address)
+                }
                 else -> when (i.getIntExtra(BluetoothProfile.EXTRA_STATE, 0)) {
                     BluetoothProfile.STATE_CONNECTED -> {
                         sound += d.address to i.action!!
@@ -237,28 +268,36 @@ object ConnectWatcher {
 
     // ---- Opening ----
 
-    /** Opens the app if the connection is new and still there after [wait] milliseconds. */
+    private fun apps(id: String, from: Connections = set): List<String> =
+        if (id == AUTO) from.auto else from.devices.find { it.address == id }?.apps.orEmpty()
+
+    /** Its apps get their turn if the connection is still there after [wait] milliseconds. */
     private fun connected(id: String, wait: Long) {
-        if (!on.add(id)) return
-        val since = lost[id]
-        if (since != null && SystemClock.elapsedRealtime() - since < SHORT) return
+        if (id in on) return
+        // An app gets a new turn when everything it belongs to was gone for a while.
+        val now = SystemClock.elapsedRealtime()
+        val still = on + lost.filterValues { now - it < SHORT }.keys
+        done.retainAll(still.flatMap { apps(it) }.toSet())
+        on += id
         settling[id] = scope!!.launch {
             delay(wait)
             settling -= id
-            if (app(id) != null && (id == AUTO || AUTO !in on || app(AUTO) == null)) {
-                waiting = id
-                open()
-            }
+            open()
         }
+    }
+
+    /** It was connected before this listened, so its apps don't open. */
+    private fun already(id: String) {
+        on += id
+        done += apps(id)
     }
 
     private fun gone(id: String) {
         if (!on.remove(id)) return
-        if (waiting == id) waiting = null
         // One that didn't last was never a real connection.
         val job = settling.remove(id)
         if (job != null) job.cancel() else lost[id] = SystemClock.elapsedRealtime()
-        hearScreen()
+        open()
     }
 
     private fun forget(id: String) {
@@ -267,35 +306,77 @@ object ConnectWatcher {
         sound.removeAll { it.first == id }
     }
 
-    /** Null when that app was removed from the phone. */
-    private fun app(id: String): App? =
-        ConnectStore.app(context!!, if (id == AUTO) set.auto else set.devices.find { it.address == id }?.app.orEmpty())
+    /** The apps of everything that is connected, the one to see last. Without apps that were removed from the phone. */
+    private fun wanted(): List<App> {
+        val c = context ?: return emptyList()
+        val keys = (on - settling.keys).sortedBy { it == AUTO }.flatMap { apps(it).asReversed() }
+        return keys.filterIndexed { i, key -> keys.lastIndexOf(key) == i }.mapNotNull { ConnectStore.app(c, it) }
+    }
 
-    /** Never over the lock screen and never with the screen off: then it waits until you unlock the phone. */
+    /**
+     * Never over the lock screen and never with the screen off: then it waits until you unlock the phone.
+     * And when Android Auto is there in a moment, its apps and the others open in one go.
+     */
+    private fun free(c: Context) = AUTO !in settling && c.getSystemService(PowerManager::class.java).isInteractive &&
+        !c.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
     private fun open() {
         val c = context ?: return
-        val id = waiting ?: return
-        val free = c.getSystemService(PowerManager::class.java).isInteractive &&
-            !c.getSystemService(KeyguardManager::class.java).isKeyguardLocked
-        if (free) {
-            waiting = null
-            // On the phone's own screen, also when the app is open on the car's screen.
-            val here = ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle()
-            // The same as tapping its icon, so an app that is already in front just stays as it is.
-            app(id)?.let {
-                runCatching { c.getSystemService(LauncherApps::class.java).startMainActivity(it.component, it.user, null, here) }
-            }
+        if (opening?.isActive == true) return // It looks again itself.
+        if (free(c)) opening = scope?.launch {
+            openAll(c)
+            hearScreen()
+        } else hearScreen()
+    }
+
+    private suspend fun openAll(c: Context) {
+        val open = withContext(Dispatchers.IO) { OpenApps.look(c) }?.all
+        val new = mutableListOf<App>()
+        // An app that had its turn and that you closed since then stays closed.
+        fun row() = wanted().filter { it.key !in done || it in new || open == null || it.component.packageName in open }
+        while (free(c)) {
+            val app = row().find { it.key !in done } ?: break
+            done += app.key
+            if (open != null && app.component.packageName in open) continue
+            new += app
+            covered = app != row().lastOrNull()
+            if (covered) {
+                BehindActivity.wait(c) { start(c, app, quiet = true) }
+                delay(LOADING)
+            } else start(c, app)
         }
-        hearScreen()
+        if (!free(c)) return
+        // The one to see was open already, and now another app is over it.
+        if (covered) row().lastOrNull()?.let { start(c, it) }
+        covered = false
+        if (new.any { it != row().lastOrNull() }) scope?.launch {
+            delay(LATE)
+            val app = row().lastOrNull() ?: return@launch
+            val now = withContext(Dispatchers.IO) { OpenApps.look(c) }
+            // When Phone Kit may not see it, starting the app once more is harmless: in front already, it stays as it is.
+            val again = if (now == null) !HomeFront.visible
+            else now.front != app.component.packageName && new.any { it.component.packageName == now.front }
+            if (again && free(c)) start(c, app)
+        }
+    }
+
+    /** The same as tapping its icon. A [quiet] one goes behind another, so it comes without moving pictures. */
+    private fun start(c: Context, app: App, quiet: Boolean = false) {
+        val how = if (quiet) ActivityOptions.makeCustomAnimation(c, 0, 0).setSplashScreenStyle(SplashScreen.SPLASH_SCREEN_STYLE_SOLID_COLOR)
+        else ActivityOptions.makeBasic()
+        // On the phone's own screen, also when the app is open on the car's screen.
+        how.setLaunchDisplayId(Display.DEFAULT_DISPLAY)
+        runCatching { c.getSystemService(LauncherApps::class.java).startMainActivity(app.component, app.user, null, how.toBundle()) }
     }
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) = open()
     }
 
+    /** Only listens for the screen while something waits for it. */
     private fun hearScreen() {
         val c = context ?: return
-        val need = waiting != null
+        val need = AUTO !in settling && (covered || wanted().any { it.key !in done })
         if (need == hearsScreen) return
         hearsScreen = need
         if (need) c.registerReceiver(screen, IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_ON) })
