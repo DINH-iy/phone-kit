@@ -41,10 +41,12 @@ class StripService : AccessibilityService() {
     private lateinit var turning: WindowManager
     private lateinit var strip: StripView
     private lateinit var glow: GlowView
+    private lateinit var parts: SharedPreferences
     private var running = false
 
     private var probe: View? = null
     private var probeWindows: WindowManager? = null
+    private var stripOn = true
     private var barVisible = true
     private var screenOn = false
     private var screenOnSince = 0L
@@ -72,6 +74,8 @@ class StripService : AccessibilityService() {
         running = true
 
         Store.prefs(this).registerOnSharedPreferenceChangeListener(lookChanged)
+        parts = Switches.prefs(this)
+        parts.registerOnSharedPreferenceChangeListener(partsChanged)
         registerReceiver(power, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) })
         // DISPLAY_CHANGED covers turning the phone, but not refresh rate changes, which happen all the time.
         getSystemService(DisplayManager::class.java).registerDisplayListener(
@@ -87,8 +91,7 @@ class StripService : AccessibilityService() {
         turning.addProposedRotationListener(mainExecutor, heldSideways)
         updateProbe()
         updateLook()
-        updateVisible()
-        ConnectWatcher.start(this)
+        updateParts()
     }
 
     override fun onDestroy() {
@@ -96,6 +99,7 @@ class StripService : AccessibilityService() {
             running = false
             ConnectWatcher.stop()
             Store.prefs(this).unregisterOnSharedPreferenceChangeListener(lookChanged)
+            parts.unregisterOnSharedPreferenceChangeListener(partsChanged)
             unregisterReceiver(power)
             getSystemService(DisplayManager::class.java).unregisterDisplayListener(screen)
             contentResolver.unregisterContentObserver(keyboardsChanged)
@@ -127,6 +131,9 @@ class StripService : AccessibilityService() {
     // ---- What can change ----
 
     private val lookChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> updateLook() }
+
+    /** A switch on the Phone Kit page. With the strip off, Google's buttons are back. */
+    private val partsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> updateParts() }
 
     private val keyboardsChanged = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(self: Boolean) {
@@ -191,6 +198,12 @@ class StripService : AccessibilityService() {
 
     // ---- Reacting ----
 
+    private fun updateParts() {
+        stripOn = Switches.on(this, Part.STRIP)
+        updateVisible()
+        if (Switches.on(this, Part.CONNECT)) ConnectWatcher.start(this) else ConnectWatcher.stop()
+    }
+
     private fun updateLook() {
         val look = Store.load(this)
         val pictures = if (look.style == Style.OWN) Store.pictures(this) else emptyMap()
@@ -232,8 +245,8 @@ class StripService : AccessibilityService() {
         if (lit && !screenOn) screenOnSince = now
         screenOn = lit
         strip.removeCallbacks(lockCheck)
-        if (locked && lit) strip.postDelayed(lockCheck, if (now - screenOnSince < 15_000) 50 else 250)
-        val show = place != null && barVisible && screenOn && !locked
+        if (stripOn && locked && lit) strip.postDelayed(lockCheck, if (now - screenOnSince < 15_000) 50 else 250)
+        val show = stripOn && place != null && barVisible && screenOn && !locked
         strip.visibility = if (show) View.VISIBLE else View.GONE
         if (!show) glow.visibility = View.INVISIBLE
     }
@@ -335,7 +348,7 @@ class StripService : AccessibilityService() {
 
     /** For checking from the computer: adb shell dumpsys activity service nl.phonekit/.StripService */
     override fun dump(fd: FileDescriptor?, out: PrintWriter, args: Array<out String>?) {
-        out.println("place=$place barVisible=$barVisible blur=$blurOn probe=${probe != null} googleMargin=$googleMargin keyboards=${severalKeyboards()} screenOn=$screenOn")
+        out.println("strip=$stripOn place=$place barVisible=$barVisible blur=$blurOn probe=${probe != null} googleMargin=$googleMargin keyboards=${severalKeyboards()} screenOn=$screenOn")
     }
 
     private companion object {

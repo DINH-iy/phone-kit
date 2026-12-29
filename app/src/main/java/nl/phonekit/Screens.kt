@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-private fun Modifier.page() = fillMaxSize().background(Color(LocalKit.current.screen))
+fun Modifier.page() = fillMaxSize().background(Color(LocalKit.current.screen))
     .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
 
 @Composable
@@ -84,8 +84,18 @@ private fun Permission(name: String, why: String, drawing: String, allowed: Bool
     }
 }
 
+/** The top of a settings page. */
 @Composable
-fun ButtonsScreen(back: () -> Unit, connect: () -> Unit) {
+fun Title(name: String, back: () -> Unit) = Row(Modifier.padding(start = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = back).semantics { contentDescription = "Back" },
+        Alignment.Center,
+    ) { Drawing("M14.5 5.5L8 12l6.5 6.5", Color(LocalKit.current.text), 2f, Modifier.size(26.dp)) }
+    Words(name, 24, 48, 500, Modifier.padding(start = 4.dp).semantics { heading() })
+}
+
+@Composable
+fun ButtonsScreen(back: () -> Unit) {
     val context = LocalContext.current
     val kit = LocalKit.current
     var look by remember { mutableStateOf(Store.load(context)) }
@@ -93,14 +103,7 @@ fun ButtonsScreen(back: () -> Unit, connect: () -> Unit) {
     val set = { l: Look -> look = l; Store.save(context, l) }
 
     Column(Modifier.page().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-        Row(Modifier.padding(start = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = back)
-                    .semantics { contentDescription = "Back" },
-                Alignment.Center,
-            ) { Drawing("M14.5 5.5L8 12l6.5 6.5", Color(kit.text), 2f, Modifier.size(26.dp)) }
-            Words("Bottom buttons", 24, 48, 500, Modifier.padding(start = 4.dp).semantics { heading() })
-        }
+        Title("Bottom buttons", back)
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
             Preview(look, pictures)
             Row(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp)) {
@@ -126,7 +129,6 @@ fun ButtonsScreen(back: () -> Unit, connect: () -> Unit) {
                 SwitchRow("Glow", look.glow) { set(look.copy(glow = it)) }
                 SwitchRow("Vibration", look.buzz) { set(look.copy(buzz = it)) }
             }
-            RoundButton("Open on connect", connect, Modifier.fillMaxWidth().height(56.dp), kit.control, kit.text, 17)
         }
     }
 }

@@ -16,6 +16,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 
+private enum class Page { KIT, BUTTONS, CONNECT, SETUP }
+
 class MainActivity : ComponentActivity() {
     private var access by mutableStateOf(false)
     private var onTop by mutableStateOf(false)
@@ -25,24 +27,29 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
         check()
-        val ready = access && onTop
+        val first = if (access) Page.KIT else Page.SETUP
         setContent {
             // The activity restarts on a dark, light or theme colour change, so this is always current.
             KitTheme(Kit(this)) {
-                var buttons by rememberSaveable { mutableStateOf(ready) }
-                var connect by rememberSaveable { mutableStateOf(false) }
-                BackHandler(buttons) { buttons = false }
-                BackHandler(connect) { connect = false }
-                if (connect) ConnectScreen(back = { connect = false })
-                else if (buttons) ButtonsScreen(back = { buttons = false }, connect = { connect = true })
-                else SetupScreen(
-                    access, onTop,
-                    allowAccess = { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                    allowOnTop = {
-                        open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                    },
-                    next = { buttons = true },
-                )
+                var page by rememberSaveable { mutableStateOf(first) }
+                val kitPage = { page = Page.KIT }
+                BackHandler(page != Page.KIT && page != first, kitPage)
+                when (page) {
+                    Page.KIT -> KitScreen(
+                        access, back = ::finish, buttons = { page = Page.BUTTONS }, connect = { page = Page.CONNECT },
+                        permissions = { page = Page.SETUP },
+                    )
+                    Page.BUTTONS -> ButtonsScreen(kitPage)
+                    Page.CONNECT -> ConnectScreen(kitPage)
+                    Page.SETUP -> SetupScreen(
+                        access, onTop,
+                        allowAccess = { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                        allowOnTop = {
+                            open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                        },
+                        next = kitPage,
+                    )
+                }
             }
         }
     }

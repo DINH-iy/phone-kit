@@ -40,7 +40,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -274,19 +273,8 @@ private fun Modifier.list() = padding(20.dp, 0.dp, 20.dp, 16.dp).fillMaxWidth().
 
 @Composable
 private fun Page(title: String, back: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val kit = LocalKit.current
-    Column(
-        Modifier.fillMaxSize().background(Color(kit.screen))
-            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
-    ) {
-        Row(Modifier.padding(start = 10.dp, end = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = back)
-                    .semantics { contentDescription = "Back" },
-                Alignment.Center,
-            ) { Drawing("M14.5 5.5L8 12l6.5 6.5", Color(kit.text), 2f, Modifier.size(26.dp)) }
-            Words(title, 24, 48, 500, Modifier.padding(start = 4.dp).semantics { heading() })
-        }
+    Column(Modifier.page()) {
+        Box(Modifier.padding(end = 20.dp)) { Title(title, back) }
         content()
     }
 }

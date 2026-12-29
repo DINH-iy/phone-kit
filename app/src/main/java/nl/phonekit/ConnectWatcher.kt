@@ -35,6 +35,7 @@ import kotlinx.coroutines.withContext
 /**
  * Opens the chosen app when Android Auto starts or a chosen Bluetooth device connects.
  * It lives in [StripService]: Android lets an app with a running accessibility service open other apps.
+ * The switch on the Phone Kit page starts and stops it. Off means that nothing listens at all.
  *
  * It only listens for what is set, and Android wakes it when something connects. No app set, nothing running.
  * Android Auto goes first: while it is on, Bluetooth devices don't open anything.
