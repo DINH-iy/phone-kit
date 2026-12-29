@@ -187,17 +187,19 @@ class EdgePanel(private val service: AccessibilityService) {
         else if (add(h, handleParams())) handle = h
     }
 
-    /** The screen without the strip. */
-    private fun freeSpace(): Rect {
+    /** The screen without the strip, if it is there. */
+    private fun freeSpace(strip: Boolean = this.strip): Rect {
         val m = windows.maximumWindowMetrics
         val all = Rect(m.bounds)
         if (strip) all.inset(m.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()))
         return all
     }
 
-    private fun handleParams() = params(dp(14f), min(dp(look.touch.toFloat()), free.height()), "Phone Kit handle").apply {
+    private fun handleParams() = params(dp(14f), min(dp(look.touch.toFloat()), freeSpace(strip = true).height()), "Phone Kit handle").apply {
         x = if (look.right) free.right - width else free.left
-        y = free.top + (look.top * free.height()).toInt().coerceIn(0, free.height() - height)
+        // Always as if the strip is there, so the handle doesn't jump when an app goes full screen.
+        val room = freeSpace(strip = true)
+        y = room.top + (look.top * room.height()).toInt().coerceIn(0, room.height() - height)
     }
 
     // ---- The panel ----
