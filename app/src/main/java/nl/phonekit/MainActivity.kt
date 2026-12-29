@@ -1,12 +1,13 @@
 package nl.phonekit
 
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Intent
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
-import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -28,7 +29,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
         check()
-        val first = if (intent.hasExtra("edge_panel")) Page.EDGE else if (access || starting()) Page.KIT else Page.SETUP
+        val first = if (intent.hasExtra("edge_panel")) Page.EDGE else if (access) Page.KIT else Page.SETUP
         setContent {
             // The activity restarts on a dark, light or theme colour change, so this is always current.
             KitTheme(Kit(this)) {
@@ -58,11 +59,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        getSystemService(AccessibilityManager::class.java).addAccessibilityServicesStateChangeListener(changed)
+        contentResolver.registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), false, changed)
     }
 
     override fun onStop() {
-        getSystemService(AccessibilityManager::class.java).removeAccessibilityServicesStateChangeListener(changed)
+        contentResolver.unregisterContentObserver(changed)
         super.onStop()
     }
 
@@ -71,7 +72,9 @@ class MainActivity : ComponentActivity() {
         check()
     }
 
-    private val changed = AccessibilityManager.AccessibilityServicesStateChangeListener { check() }
+    private val changed = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(self: Boolean) = check()
+    }
 
     private fun check() {
         access = isOn(StripService::class.java)
@@ -86,11 +89,7 @@ class MainActivity : ComponentActivity() {
         if (on || !ClearAllService.stop()) open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
 
-    /** Right after an update the lines are allowed, but Android is still starting them again. */
-    private fun starting() = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-        .split(':').any { ComponentName.unflattenFromString(it) == ComponentName(this, StripService::class.java) }
-
-    private fun isOn(service: Class<*>) = getSystemService(AccessibilityManager::class.java)
-        .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-        .any { it.resolveInfo.serviceInfo.run { packageName == this@MainActivity.packageName && name == service.name } }
+    /** Android's list of running services leaves out ours for a while after an update, so this looks at what is allowed. */
+    private fun isOn(service: Class<*>) = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        .orEmpty().split(':').any { ComponentName.unflattenFromString(it) == ComponentName(this, service) }
 }
