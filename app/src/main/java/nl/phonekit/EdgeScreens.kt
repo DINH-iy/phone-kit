@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import nl.phonekit.EdgeStore.pixelsPerCm
 import kotlin.math.roundToInt
@@ -73,15 +74,20 @@ fun EdgePanelScreen(back: () -> Unit) {
                         Modifier.clip(CircleShape).background(Color(kit.control)).padding(4.dp).selectableGroup(),
                         Arrangement.spacedBy(4.dp),
                     ) {
-                        Side("Left", !look.right) { set(look.copy(right = false)) }
-                        Side("Right", look.right) { set(look.copy(right = true)) }
+                        Segment("Left", !look.right) { set(look.copy(right = false)) }
+                        Segment("Right", look.right) { set(look.copy(right = true)) }
                     }
                 }
             }
             Card(inside = PaddingValues(16.dp, 4.dp)) { SwitchRow("Show the bar", look.shown) { set(look.copy(shown = it)) } }
             Card {
                 Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.SpaceBetween) {
-                    Shade.entries.forEach { s -> ShadeButton(s, look.shade == s) { set(look.copy(shade = s)) } }
+                    Shade.entries.forEach { s ->
+                        val fill = if (s == Shade.THEME) kit.accent else s.color(context, kit, light = true)
+                        // Automatic is half white and half dark, as with the bottom buttons.
+                        val other = if (s == Shade.AUTO) 0xFF10202F.toInt() else fill
+                        ColourButton(s.label, fill, look.shade == s, other = other) { set(look.copy(shade = s)) }
+                    }
                 }
             }
             Card(inside = PaddingValues(16.dp, 2.dp)) {
@@ -118,7 +124,7 @@ private fun Preview(look: EdgeLook) {
 }
 
 @Composable
-private fun Side(label: String, on: Boolean, pick: () -> Unit) {
+fun Segment(label: String, on: Boolean, pick: () -> Unit) {
     val kit = LocalKit.current
     Box(
         Modifier.widthIn(min = 64.dp).height(48.dp).clip(CircleShape).background(if (on) Color(kit.accent) else Color.Transparent)
@@ -127,21 +133,19 @@ private fun Side(label: String, on: Boolean, pick: () -> Unit) {
     ) { Words(label, 15, 20, 600, color = Color(if (on) kit.onAccent else kit.text)) }
 }
 
+/** One of a row of colours. [ring] is how wide the edge is when it is chosen, [other] the colour of the second half. */
 @Composable
-private fun ShadeButton(s: Shade, on: Boolean, pick: () -> Unit) {
+fun ColourButton(name: String, fill: Int, on: Boolean, size: Dp = 32.dp, ring: Dp = 4.dp, other: Int = fill, pick: () -> Unit) {
     val kit = LocalKit.current
-    // Automatic is half white and half dark, as with the bottom buttons.
-    val (one, two) = if (s == Shade.AUTO) Color.White to Color(0xFF10202F)
-    else Color(if (s == Shade.THEME) kit.accent else s.color(LocalContext.current, kit, light = true)).let { it to it }
     Box(
         Modifier.size(48.dp).clip(CircleShape).selectable(on, role = Role.RadioButton, onClick = pick)
-            .semantics { contentDescription = s.label },
+            .semantics { contentDescription = name },
         Alignment.Center,
     ) {
         Box(
-            Modifier.size(32.dp).clip(CircleShape)
-                .background(Brush.linearGradient(0f to one, .5f to one, .5f to two, 1f to two))
-                .border(if (on) 4.dp else 1.dp, Color(if (on) kit.text else kit.border), CircleShape)
+            Modifier.size(size).clip(CircleShape)
+                .background(Brush.linearGradient(0f to Color(fill), .5f to Color(fill), .5f to Color(other), 1f to Color(other)))
+                .border(if (on) ring else 1.dp, Color(if (on) kit.text else kit.border), CircleShape)
         )
     }
 }
@@ -218,7 +222,7 @@ private fun Step(name: String, drawing: String, press: () -> Unit) = Box(
 
 /** The bar of SliderRow, without the words next to it. */
 @Composable
-private fun Slider(name: String, value: Int, range: IntRange, modifier: Modifier, change: (Int) -> Unit) {
+fun Slider(name: String, value: Int, range: IntRange, modifier: Modifier, change: (Int) -> Unit) {
     val kit = LocalKit.current
     Canvas(
         modifier.height(48.dp)

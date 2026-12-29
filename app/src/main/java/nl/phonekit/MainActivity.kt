@@ -17,7 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 
-private enum class Page { KIT, BUTTONS, EDGE, CONNECT, SETUP }
+private enum class Page { KIT, BUTTONS, FOLDERS, EDGE, CONNECT, SETUP }
 
 class MainActivity : ComponentActivity() {
     private var access by mutableStateOf(false)
@@ -38,10 +38,11 @@ class MainActivity : ComponentActivity() {
                 BackHandler(page != Page.KIT && page != first, kitPage)
                 when (page) {
                     Page.KIT -> KitScreen(
-                        access, back = ::finish, buttons = { page = Page.BUTTONS }, edge = { page = Page.EDGE },
-                        connect = { page = Page.CONNECT }, permissions = { page = Page.SETUP },
+                        access, back = ::finish, buttons = { page = Page.BUTTONS }, folders = { page = Page.FOLDERS },
+                        edge = { page = Page.EDGE }, connect = { page = Page.CONNECT }, permissions = { page = Page.SETUP },
                     )
                     Page.BUTTONS -> ButtonsScreen(clearAll, ::switchClearAll, kitPage)
+                    Page.FOLDERS -> FolderScreen(kitPage)
                     Page.CONNECT -> ConnectScreen(kitPage)
                     Page.EDGE -> EdgePanelScreen(kitPage)
                     Page.SETUP -> SetupScreen(

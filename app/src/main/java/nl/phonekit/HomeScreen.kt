@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -162,7 +163,7 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView, hand: HomeHa
         val folder = view.folder?.let(desk::folder)
         if (folder != null) CompositionLocalProvider(LocalMarks provides hand.inFolder) { OpenFolder(state, desk, folder, view, places, start) }
         AllApps(state, view, hand, places, start)
-        if (view.editing) PageCards(act, state, view, places)
+        if (view.editing) Box(if (view.picking) Modifier.clearAndSetSemantics { } else Modifier) { PageCards(act, state, view, places) }
         if (view.picking) {
             fun put(i: Item) {
                 view.picking = false
@@ -223,7 +224,7 @@ private fun Items(
     page: String, top: Dp, state: HomeState, desk: Desk, view: HomeView, places: Places, hand: HomeHand, start: (HomeApp, Rect) -> Unit,
 ) {
     val label = if (page == Desk.DOCK) Label.NONE else Label.WALL
-    val back = LocalKit.current.smallFolder
+    val back = LocalContext.current.let { Color(FolderStore.load(it).colour(it, LocalKit.current)) }
     hand.spot?.takeIf { it.page == page }?.let { Landing(it, places, top) }
     for (i in desk.on(page)) key(i.id) {
         val held = hand.held?.item?.id == i.id

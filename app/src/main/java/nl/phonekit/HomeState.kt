@@ -148,11 +148,12 @@ class HomeState private constructor(private val c: Context) {
         val d = desk ?: return
         val size = c.px(ICON)
         val look = listOf(AppIcons.version(c), size, kit.dark, kit.icon, kit.tile)
+        val folders = FolderStore.load(c)
         val placed = d.items.sortedBy { it.page != d.home && it.page != Desk.DOCK }.map { it.what }
         val todo = (placed + apps.keys).distinct().mapNotNull { item ->
             if (item[0] == '#') {
-                val inside = d.folder(item.drop(1))?.apps.orEmpty().mapNotNull { apps[it]?.app }.take(FolderLook.GRID * FolderLook.GRID)
-                Todo(minis.getOrPut(item.drop(1)) { Kept() }, look + inside) { FolderLook.draw(c, inside, size, kit)?.fast() }
+                val inside = d.folder(item.drop(1))?.apps.orEmpty().mapNotNull { apps[it]?.app }.take(folders.grid * folders.grid)
+                Todo(minis.getOrPut(item.drop(1)) { Kept() }, look + folders.grid + inside) { folders.draw(c, inside, size, kit)?.fast() }
             } else apps[item]?.let { a -> Todo(a.icon, look) { draw(a.app, size) } }
         }.filter { it.kept.look != it.look }
         if (todo.isEmpty()) return
@@ -180,6 +181,9 @@ class HomeState private constructor(private val c: Context) {
         @SuppressLint("StaticFieldLeak") // It only holds the application, which lives as long as this.
         private var made: HomeState? = null
         fun get(c: Context) = made ?: HomeState(c.applicationContext).also { made = it }
+
+        /** Another screen changed something that is drawn here. Does it now, so it is ready before you are back. */
+        fun changed() = made?.check()
 
         /** The home screen is switched off: nothing has to be kept or heard any more. */
         fun close() {

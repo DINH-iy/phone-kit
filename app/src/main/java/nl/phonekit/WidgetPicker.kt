@@ -181,7 +181,7 @@ private fun icon(pack: String): ImageBitmap? {
     return produceState<ImageBitmap?>(null, pack, kit) {
         value = withContext(Dispatchers.Default) {
             runCatching {
-                IconPainter(c.px(HomeState.ICON), c.resources.displayMetrics.density).theme(c.packageManager.getApplicationIcon(pack), kit)
+                IconPainter(c.px(HomeState.ICON)).theme(c.packageManager.getApplicationIcon(pack), kit)
             }.getOrNull()?.asImageBitmap()
         }
     }.value

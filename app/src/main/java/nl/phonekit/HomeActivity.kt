@@ -98,7 +98,7 @@ class HomeActivity : ComponentActivity() {
 
     @Composable
     private fun StatusBar() {
-        val light = if (view.covered) kit?.dark == false else lightWallpaper
+        val light = if (view.covered) kit?.dark == false && !view.painting else lightWallpaper
         LaunchedEffect(view.covered, light) {
             HomeFront.light = view.covered && light
             val which = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS

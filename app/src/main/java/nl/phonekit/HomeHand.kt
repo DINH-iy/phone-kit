@@ -118,6 +118,7 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
     private fun onSearch(p: Offset) = view.onMain && p.y < places.y(92).px + 88f.px
 
     private fun find(desk: Desk, p: Offset): Held? {
+        if (view.adding) return null // These are not in the folder yet.
         if (view.folder != null || view.all.value > 0f || view.query.isNotEmpty()) {
             val (key, box) = marks.entries.firstNotNullOfOrNull { (k, c) -> c.takeIf { it.isAttached }?.boundsInRoot()?.takeIf { p in it }?.let { k to it } } ?: return null
             val icon = iconIn(box)

@@ -31,6 +31,8 @@ class HomeView(private val state: HomeState) {
         private set
     /** Choosing apps to put in the open folder. */
     var adding by mutableStateOf(false)
+    /** The colour picker is over the open folder: everything else is darker and can't be touched. */
+    var painting by mutableStateOf(false)
     var query by mutableStateOf("")
     var message by mutableStateOf<Message?>(null)
         private set
@@ -69,7 +71,7 @@ class HomeView(private val state: HomeState) {
     private val last get() = (state.shown?.pages?.size ?: 1) - 1
     val onMain get() = state.shown?.pages?.getOrNull(at.roundToInt())?.kind == Kind.MAIN
     /** Something covers the pages. */
-    val covered get() = folder != null || allOpen
+    val covered get() = folder != null || allOpen || picking
 
     fun seen(c: Context) {
         clock24 = DateFormat.is24HourFormat(c)
@@ -144,6 +146,7 @@ class HomeView(private val state: HomeState) {
         closeFolder(animate)
         closeAll(animate)
         editing = false
+        picking = false
         if (animate) go(home) else jump(home)
     }
 
