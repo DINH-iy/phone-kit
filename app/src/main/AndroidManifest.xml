@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- To notice that a device you chose connects. Asked when you add one. It gives no location and no searching. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- To see if an app is already open when something connects. The user gives it on the Open on connect page, or not. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
 
     <!-- Google's button bar is part of this app. Only used to look up where it puts its buttons. -->
     <queries>
@@ -67,6 +69,15 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- Invisible. Goes before each app that opens behind another one. -->
+        <activity
+            android:name=".BehindActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:resumeWhilePausing="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity
             android:name=".IconActivity"
             android:autoRemoveFromRecents="true"
