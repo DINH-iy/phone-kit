@@ -163,6 +163,7 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
             if (h.item.isWidget) {
                 if (Widgets.canConfigure(act, h.item.widget)) rows += Menu.Row("Change widget", PEN) { Widgets.configure(act, h.item.widget) }
             }
+            if (h.item.own == Own.PICTURE) rows += Menu.Row("Change picture", PEN) { changePicture(h.item.id) }
             if (placed && sizes(h.item)) rows += Menu.Row("Resize", RESIZE) { sizing = h.item.id; sizeFrom = state.desk }
             if (h.item.isFolder) rows += Menu.Row("Take apart", APART) { apart(h.item) }
             if (placed || h.folder != null) rows += Menu.Row("Remove", CROSS) { remove(h) }
@@ -186,7 +187,7 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
     fun wider(i: Item) = columns(i).count() > 1
     fun higher(i: Item) = rows(i).count() > 1
     private fun columns(i: Item) = i.own?.columns ?: if (i.isWidget) Widgets.columns(act, i.widget) else 1..1
-    private fun rows(i: Item) = i.own?.rows ?: if (i.isWidget) Widgets.rows(act, i.widget) else 1..1
+    private fun rows(i: Item) = i.own?.rows?.let { it.first..(state.desk?.highest(i) ?: it.last) } ?: if (i.isWidget) Widgets.rows(act, i.widget) else 1..1
     private fun sizes(i: Item) = wider(i) || higher(i)
 
     private fun removable(a: App) = runCatching {
@@ -207,6 +208,13 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
         state.change(new)
         view.closeAll()
         view.go(new.pages.indexOfFirst { it.id == new.item(i.id)?.page })
+    }
+
+    /** Lets you choose another picture for this widget. */
+    fun changePicture(id: String) = act.choosePicture { name ->
+        val desk = state.desk ?: return@choosePicture
+        state.change(desk.copy(items = desk.items.map { if (it.id == id) it.copy(what = Own.PICTURE.item(picture = name).what) else it }))
+        if (view.message == null) state.tidy() // Not while Undo can still bring the old one back.
     }
 
     private fun remove(h: Held) {
@@ -272,11 +280,10 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
         val middle = p - h.grip + h.size.center
         val page = if (p.y > places.dock.px - 12f.px) Desk.DOCK else desk.pages.getOrNull(view.at.roundToInt())?.id ?: return
         val rows = desk.rows(page)
-        val i = h.item
+        val i = desk.fit(h.item.copy(page = page))
         if (page == Desk.DOCK && !i.isApp && !i.isFolder) return want(null) { desk }
-        val first = box(i.copy(page = page, x = 0, y = 0))
+        val first = box(i.copy(x = 0, y = 0))
         val spot = i.copy(
-            page = page,
             x = ((middle.x - first.width / 2 - first.left) / places.column.px).roundToInt().coerceIn(0, Desk.COLUMNS - i.w),
             y = if (page == Desk.DOCK) 0 else ((middle.y - (if (i.isApp || i.isFolder) h.size.height else first.height) / 2 - first.top) / places.row.px).roundToInt().coerceIn(rows.first, rows.last + 1 - i.h),
         )

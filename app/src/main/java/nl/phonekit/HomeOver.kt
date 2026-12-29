@@ -106,7 +106,7 @@ fun Dragged(act: HomeActivity, state: HomeState, desk: Desk, view: HomeView, pla
         h.item.isFolder -> desk.folder(h.item.folder)?.let { f -> FolderPicture(f, state, under) }
         h.item.isWidget -> h.picture?.let { Image(it, null, under) }
         h.item.isApp -> state.apps[h.item.what]?.let { a -> Box(under.drawBehind { drawIcon(a.icon, tile) }) }
-        else -> h.item.own?.let { OwnWidget(it, act, desk, view, places, under) }
+        else -> OwnWidget(h.item, act, state, desk, view, places, under)
     }
 }
 

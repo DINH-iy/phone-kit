@@ -56,6 +56,7 @@ class HomeState private constructor(private val c: Context) {
     private val minis = mutableStateMapOf<String, Kept>()
 
     private val scope: CoroutineScope = MainScope()
+    val pictures = HomePictures(c, scope)
     private val changes = Changes()
     private var loading: Job? = null
     private var drawing: Job? = null
@@ -69,7 +70,7 @@ class HomeState private constructor(private val c: Context) {
     fun change(d: Desk) {
         desk = d
         DeskFile.save(c, d)
-        drawIcons()
+        draw()
     }
 
     /** The apps with this in their name. The ones that start with it go first. */
@@ -82,7 +83,17 @@ class HomeState private constructor(private val c: Context) {
     /** Call when the home screen comes back. Does nothing when no colour, size or icon changed. */
     fun check() {
         kit = Kit(c)
+        draw()
+    }
+
+    private fun draw() {
         drawIcons()
+        desk?.let(pictures::read)
+    }
+
+    /** Deletes what was kept for Undo. */
+    fun tidy() {
+        if (desk != null) pictures.tidy { desk?.items.orEmpty().mapNotNull { it.picture }.toSet() }
     }
 
     // ---- Apps ----
@@ -95,7 +106,7 @@ class HomeState private constructor(private val c: Context) {
             apps = found.associate { a -> a.key to (old[a.key]?.takeIf { it.app == a } ?: HomeApp(a)) }
             val now = desk ?: withContext(Dispatchers.IO) { FirstFill.make(c, found) }
             val fresh = withContext(Dispatchers.IO) { match(now, found) }
-            if (fresh != desk) change(fresh) else drawIcons()
+            if (fresh != desk) change(fresh) else draw()
         }
     }
 

@@ -37,18 +37,23 @@ import kotlin.math.min
 enum class Own(val what: String, val label: String, val w: Int, val h: Int, val columns: IntRange, val rows: IntRange) {
     SEARCH("!search", "Search", 5, 1, 2..5, 1..1),
     WEATHER("!weather", "Weather", 4, 1, 2..5, 1..2),
-    FORECAST("!forecast", "Weather forecast", 5, 3, 3..5, 1..5);
+    FORECAST("!forecast", "Weather forecast", 5, 3, 3..5, 1..5),
+    PICTURE("!picture", "Picture", 2, 2, 1..5, 1..5);
 
-    fun item(page: String = "", x: Int = 0, y: Int = 0) = Item(what, page, x, y, w, h)
+    /** [picture] is the name of its file, only for a picture widget. */
+    fun item(page: String = "", x: Int = 0, y: Int = 0, picture: String? = null) =
+        Item(if (picture == null) what else "$what/$picture", page, x, y, w, h)
 }
 
-/** One of our own widgets on a page. [id] is its [Item.id]; without one it is only there to look at. */
+/** One of our own widgets on a page. Without [live] it is only there to look at. */
 @Composable
-fun OwnWidget(own: Own, act: HomeActivity, desk: Desk, view: HomeView, places: Places, modifier: Modifier, id: String? = null) {
+fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, desk: Desk, view: HomeView, places: Places, modifier: Modifier, live: Boolean = false) {
+    val own = i.own ?: return
     val hand = LocalHand.current
-    val hold = if (id == null) Modifier else Modifier.semantics { onLongClick("Options") { hand.options(id); true } }
+    val hold = if (!live) Modifier else Modifier.semantics { onLongClick("Options") { hand.options(i.id); true } }
     val at = modifier.then(hold).padding(horizontal = Widgets.side(places))
     if (own == Own.SEARCH) Box(at, Alignment.Center) { SearchPill(Modifier.fillMaxWidth()) { view.openAll(typing = true) } }
+    else if (own == Own.PICTURE) PictureWidget(i, i.picture?.let(state.pictures::get), at, live)
     else {
         val report = WeatherBox.report
         if (report == null || !view.weatherOn) return NoWeather(own, act, view, at)

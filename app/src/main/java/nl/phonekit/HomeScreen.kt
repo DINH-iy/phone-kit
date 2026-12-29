@@ -132,7 +132,11 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView, hand: HomeHa
     val icons = AppIcons.version(act)
     LaunchedEffect(icons) { state.check() }
     // Not while Undo can still bring one back.
-    LaunchedEffect(view.message) { if (view.message == null) Widgets.keepOnly(act, state.desk?.items.orEmpty().filter { it.isWidget }.map { it.widget }.toSet()) }
+    LaunchedEffect(view.message) {
+        if (view.message != null) return@LaunchedEffect
+        Widgets.keepOnly(act, state.desk?.items.orEmpty().filter { it.isWidget }.map { it.widget }.toSet())
+        state.tidy()
+    }
     val small = remember { Animatable(0f) }
     LaunchedEffect(view.editing) { small.animateTo(if (view.editing) 1f else 0f, tween(220)) }
 
@@ -168,7 +172,8 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView, hand: HomeHa
                 view.doneEditing()
                 hand.add(i)
             }
-            WidgetPicker(act, places, { view.picking = null }, { put(it.item()) }) { id, w, h -> put(Item("@$id", "", 0, 0, w, h)) }
+            fun put(own: Own) = if (own == Own.PICTURE) act.choosePicture { put(own.item(picture = it)) } else put(own.item())
+            WidgetPicker(act, places, { view.picking = null }, ::put) { id, w, h -> put(Item("@$id", "", 0, 0, w, h)) }
         }
         Sizing(state, hand, view, places)
         ForecastOver(view, places)
@@ -205,7 +210,7 @@ private fun Items(
             i.isFolder -> desk.folder(i.folder)?.let { FolderButton(it, state, view, at, label, i.id) }
             i.isWidget -> WidgetBox(i.widget, at)
             i.isApp -> state.apps[i.what]?.let { AppButton(it, at, label, i.id, start) }
-            else -> i.own?.let { OwnWidget(it, act, desk, view, places, at, i.id) }
+            else -> OwnWidget(i, act, state, desk, view, places, at, live = true)
         }
     }
 }
@@ -219,7 +224,7 @@ fun StillPage(page: DeskPage, act: HomeActivity, state: HomeState, desk: Desk, v
             i.isFolder -> desk.folder(i.folder)?.let { FolderButton(it, state, view, at, Label.WALL) }
             i.isWidget -> Widgets.picture(i.widget)?.let { Image(it, null, at) }
             i.isApp -> state.apps[i.what]?.let { AppButton(it, at, Label.WALL) { _, _ -> } }
-            else -> i.own?.let { OwnWidget(it, act, desk, view, places, at) }
+            else -> OwnWidget(i, act, state, desk, view, places, at)
         }
     }
 }

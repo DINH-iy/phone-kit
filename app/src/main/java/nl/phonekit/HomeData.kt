@@ -16,7 +16,7 @@ data class Folder(val id: String, val name: String, val apps: List<String>, val 
 
 /**
  * Something on the home screen and where it is. [what] is the key of an app, # and the id of a folder, @ and Android's
- * number of a widget, or an [Own] one of Phone Kit. [x] and [y] are its left column and top row, [w] and [h] how many it covers.
+ * number of a widget, or an [Own] one of Phone Kit (a picture widget with / and the name of its file). [x] and [y] are its left column and top row, [w] and [h] how many it covers.
  * The same app can be in more than one place, so each has its own [id].
  */
 data class Item(val what: String, val page: String, val x: Int, val y: Int, val w: Int = 1, val h: Int = 1, val id: String = Desk.newId("i")) {
@@ -26,7 +26,8 @@ data class Item(val what: String, val page: String, val x: Int, val y: Int, val 
     val isOwn get() = what[0] == '!'
     val folder get() = what.drop(1)
     val widget get() = what.drop(1).toInt()
-    val own get() = Own.entries.find { it.what == what }
+    val own get() = Own.entries.find { it.what == what.substringBefore('/') }
+    val picture get() = if (own == Own.PICTURE) what.substringAfter('/', "") else null
 
     fun touches(o: Item) = page == o.page && x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h
 }
@@ -47,6 +48,15 @@ data class Desk(val pages: List<DeskPage>, val home: String, val items: List<Ite
 
     /** The rows of a page where things can be. */
     fun rows(page: String): IntRange = if (page == DOCK) 0..0 else 0 until ROWS
+
+    /** How many rows this can have on its page. A picture can't fill the whole main page. */
+    fun highest(i: Item) = if (i.own == Own.PICTURE && i.page == home) 3 else i.own?.rows?.last ?: ROWS
+
+    /** No higher than it can be on its page. */
+    fun fit(i: Item) = i.copy(h = i.h.coerceAtMost(highest(i)))
+
+    /** Makes this the main page. */
+    fun main(page: String) = copy(home = page).let { d -> d.copy(items = d.items.map(d::fit)) }
 
     /** True when the item is within its page. */
     fun inside(i: Item) = i.x >= 0 && i.x + i.w <= COLUMNS && rows(i.page).let { i.y in it && i.y + i.h - 1 in it } &&
