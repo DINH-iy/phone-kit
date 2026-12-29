@@ -1,0 +1,38 @@
+package nl.phonekit
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/**
+ * Lets the bottom lines know when our own home screen can be seen. There Google's bar is hidden, but the lines must
+ * stay. Both run in the same process, so this is all they need.
+ */
+object HomeFront {
+    var visible = false
+        set(value) = change(field != value) { field = value }
+
+    /** True when something light covers the wallpaper, like an open folder in light mode. The lines are dark then. */
+    var light = false
+        set(value) = change(field != value) { field = value }
+
+    /** True while our window holds Google's bar and keeps it hidden. */
+    var barGone = false
+        set(value) = change(field != value) { field = value }
+
+    /** True just after we got hold of Google's bar: it can still be seen for a moment, so it has to stay covered. */
+    var barFading = false
+        set(value) = change(field != value) { field = value }
+
+    /** True when our own home screen exists, so going home goes there. */
+    var ready = false
+
+    /** The bottom lines set this while they run and are switched on, to hear about it. */
+    var changed: (() -> Unit)? by mutableStateOf(null)
+
+    private inline fun change(new: Boolean, set: () -> Unit) {
+        if (!new) return
+        set()
+        changed?.invoke()
+    }
+}

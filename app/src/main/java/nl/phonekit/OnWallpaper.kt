@@ -1,0 +1,200 @@
+package nl.phonekit
+
+import android.graphics.Matrix
+import android.graphics.Paint
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Colours from the design that only the home screen uses, next to the ones in [Kit]. */
+val Kit.field get() = Color(if (dark) 0xED1E1E1E else 0xF2F3F3F3)
+val Kit.folder get() = Color(if (dark) 0x9E181818 else 0xBDE8E8E8)
+val Kit.veil get() = Color(if (dark) 0x73141414 else 0x9EDEDEDE)
+val Kit.cloud get() = Color(if (dark) 0xFFF2F2F2 else 0xFF959595)
+val Kit.smallFolder get() = Color(if (dark) 0x8C808080 else 0x80E8E8E8)
+
+/** The name of an app or folder. It never takes more than one line. */
+@Composable
+fun NameWords(text: String, modifier: Modifier) = BasicText(
+    text, modifier, TextStyle(Color(LocalKit.current.text), 13.sp, FontWeight(500), fontFamily = figtree, lineHeight = 17.sp),
+    overflow = TextOverflow.Ellipsis, maxLines = 1,
+)
+
+/** White text straight on the wallpaper. The dark edge keeps it readable on any picture. */
+@Composable
+fun WallWords(
+    text: String, size: Int, line: Int, weight: Int, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Start,
+) = BasicText(text, modifier, wallStyle(size, line, weight, align), overflow = TextOverflow.Ellipsis, maxLines = 1)
+
+@Composable
+fun wallStyle(size: Int, line: Int, weight: Int, align: TextAlign): TextStyle {
+    val dp = LocalDensity.current.density
+    return remember(size, line, weight, align, dp) {
+        TextStyle(
+            Color.White, size.sp, FontWeight(weight), fontFamily = figtree, lineHeight = line.sp, textAlign = align,
+            shadow = Shadow(SHADOW, Offset(0f, dp), 2.5f * dp),
+        )
+    }
+}
+
+private val SHADOW = Color(0xBF000000)
+
+/** One part of a drawing: filled, or a line of [line] wide. [tinted] parts have the theme colour. */
+private class Stroke(path: String, val line: Float = 0f, val tinted: Boolean = false) {
+    val path: Path = PathParser().parsePathString(path).toPath()
+}
+
+private object SkyParts {
+    private const val CLOUD = "M18 50a11 11 0 0 1 .6-22A15 15 0 0 1 47 31.5a9.4 9.4 0 0 1-1 18.5z"
+    private const val HIGH = "M18 38a11 11 0 0 1 .6-22A15 15 0 0 1 47 19.5a9.4 9.4 0 0 1-1 18.5z"
+
+    val moon = listOf(Stroke("M36 9a23 23 0 1 0 21.500 31A20 20 0 0 1 36 9z", tinted = true))
+    val sun = listOf(
+        Stroke("M20 32a12 12 0 1 0 24 0a12 12 0 1 0 -24 0z", tinted = true),
+        Stroke("M32 7v6M32 51v6M7 32h6M51 32h6M14.300 14.300l4.300 4.300M45.400 45.400l4.300 4.300M14.300 49.700l4.300-4.300M45.400 18.600l4.300-4.300", 4f, true),
+    )
+    val moonCloud = listOf(Stroke("M40 4a17 17 0 1 0 16 23A15 15 0 0 1 40 4z", tinted = true), Stroke(CLOUD))
+    val sunCloud = listOf(
+        Stroke("M31 20a11 11 0 1 0 22 0a11 11 0 1 0 -22 0z", tinted = true),
+        Stroke("M42 1.500v2.500M23.500 20h2.500M58 20h2.500M28.900 6.900l1.800 1.800M55.100 6.900l-1.800 1.800M55.100 33.100l-1.800-1.800", 3.5f, true),
+        Stroke(CLOUD),
+    )
+    val cloud = listOf(Stroke("M18 44a11 11 0 0 1 .6-22A15 15 0 0 1 47 25.500a9.4 9.4 0 0 1-1 18.5z"))
+    val rain = listOf(Stroke(HIGH), Stroke("M21 46l-3 8M32 46l-3 8M43 46l-3 8", 4f))
+    val snow = listOf(Stroke(HIGH), Stroke("M19 46h.01M31 46h.01M43 46h.01M25 55h.01M37 55h.01", 5.5f))
+    val fog = listOf(Stroke(HIGH), Stroke("M14 46h36M20 55h24", 4f))
+    val thunder = listOf(Stroke(HIGH), Stroke("M34 42l-7 9h9l-5 9", 4f, true))
+
+    fun of(sky: Sky, light: Boolean) = when (sky) {
+        Sky.CLEAR -> if (light) sun else moon
+        Sky.PARTLY -> if (light) sunCloud else moonCloud
+        Sky.CLOUDY -> cloud
+        Sky.FOG -> fog
+        Sky.RAIN -> rain
+        Sky.SNOW -> snow
+        Sky.THUNDER -> thunder
+    }
+}
+
+@Composable
+fun SkyDrawing(sky: Sky, light: Boolean, cloud: Color, theme: Color, size: Dp, shadow: Boolean, modifier: Modifier = Modifier) =
+    Shapes(SkyParts.of(sky, light), 64f, cloud, theme, shadow, modifier.size(size))
+
+private val pin = listOf(Stroke("M7 15.5C3.2 11.6 1.5 9 1.5 6.3a5.5 5.5 0 0 1 11 0C12.5 9 10.8 11.6 7 15.5zM7 4.2a2 2 0 1 0 0 4a2 2 0 0 0 0-4z"))
+
+@Composable
+fun Pin(modifier: Modifier) = Shapes(pin, 14f, Color.White, Color.White, true, modifier.size(14.dp, 16.dp))
+
+@Composable
+private fun Shapes(parts: List<Stroke>, grid: Float, plain: Color, theme: Color, shadow: Boolean, modifier: Modifier) =
+    Box(modifier.drawWithCache {
+        val by = size.width / grid
+        val ready = parts.map { p ->
+            val path = android.graphics.Path(p.path.asAndroidPath())
+            path.transform(Matrix().apply { setScale(by, by) })
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = (if (p.tinted) theme else plain).toArgb()
+                if (p.line > 0f) {
+                    style = Paint.Style.STROKE
+                    strokeWidth = p.line * by
+                    strokeCap = Paint.Cap.ROUND
+                    strokeJoin = Paint.Join.ROUND
+                }
+                if (shadow) setShadowLayer(2 * density, 0f, density, 0x80000000.toInt())
+            }
+            path to paint
+        }
+        onDrawBehind { drawIntoCanvas { c -> ready.forEach { (path, paint) -> c.nativeCanvas.drawPath(path, paint) } } }
+    })
+
+private val house = listOf(Stroke("M6 .8L11 5v5a1.2 1.2 0 0 1-1.2 1.2H2.2A1.2 1.2 0 0 1 1 10V5z"))
+private val left = listOf(Stroke("M3 2h6a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-6a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z"))
+private val dot = listOf(Stroke("M2 6a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z"))
+
+/** One page under the pages: the weather page is a small block, the page where Home goes is a house. */
+@Composable
+fun PageDot(weather: Boolean, home: Boolean, here: Boolean) =
+    Shapes(if (weather) left else if (home) house else dot, 12f, Color.White.copy(alpha = if (here) 1f else .55f), Color.White, true, Modifier.size(12.dp))
+
+/** The weather on the main page. */
+@Composable
+fun WeatherNow(r: Report, modifier: Modifier) {
+    val now = r.current()
+    val moon = Color(LocalKit.current.theme)
+    Column(modifier, Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Pin(Modifier)
+            WallWords(r.place, 16, 20, 500)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SkyDrawing(now.sky, now.light, Color.White, moon, 44.dp, true)
+            WallWords("${now.degrees}°", 42, 46, 400, Modifier.padding(start = 10.dp, end = 18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                r.nextDays(3).forEach { d ->
+                    Column(Modifier.width(34.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+                        SkyDrawing(d.sky, true, Color.White, moon, 30.dp, true)
+                        WallWords(d.date.short(), 14, 17, 600)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The weather card on the left page. */
+@Composable
+fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier) {
+    val kit = LocalKit.current
+    val now = r.current()
+    val moon = Color(kit.theme)
+    val quiet = Color(kit.quiet)
+    Column(modifier, Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SkyDrawing(now.sky, now.light, kit.cloud, moon, 38.dp, false)
+            Words("${now.degrees}°", 32, 38, 400, Modifier.padding(start = 10.dp))
+            Spacer(Modifier.weight(1f))
+            Column(horizontalAlignment = Alignment.End) {
+                Words(r.place, 14, 18, 600)
+                r.today()?.let { Words("${it.high}° / ${it.low}°", 13, 18, 400, color = quiet) }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            r.nextHours(6).forEach { h ->
+                Column(Modifier.width(44.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
+                    Words(h.time.clock(clock24), 13, 16, 400, color = quiet)
+                    SkyDrawing(h.sky, h.light, kit.cloud, moon, 22.dp, false)
+                    Words("${h.degrees}°", 14, 16, 600)
+                }
+            }
+        }
+    }
+}

@@ -21,6 +21,17 @@ import kotlin.math.roundToInt
  * more than one keyboard.
  */
 class CoverView(context: Context, private val layer: Int) : SurfaceView(context) {
+    /** False on our own home screen, where Google's bar is hidden and there is nothing to cover. */
+    var on = true
+        set(value) {
+            if (field == value) return
+            field = value
+            place(margin, edge, keyboards)
+        }
+    private var margin = 0
+    private var edge = Edge.BOTTOM
+    private var keyboards = false
+
     init {
         holder.setFormat(PixelFormat.TRANSLUCENT)
         setCompositionOrder(layer - LAYERS)
@@ -29,6 +40,10 @@ class CoverView(context: Context, private val layer: Int) : SurfaceView(context)
 
     /** [margin] is the space Google keeps free at both ends of its bar, in pixels. */
     fun place(margin: Int, edge: Edge, keyboards: Boolean) {
+        this.margin = margin
+        this.edge = edge
+        this.keyboards = keyboards
+        if (!on) return setBlurRegions(emptyList())
         val dp = resources.displayMetrics.density
         val upright = edge != Edge.BOTTOM
         val length = if (upright) height else width

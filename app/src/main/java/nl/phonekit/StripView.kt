@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Region
 import android.view.HapticFeedbackConstants
@@ -23,7 +24,8 @@ enum class Edge { BOTTOM, LEFT, RIGHT }
 /** The clear strip with three buttons. */
 @SuppressLint("ViewConstructor")
 class StripView(
-    context: Context, private val overflow: GlowView, private val press: (Key) -> Unit, private val outside: () -> Unit,
+    context: Context, private val overflow: GlowView, private val press: (Key) -> Unit,
+    private val touched: (Boolean) -> Unit, private val outside: () -> Unit,
 ) : ViewGroup(context) {
     private val dp = resources.displayMetrics.density
     private val painter = KeyPainter(dp)
@@ -83,6 +85,25 @@ class StripView(
         invalidate()
     }
 
+    /** False when Google's bar is hidden, so there is nothing to cover. */
+    var covering = true
+        set(value) {
+            if (field == value) return
+            field = value
+            covers.forEach { it.on = value }
+            invalidate()
+        }
+
+    /** True when our own home screen shows the wallpaper behind the buttons. They are white there, also in light mode. */
+    var onWallpaper = false
+        set(value) {
+            if (field == value) return
+            field = value
+            slots.forEach { it.invalidate() }
+        }
+    private val accent get() = if (onWallpaper) kit.theme else kit.accent
+    private val glow get() = if (onWallpaper) Kit.fade(kit.theme, .75f) else kit.glow
+
     /** Buttons stay at the same physical spot on the phone when it is turned, like Google's. */
     private fun keyAt(slot: Int) = look.order[if (edge == Edge.RIGHT) 2 - slot else slot]
 
@@ -108,7 +129,7 @@ class StripView(
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (!clear) canvas.drawColor(kit.screen)
+        if (!clear && covering) canvas.drawColor(kit.screen)
     }
 
     /** From the screen edge to the middle of the buttons, in pixels. The glow has the same middle. */
@@ -122,6 +143,7 @@ class StripView(
         when (e.actionMasked) {
             MotionEvent.ACTION_OUTSIDE -> outside()
             MotionEvent.ACTION_DOWN -> {
+                touched(true)
                 release(animate = false)
                 finger = e.getPointerId(0)
                 startX = e.x
@@ -134,8 +156,12 @@ class StripView(
             MotionEvent.ACTION_UP -> {
                 follow(e) // When the phone is busy, the last part of a quick swipe can arrive only here.
                 release(animate = true)
+                touched(false)
             }
-            MotionEvent.ACTION_CANCEL -> release(animate = true)
+            MotionEvent.ACTION_CANCEL -> {
+                release(animate = true)
+                touched(false)
+            }
         }
         return true
     }
@@ -199,8 +225,8 @@ class StripView(
         this.heat = heat
         slots.getOrNull(shown)?.invalidate()
         if (!look.glow) return
-        inside.show(glowAt, heat, kit.glow, edge, -fromEdge())
-        overflow.show(glowAt, heat, kit.glow, edge, thick - fromEdge())
+        inside.show(glowAt, heat, glow, edge, -fromEdge())
+        overflow.show(glowAt, heat, glow, edge, thick - fromEdge())
     }
 
     /** Lets go of the button: it drops back while the glow fades out. */
@@ -257,8 +283,8 @@ class StripView(
         override fun onDraw(canvas: Canvas) {
             val key = keyAt(index)
             val mine = index == shown
-            val rest = kit.tint(look.tint, kit.button)
-            val color = if (mine && look.glow) ColorUtils.blendARGB(rest, kit.accent, heat) else rest
+            val rest = kit.tint(look.tint, if (onWallpaper) Color.WHITE else kit.button)
+            val color = if (mine && look.glow) ColorUtils.blendARGB(rest, accent, heat) else rest
             // Position within the whole strip, moved to this child's own corner.
             val fromEdge = fromEdge() + if (mine) rise() else 0f
             val along = KeyPainter.along(index, look)

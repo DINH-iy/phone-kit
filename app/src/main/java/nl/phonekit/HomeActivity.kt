@@ -1,0 +1,200 @@
+package nl.phonekit
+
+import android.app.WallpaperColors
+import android.app.WallpaperManager
+import android.content.Intent
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.provider.Settings
+import android.view.WindowInsets
+import android.view.WindowInsetsAnimation
+import android.view.WindowInsetsAnimationControlListener
+import android.view.WindowInsetsAnimationController
+import android.view.WindowInsetsController
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** The home screen. Android keeps it for as long as the phone is on, so it only has to be built once. */
+class HomeActivity : ComponentActivity() {
+    private lateinit var state: HomeState
+    private lateinit var view: HomeView
+    private var kit by mutableStateOf<Kit?>(null)
+    private var hiding = false
+    private var gone = true
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(null) // Nothing to restore: the home screen always starts at the main page.
+        window.isNavigationBarContrastEnforced = false
+        window.setDecorFitsSystemWindows(false)
+        kit = Kit(this)
+        state = HomeState.get(this)
+        view = HomeView(state)
+        HomeFront.ready = true
+        WeatherBox.load(this)
+        onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = view.back() // Back never leaves the home screen.
+        })
+        setContent { kit?.let { KitTheme(it) { HomeScreen(this, state, view); StatusBar(); Bar() } } }
+        window.insetsController?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_DEFAULT
+        window.decorView.setWindowInsetsAnimationCallback(object : WindowInsetsAnimation.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+            override fun onPrepare(animation: WindowInsetsAnimation) {
+                if (!hiding || pushing || animation.typeMask and WindowInsets.Type.navigationBars() == 0) return
+                pushing = true
+                // Right after this animation has started: before that it can't be replaced.
+                window.decorView.handler.postAtFrontOfQueue { pushBack() }
+            }
+            override fun onProgress(insets: WindowInsets, running: List<WindowInsetsAnimation>) = insets
+        })
+        // After unlocking, Android gives us the bar while it can still be seen, also when we had hidden it before.
+        window.insetsController?.addOnControllableInsetsChangedListener { _, types ->
+            ours = types and WindowInsets.Type.navigationBars() != 0
+            if (hiding && ours) barFading(2000) // After a PIN it can take a while before Android lets us.
+            HomeFront.barGone = hiding && ours
+            if (hiding && ours) pushBack()
+        }
+        getSystemService(WallpaperManager::class.java).addOnColorsChangedListener(wallpaperChanged, Handler(mainLooper))
+    }
+
+    override fun onDestroy() {
+        HomeFront.ready = false
+        if (isFinishing) HomeState.close() // Switched off on the Phone Kit page.
+        getSystemService(WallpaperManager::class.java).removeOnColorsChangedListener(wallpaperChanged)
+        super.onDestroy()
+    }
+
+    // ---- The clock and icons at the top ----
+
+    private var lightWallpaper by mutableStateOf(false)
+    private val wallpaperChanged = WallpaperManager.OnColorsChangedListener { _, _ -> lookAtWallpaper() }
+
+    /** Android itself says if dark text is best on this wallpaper. */
+    private fun lookAtWallpaper() {
+        lifecycleScope.launch(Dispatchers.Default) {
+            val colors = getSystemService(WallpaperManager::class.java).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+            lightWallpaper = colors != null && colors.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0
+        }
+    }
+
+    @Composable
+    private fun StatusBar() {
+        val light = if (view.folder != null) kit?.dark == false else lightWallpaper
+        LaunchedEffect(view.folder != null, light) {
+            HomeFront.light = view.folder != null && light
+            val which = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+            window.insetsController?.setSystemBarsAppearance(if (light) which else 0, which)
+        }
+    }
+
+    /** Home was pressed or swiped. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        view.goHome(animate = !gone)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        HomeFront.visible = true
+        lookAtWallpaper()
+        state.check()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        gone = false
+        view.seen(this)
+        WeatherBox.seen(this)
+        hideBar()
+    }
+
+    override fun onStop() {
+        gone = true
+        HomeFront.visible = false
+        HomeFront.barGone = false
+        view.left()
+        super.onStop()
+    }
+
+    /** Dark or light, theme colour, text size. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        kit = Kit(this)
+        state.check()
+    }
+
+    // ---- Google's button bar ----
+
+    /** Only when our own lines are there. Otherwise there would be no buttons at all. */
+    private fun hideBar() {
+        hiding = HomeFront.changed != null || starting
+        val bars = window.insetsController ?: return
+        HomeFront.barGone = hiding && ours && hasWindowFocus()
+        if (hiding) bars.hide(WindowInsets.Type.navigationBars()) else bars.show(WindowInsets.Type.navigationBars())
+    }
+
+    /** When the phone has just started, the lines come a moment later than the home screen. */
+    private var starting = false
+
+    @Composable
+    private fun Bar() = LaunchedEffect(HomeFront.changed != null) {
+        starting = HomeFront.changed == null && Switches.on(this@HomeActivity, Part.STRIP) && packageName in
+            Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        hideBar()
+        if (!starting) return@LaunchedEffect
+        delay(8000)
+        starting = false
+        hideBar()
+    }
+
+    private var pushing = false
+    private var ours = false
+
+    private val barFaded = Runnable { HomeFront.barFading = false }
+    private fun barFading(ms: Long) {
+        HomeFront.barFading = true
+        window.decorView.removeCallbacks(barFaded)
+        window.decorView.postDelayed(barFaded, ms)
+    }
+
+    /** The notification panel shows Google's bar over us. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        HomeFront.barGone = hasFocus && hiding && ours
+    }
+
+    private fun pushed() {
+        pushing = false
+        if (HomeFront.barFading) barFading(300)
+    }
+
+    /** A swipe up from the bottom also makes Android bring the bar back. This stops that before it can be seen. */
+    private fun pushBack() {
+        pushing = true
+        window.insetsController?.controlWindowInsetsAnimation(
+            WindowInsets.Type.navigationBars(), 0, null, null,
+            object : WindowInsetsAnimationControlListener {
+                override fun onReady(control: WindowInsetsAnimationController, types: Int) {
+                    control.setInsetsAndAlpha(control.hiddenStateInsets, 0f, 1f)
+                    control.finish(false)
+                }
+                override fun onFinished(control: WindowInsetsAnimationController) = pushed()
+                override fun onCancelled(control: WindowInsetsAnimationController?) = pushed()
+            },
+        )
+    }
+
+    fun openLink(link: String) = open(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+    fun openSettings() = open(Intent(this, MainActivity::class.java))
+    private fun open(i: Intent) = runCatching { startActivity(i) }.isSuccess
+}

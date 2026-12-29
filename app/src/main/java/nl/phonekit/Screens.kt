@@ -49,6 +49,7 @@ fun SetupScreen(access: Boolean, onTop: Boolean, allowAccess: () -> Unit, allowO
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Words("Set up Phone Kit", 28, 40, 500, Modifier.padding(4.dp, 8.dp, 0.dp, 24.dp).semantics { heading() })
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                HomeAppPermission()
                 Permission(
                     "Accessibility", "Lets the bottom lines go back, home and to recent apps.",
                     "M3 12h2.8M10.6 12h2.8M18.2 12h2.8", access, allowAccess,
@@ -58,6 +59,7 @@ fun SetupScreen(access: Boolean, onTop: Boolean, allowAccess: () -> Unit, allowO
                     "M7.5 4H16.5A3.5 3.5 0 0 1 20 7.5V16.5A3.5 3.5 0 0 1 16.5 20H7.5A3.5 3.5 0 0 1 4 16.5V7.5A3.5 3.5 0 0 1 7.5 4ZM14.5 4v16",
                     onTop, allowOnTop,
                 )
+                PlacePermission()
             }
         }
         RoundButton("Continue", next, Modifier.padding(vertical = 15.dp).fillMaxWidth().height(56.dp), kit.control, kit.text, 17)
@@ -65,7 +67,7 @@ fun SetupScreen(access: Boolean, onTop: Boolean, allowAccess: () -> Unit, allowO
 }
 
 @Composable
-private fun Permission(name: String, why: String, drawing: String, allowed: Boolean, allow: () -> Unit) {
+fun Permission(name: String, why: String, drawing: String, allowed: Boolean, allow: () -> Unit) {
     val kit = LocalKit.current
     Card(Modifier.heightIn(min = 144.dp), PaddingValues(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {

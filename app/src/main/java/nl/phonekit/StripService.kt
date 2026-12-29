@@ -59,7 +59,7 @@ class StripService : AccessibilityService() {
         if (running) return
         windows = getSystemService(WindowManager::class.java)
         glow = GlowView(this)
-        strip = StripView(this, glow, ::press, ::touchedOutside)
+        strip = StripView(this, glow, ::press, ::touched, ::touchedOutside)
         googleMargin = findGoogleMargin()
         blurOn = windows.isCrossWindowBlurEnabled
         place = findBar()
@@ -96,6 +96,7 @@ class StripService : AccessibilityService() {
     override fun onDestroy() {
         if (running) {
             running = false
+            HomeFront.changed = null
             Store.prefs(this).unregisterOnSharedPreferenceChangeListener(lookChanged)
             parts.unregisterOnSharedPreferenceChangeListener(partsChanged)
             unregisterReceiver(power)
@@ -106,6 +107,7 @@ class StripService : AccessibilityService() {
             turning.removeProposedRotationListener(heldSideways)
             strip.removeCallbacks(rotateButtonGone)
             strip.removeCallbacks(lockCheck)
+            strip.removeCallbacks(wallpaperGone)
             removeProbe()
             windows.removeViewImmediate(glow)
             windows.removeViewImmediate(strip)
@@ -198,6 +200,8 @@ class StripService : AccessibilityService() {
 
     private fun updateParts() {
         stripOn = Switches.on(this, Part.STRIP)
+        // Without our lines the home screen has to leave Google's bar alone.
+        HomeFront.changed = if (stripOn) ::updateVisible else null
         updateVisible()
     }
 
@@ -256,9 +260,15 @@ class StripService : AccessibilityService() {
         val lit = display().state == Display.STATE_ON
         if (lit && !screenOn) unlockSoonSince = SystemClock.uptimeMillis()
         screenOn = lit
-        val wait = stripOn && locked && lit
+        // On our own home screen Google's bar is hidden, but the lines stay.
+        // When we get hold of that bar, the lock screen is already on its way out.
+        val show = stripOn && place != null && (barVisible || HomeFront.visible) && screenOn && (!locked || HomeFront.barGone)
+        val wait = stripOn && locked && lit && !show
         if (wait) checkLockSoon() else strip.removeCallbacks(lockCheck)
-        val show = stripOn && place != null && barVisible && screenOn && !locked
+        // The probe is not told when it was hidden, as Android's Settings does with windows like that.
+        val bar = barVisible && !HomeFront.barGone
+        strip.covering = bar || HomeFront.visible && HomeFront.barFading
+        strip.onWallpaper = HomeFront.visible && !HomeFront.light && !bar
         if (wait != waiting) {
             waiting = wait
             strip.importantForAccessibility =
@@ -341,8 +351,27 @@ class StripService : AccessibilityService() {
 
     private fun dp(v: Float) = Math.round(v * resources.displayMetrics.density)
 
+    /**
+     * When you go home, Android 17 only shows the wallpaper once the app has slid away, unless the home screen is
+     * Google's own. That is a quarter of a second of black. It leaves a wallpaper alone that was already on. So from
+     * the moment a finger touches the strip until just after, the strip asks for the wallpaper itself.
+     */
+    private fun askForWallpaper(on: Boolean) {
+        val p = place
+        if (!running || p == null || on == wallpaper || on && (!HomeFront.ready || HomeFront.visible)) return
+        wallpaper = on
+        windows.updateViewLayout(strip, stripParams(p))
+    }
+    private var wallpaper = false
+    private val wallpaperGone = Runnable { askForWallpaper(false) }
+    private fun touched(finger: Boolean) {
+        strip.removeCallbacks(wallpaperGone)
+        if (finger) askForWallpaper(true) else if (wallpaper) strip.postDelayed(wallpaperGone, 1500)
+    }
+
     private fun stripParams(p: Place): LayoutParams {
-        val flags = if (waiting) UNTOUCHABLE or LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH else TOUCHABLE
+        var flags = if (waiting) UNTOUCHABLE or LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH else TOUCHABLE
+        if (wallpaper) flags = flags or LayoutParams.FLAG_SHOW_WALLPAPER
         return params(p.edge, p.size, 0, flags, PixelFormat.TRANSLUCENT, "Phone Kit strip").apply { if (waiting) alpha = 0f }
     }
 

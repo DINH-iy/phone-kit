@@ -24,7 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /** The parts of Phone Kit that can be switched off on the Phone Kit page. */
-enum class Part { STRIP }
+enum class Part { STRIP, WEATHER }
 
 /** Which parts are on. Like [Store], it can be read before the first unlock after a restart. */
 object Switches {
@@ -42,7 +42,9 @@ fun KitScreen(access: Boolean, back: () -> Unit, buttons: () -> Unit, permission
     Column(Modifier.page().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Title("Phone Kit", back)
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
+            HomeRow()
             PartRow(Part.STRIP, "Swipe strip", "M3 12h2.8M10.6 12h2.8M18.2 12h2.8", access, permissions, buttons)
+            WeatherRow(permissions)
             Card(Modifier.padding(top = 4.dp).heightIn(min = 76.dp)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
