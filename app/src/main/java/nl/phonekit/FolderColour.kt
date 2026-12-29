@@ -96,7 +96,8 @@ fun FolderColours(state: HomeState, f: Folder, colour: Int, preview: () -> Int, 
             f.apps.mapNotNull { state.apps[it]?.app }, preview, 80.dp, Modifier.offset((places.width - 80.dp) / 2, places.y(126)),
             state.minis(f.id)?.picture,
         )
-        Row(Modifier.offset(24.dp, places.y(262)).width(places.width - 48.dp), Arrangement.SpaceBetween) {
+        val side = minOf(24.dp, (places.width - SEVEN) / 2)
+        Row(Modifier.offset(side, places.y(262)).width(places.width - side * 2), Arrangement.SpaceBetween) {
             shades(c, kit).forEachIndexed { i, s ->
                 // A folder that can hardly be seen would look as if nothing happened.
                 ColourButton("Theme shade ${i + 1}", s, colour looksLike s, 26.dp, 3.dp) { set(s.opacity(max(colour.opaque, 30))) }
@@ -130,10 +131,12 @@ fun ColourPicker(shown: Boolean, now: MutableIntState, old: Int, view: HomeView,
         val plain = remember(now) { derivedStateOf { now.intValue.opacity(100) } }
         // Nothing behind it can be touched.
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)).pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } })
+        // With everything on the screen set to big there is less room at the sides.
+        val width = minOf(372.dp, places.width - 8.dp)
         val top = places.y(226).coerceAtMost(places.height - 640.dp).coerceAtLeast(40.dp)
         Column(
-            Modifier.offset((places.width - WIDTH) / 2, top).width(WIDTH).heightIn(max = places.height - top - 30.dp)
-                .clip(RoundedCornerShape(36.dp)).background(Color(kit.screen)).verticalScroll(rememberScrollState()).padding(18.dp)
+            Modifier.offset((places.width - width) / 2, top).width(width).heightIn(max = places.height - top - 30.dp)
+                .clip(RoundedCornerShape(36.dp)).background(Color(kit.screen)).verticalScroll(rememberScrollState()).padding((width - SEVEN) / 2, 18.dp)
                 .semantics { paneTitle = "Folder colour" },
             Arrangement.spacedBy(8.dp),
         ) {
@@ -154,7 +157,7 @@ fun ColourPicker(shown: Boolean, now: MutableIntState, old: Int, view: HomeView,
             Row {
                 Plain("Cancel", kit.text, Modifier.weight(1f), cancel)
                 Plain("Done", kit.accent, Modifier.weight(1f)) {
-                    c.madeColours = (listOf(plain.value) + c.madeColours - plain.value).take(RECENT)
+                    c.madeColours = (listOf(plain.value) + (c.madeColours - plain.value)).take(RECENT)
                     done()
                 }
             }
@@ -162,7 +165,8 @@ fun ColourPicker(shown: Boolean, now: MutableIntState, old: Int, view: HomeView,
     }
 }
 
-private val WIDTH = 372.dp
+/** Seven buttons next to each other. */
+private val SEVEN = 336.dp
 private const val RECENT = 6
 private fun hex(colour: Int) = "#%06X".format(colour and 0xFFFFFF)
 
@@ -291,7 +295,7 @@ private fun Spectrum(now: State<Int>, pick: (Int) -> Unit) {
     ) {
         Box(
             Modifier.graphicsLayer {
-                translationX = spot.x * 336.dp.toPx() - 12.dp.toPx()
+                translationX = spot.x * SEVEN.toPx() - 12.dp.toPx()
                 translationY = spot.y * 288.dp.toPx() - 12.dp.toPx()
             }.size(24.dp).shadow(3.dp, CircleShape).drawBehind { drawCircle(Color(now.value)) }.border(3.dp, Color.White, CircleShape)
         )
