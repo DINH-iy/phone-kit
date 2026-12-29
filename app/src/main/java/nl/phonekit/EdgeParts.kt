@@ -22,6 +22,7 @@ import android.view.ViewOutlineProvider
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.graphics.PathParser
 import kotlin.math.roundToInt
@@ -70,6 +71,19 @@ open class Stack(c: Context, gap: Float) : LinearLayout(c) {
 
     fun put(v: View, width: Int = WRAP_CONTENT, height: Int = WRAP_CONTENT) =
         addView(v, LayoutParams(width, height).apply { if (childCount > 0) topMargin = space })
+}
+
+/** The inside of a narrow panel: what is in the [list] stands in the middle, and scrolls when there is no room for it. */
+open class ListPane(c: Context, gap: Float) : ScrollView(c) {
+    protected val list = Stack(c, gap).apply { setPadding(0, px(12f), 0, px(12f)) }
+
+    init {
+        isVerticalScrollBarEnabled = false
+        isFillViewport = true
+        isVerticalFadingEdgeEnabled = true
+        setFadingEdgeLength(px(24f))
+        addView(list)
+    }
 }
 
 /** Turns a view into a button, also for TalkBack. Without [spoken] it says the words that are on it. */
@@ -139,17 +153,17 @@ class DrawingView(
 
 /** Words written from top to bottom. */
 @SuppressLint("ViewConstructor")
-class TurnedWords(c: Context, words: String, size: Float, weight: Int, color: Int) : View(c) {
-    var words = words
-        set(v) {
-            field = v
-            invalidate()
-        }
+class TurnedWords(c: Context, private val words: String, size: Float, weight: Int, color: Int) : View(c) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
         typeface = figtree(c, weight)
         textAlign = Paint.Align.CENTER
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, resources.displayMetrics)
+    }
+
+    fun color(color: Int) {
+        paint.color = color
+        invalidate()
     }
 
     override fun onDraw(canvas: Canvas) = canvas.turned(words, width / 2f, height / 2f, paint)
