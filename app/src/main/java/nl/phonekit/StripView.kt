@@ -143,6 +143,16 @@ class StripView(
         if (!clear && covering) canvas.drawColor(kit.screen)
     }
 
+    /**
+     * Shows the lines or takes them away, [soft]ly when Google's bar does that too. They also have to be away before
+     * the window gets invisible: when it comes back, Android first shows what was in it before, without the covers.
+     */
+    fun lines(on: Boolean, soft: Boolean) = (slots + inside).forEach {
+        it.animate().cancel()
+        val to = if (on) 1f else 0f
+        if (soft) it.animate().alpha(to).setDuration(200) else it.alpha = to
+    }
+
     /** From the screen edge to the middle of the buttons, in pixels. The glow has the same middle. */
     private fun fromEdge() = KeyPainter.fromEdge(look, thick / dp) * dp
 

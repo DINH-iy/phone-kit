@@ -1,6 +1,7 @@
 package nl.phonekit
 
 import android.accessibilityservice.AccessibilityService
+import android.animation.ValueAnimator
 import android.app.AppOpsManager
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
@@ -120,6 +121,7 @@ class StripService : AccessibilityService() {
             strip.removeCallbacks(rotateButtonGone)
             strip.removeCallbacks(lockCheck)
             strip.removeCallbacks(peekOver)
+            strip.removeCallbacks(barStill)
             strip.removeCallbacks(ask)
             strip.removeCallbacks(wallpaperGone)
             removeProbe()
@@ -296,10 +298,24 @@ class StripService : AccessibilityService() {
     /** While LOCKED or in a FULL_SCREEN app, the strip is ready behind the scenes: invisible, and touches go through it. */
     private enum class Mode { GONE, LOCKED, FULL_SCREEN, SHOWN }
     private var mode = Mode.GONE
+    /** The strip's window is invisible as a whole, also for Android's drawing. */
+    private var away = false
 
     /** In a full screen app the strip shows from the start of a swipe until Google's bar is gone again. */
     private var peeking = false
     private var finger = false
+
+    /**
+     * Google's bar just started to come or go. Android tells that at the start, and then takes up to 1.5 seconds to
+     * fade the bar away or a third of a second to slide it off the screen, whatever the app chose. It doesn't say
+     * which, so the covers stay for the longest. The lines go away at once, and touches are for the app right away.
+     */
+    private var barMoves = false
+    private var barWas = true
+    private val barStill = Runnable {
+        barMoves = false
+        updateVisible()
+    }
 
     /** When something last happened after which the phone may be unlocked at any moment. */
     private var unlockSoonSince = 0L
@@ -330,16 +346,30 @@ class StripService : AccessibilityService() {
         // The probe is not told when our home screen hides the bar, coming from an app that hides windows like that.
         val bar = barVisible && !HomeFront.barGone
         strip.onWallpaper = home && !HomeFront.light && !bar
-        if (now != mode) {
+        // Our own home screen hides the bar at once. Other apps can also do it while they still open on top of that.
+        val inApp = !HomeFront.barGone && (now == Mode.SHOWN || now == Mode.FULL_SCREEN)
+        if (bar != barWas || !inApp) {
+            strip.removeCallbacks(barStill)
+            barMoves = inApp && (if (bar) mode == Mode.FULL_SCREEN else mode != Mode.GONE)
+            // Some time extra, because the app can be busy.
+            val time = (if (bar) GOOGLE_BAR_COMES else GOOGLE_BAR_GOES) * ValueAnimator.getDurationScale()
+            if (barMoves) strip.postDelayed(barStill, time.toLong() + 200)
+        }
+        barWas = bar
+        val away = now == Mode.LOCKED || now == Mode.FULL_SCREEN && !barMoves
+        if (now != mode || away != this.away) {
+            val soft = !peeking && !away && (mode == Mode.FULL_SCREEN || now == Mode.FULL_SCREEN)
             mode = now
+            this.away = away
             strip.importantForAccessibility =
                 if (now == Mode.SHOWN) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                 else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            strip.lines(now == Mode.SHOWN, soft)
             place?.let { windows.updateViewLayout(strip, stripParams(it)) }
         }
         // On our own home screen there is only something to cover while that bar comes or goes.
-        val cover = now == Mode.SHOWN && (bar || peeking || home && HomeFront.barFading)
-        strip.cover(on = cover, sliding = peeking)
+        val cover = now == Mode.SHOWN && (bar || peeking || home && HomeFront.barFading) || barMoves
+        strip.cover(on = cover, sliding = peeking || barMoves)
         strip.visibility = if (now == Mode.GONE) View.GONE else View.VISIBLE
         if (now != Mode.SHOWN) glow.visibility = View.INVISIBLE
         // It has to stay while the finger is down, or Android ends the swipe.
@@ -426,13 +456,17 @@ class StripService : AccessibilityService() {
         val context = windowContext(type)
         val view = View(context)
         view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        view.setOnApplyWindowInsetsListener { _, insets ->
-            val visible = insets.isVisible(WindowInsets.Type.navigationBars())
+        fun bar(visible: Boolean) {
             probeSaid = visible
-            if (visible != barVisible) {
-                barVisible = visible
-                updateVisible()
-            }
+            if (visible == barVisible) return
+            barVisible = visible
+            updateVisible()
+        }
+        // This old way tells the same as the insets below, but one frame earlier. Google's bar is moving by then.
+        @Suppress("DEPRECATION")
+        view.setOnSystemUiVisibilityChangeListener { bar(visible = it and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION == 0) }
+        view.setOnApplyWindowInsetsListener { _, insets ->
+            bar(visible = insets.isVisible(WindowInsets.Type.navigationBars()))
             updatePlace()
             insets
         }
@@ -489,7 +523,7 @@ class StripService : AccessibilityService() {
         }
         if (wallpaper) flags = flags or LayoutParams.FLAG_SHOW_WALLPAPER
         return params(p.edge, p.size, 0, flags, PixelFormat.TRANSLUCENT, "Phone Kit strip")
-            .apply { if (mode == Mode.LOCKED || mode == Mode.FULL_SCREEN) alpha = 0f }
+            .apply { if (away) alpha = 0f }
     }
 
     /** The lock screen or a full screen app was touched somewhere. Android doesn't tell where. */
@@ -537,6 +571,10 @@ class StripService : AccessibilityService() {
     private companion object {
         /** After a swipe in a full screen app Google's bar stays for about 2.3 seconds. In milliseconds. */
         const val GOOGLE_BAR_STAYS = 2700L
+
+        /** The longest that Google's bar takes to appear or to go away. */
+        const val GOOGLE_BAR_COMES = 500
+        const val GOOGLE_BAR_GOES = 1500
 
         const val TOUCHABLE = LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             LayoutParams.FLAG_LAYOUT_NO_LIMITS or LayoutParams.FLAG_HARDWARE_ACCELERATED
