@@ -1,53 +1,34 @@
 # Phone Kit: open points
 
-Last updated: 29 December 2026, 19:45
+Last updated: 29 December 2026, 20:05
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
 
 ## 1. Being worked on now
 
-- [ ] **Open on connect: more than one app per connection.** An app that is already open is left alone, also when it is set for both Bluetooth and Android Auto.
-  It is on the Pixel, the last tests on the test phone are still running.
+- [ ] **Picture widget** from 1x1 to 5x5 that shows one still picture. It is built on the branch `picture-widget` and is not on the Pixel yet.
+  Seen working on the test phone: adding, choosing another picture, 1x1, removing. Still to test: 5x5 and the limit of 3 rows on the main page, moving, removing a page, restarting, a broken file, the page editor, smooth swiping, dark, large text and TalkBack.
 
-On the Pixel since 29 December 2026, 19:40:
+On the Pixel since 29 December 2026, 20:00:
 
-- [x] **Search bar and weather are widgets now.** Hold them to move, resize or remove them. The weather page on the left can go too. You get them back with Widgets > Phone Kit.
-- [x] **Apps button** next to Widgets: tick the apps you want on that page.
-- [x] **Original icons** everywhere. Hold an app > Change icon to choose something else for that app.
-- [x] **No text any more about where the weather comes from.** It is still in the licences file of the project.
-- [x] **Clear all** has exactly the colour, see-through level and letters of Google's two buttons.
-- [x] **A short vibration when you swipe the side panel.** With a switch: Phone Kit > Edge Panel > Vibration.
-- [x] **Google's buttons no longer flash when a picture goes full screen** (WhatsApp).
-- [x] **The lines are also there in the camera from the lock screen, during a call on the lock screen and on the PIN screen.** There you saw Google's buttons before.
-- [x] **Google's buttons no longer stay after unlocking**, when you had locked the phone within 3 seconds after opening Android's Settings.
+- [x] **Swipe left or right over the side panel** to go to the next tool or panel, in the order of the menu, and round again at the end. Closing: tap or swipe next to the panel, or Back.
+- [x] **Compass in the style of the S22**, with true north, a warning when a magnet or metal is close, a Calibrate button, and your place with latitude and longitude that you copy with a tap. The exact place is only asked for when you press "Show exact place". The country isn't shown, because the list of places in the app has no countries.
+- [x] **Torch with 5 brightness levels** and rings of dots, and an **SOS button** that pulses through them.
+- [x] **Open on connect with several apps.** All tests on the test phone went well.
 
 ## 2. To build later
 
-### Compass
-- [ ] **It can point the wrong way without saying so.**
-  Found on the Pixel: the magnet sensor measured a field of about 90, while the earth's own field here is about 49. So a magnet or metal was close by (a case, a stand, a charger), or the sensor has to be calibrated again. The app calculates correctly, but with a wrong measurement.
-  - Show a clear warning when the field is too strong or too weak.
-  - Check it again next to another compass, away from magnets, with the case off.
-- [ ] **New look, in the style of the S22** (your choice). A big dial with small lines and numbers for the degrees, N, E, S and W on it, and it runs off the sides of the panel. In the middle a ring in the theme colour with a pointer at the top, and in it the direction and the degrees, such as "NE 40°". Below it the place, latitude and longitude, and at the bottom the Calibrate button.
-- [ ] **Calibrate button.** Android has no command to calibrate the sensor. Moving the phone in a figure 8 does it. So the button shows that movement and tells you when the measurement is good again.
-- [ ] **Show the place, latitude and longitude, and copy them with a tap.**
-  Needs permission for your exact location. The app now only knows roughly where you are, for the weather. It will only ask when you use this.
-- [ ] **True north.** The compass shows magnetic north, which is a few degrees off here. With the location this can be corrected.
-
-### Torch
-- [ ] **Brightness levels, in the style of the S22.** A big round button with rings of dots around it: the more rings are coloured, the brighter the light. Plus and minus below it.
-  First check how many levels the light of the Pixel has. Without levels, plus and minus stay hidden.
-- [ ] **SOS button** at the bottom: the light blinks SOS (three short, three long, three short) and the rings of dots pulse along. It stops with another tap and when the panel closes.
-
 ### Home screen
-- [ ] **Picture widget** from 1x1 to 5x5 that shows one still picture (from the first plan).
 - [ ] **"Wallpaper" and "Themes" open the same page of Google.** Give Themes its own use, or take it away.
+- [ ] **Folder colours with very large text:** a small fix is ready on the branch `folders`, not tested yet.
 
 ## 3. To check on the real phone
 
 These were only tested on the test phone on the computer.
 
+- [ ] **The compass**: next to another compass, away from magnets and with the case off. Before, the Pixel measured a field of about 90 while it should be about 49 here, so there was a magnet or metal close by.
+- [ ] **The torch levels and SOS** with the real light.
 - [ ] **The new home screen** in daily use: widgets, folders, moving apps.
 - [ ] **Clear all** next to Google's two buttons: is it really the same now?
 - [ ] **A picture in WhatsApp** to full screen and back.
