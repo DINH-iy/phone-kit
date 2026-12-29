@@ -25,7 +25,6 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** The home screen. Android keeps it for as long as the phone is on, so it only has to be built once. */
 class HomeActivity : ComponentActivity() {
@@ -42,6 +41,7 @@ class HomeActivity : ComponentActivity() {
         kit = Kit(this)
         state = HomeState.get(this)
         view = HomeView(state)
+        HomeFront.ready = true
         WeatherBox.load(this)
         onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = view.back() // Back never leaves the home screen.
@@ -67,6 +67,7 @@ class HomeActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        HomeFront.ready = false
         getSystemService(WallpaperManager::class.java).removeOnColorsChangedListener(wallpaperChanged)
         super.onDestroy()
     }
@@ -81,9 +82,6 @@ class HomeActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.Default) {
             val colors = getSystemService(WallpaperManager::class.java).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
             lightWallpaper = colors != null && colors.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0
-            val still = getSystemService(WallpaperManager::class.java).wallpaperInfo == null
-            val keep = still && isHomeApp(this@HomeActivity)
-            withContext(Dispatchers.Main) { HomeFront.keepWallpaper = keep }
         }
     }
 

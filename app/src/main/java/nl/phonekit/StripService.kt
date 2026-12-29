@@ -58,7 +58,7 @@ class StripService : AccessibilityService() {
         if (running) return
         windows = getSystemService(WindowManager::class.java)
         glow = GlowView(this)
-        strip = StripView(this, glow, ::press)
+        strip = StripView(this, glow, ::press, ::touched)
         googleMargin = findGoogleMargin()
         blurOn = windows.isCrossWindowBlurEnabled
         place = findBar()
@@ -104,6 +104,7 @@ class StripService : AccessibilityService() {
             turning.removeProposedRotationListener(heldSideways)
             strip.removeCallbacks(rotateButtonGone)
             strip.removeCallbacks(lockCheck)
+            strip.removeCallbacks(wallpaperGone)
             removeProbe()
             windows.removeViewImmediate(glow)
             windows.removeViewImmediate(strip)
@@ -235,8 +236,6 @@ class StripService : AccessibilityService() {
         if (locked && lit) strip.postDelayed(lockCheck, if (now - screenOnSince < 15_000) 50 else 250)
         // On our own home screen Google's bar is hidden, but the lines stay.
         val show = place != null && (barVisible || HomeFront.visible) && screenOn && !locked
-        val p = place
-        if (p != null && (strip.layoutParams as LayoutParams).flags != TOUCHABLE or wallpaper) windows.updateViewLayout(strip, stripParams(p))
         // The probe is not told when it was hidden, as Android's Settings does with windows like that.
         val bar = barVisible && !HomeFront.barGone
         strip.covering = bar
@@ -316,9 +315,28 @@ class StripService : AccessibilityService() {
 
     private fun dp(v: Float) = Math.round(v * resources.displayMetrics.density)
 
-    /** See [HomeFront.keepWallpaper]. */
-    private val wallpaper get() = if (HomeFront.keepWallpaper) LayoutParams.FLAG_SHOW_WALLPAPER else 0
-    private fun stripParams(p: Place) = params(p.edge, p.size, 0, TOUCHABLE or wallpaper, PixelFormat.TRANSLUCENT, "Phone Kit strip")
+    /**
+     * When you go home, Android 17 only shows the wallpaper once the app has slid away, unless the home screen is
+     * Google's own. That is a quarter of a second of black. It leaves a wallpaper alone that was already on. So from
+     * the moment a finger touches the strip until just after, the strip asks for the wallpaper itself.
+     */
+    private fun askForWallpaper(on: Boolean) {
+        val p = place
+        if (!running || p == null || on == wallpaper || on && (!HomeFront.ready || HomeFront.visible)) return
+        wallpaper = on
+        windows.updateViewLayout(strip, stripParams(p))
+    }
+    private var wallpaper = false
+    private val wallpaperGone = Runnable { askForWallpaper(false) }
+    private fun touched(finger: Boolean) {
+        strip.removeCallbacks(wallpaperGone)
+        if (finger) askForWallpaper(true) else if (wallpaper) strip.postDelayed(wallpaperGone, 1500)
+    }
+
+    private fun stripParams(p: Place): LayoutParams {
+        val flags = if (wallpaper) TOUCHABLE or LayoutParams.FLAG_SHOW_WALLPAPER else TOUCHABLE
+        return params(p.edge, p.size, 0, flags, PixelFormat.TRANSLUCENT, "Phone Kit strip")
+    }
     private fun glowParams(p: Place) =
         params(p.edge, dp(GlowView.OUT), p.size, UNTOUCHABLE, PixelFormat.TRANSLUCENT, "Phone Kit glow")
 

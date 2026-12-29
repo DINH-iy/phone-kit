@@ -20,15 +20,8 @@ object HomeFront {
     var barGone = false
         set(value) = change(field != value) { field = value }
 
-    /**
-     * When you go home, Android 17 forgets the wallpaper until the app has slid away, unless the home screen is Google's
-     * own: a quarter of a second of black. It doesn't forget a wallpaper that was already on. So while this is true the
-     * bottom lines ask for the wallpaper too, also in apps. That costs nothing: a still picture is not drawn again, and
-     * Android skips what is completely behind something else. For a moving wallpaper it stays false: that would keep
-     * moving behind every app.
-     */
-    var keepWallpaper = false
-        set(value) = change(field != value) { field = value }
+    /** True when our own home screen exists, so going home goes there. */
+    var ready = false
 
     /** The bottom lines set this while they run, to hear about it. */
     var changed: (() -> Unit)? by mutableStateOf(null)

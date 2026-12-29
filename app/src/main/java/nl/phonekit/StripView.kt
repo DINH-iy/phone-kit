@@ -23,7 +23,9 @@ enum class Edge { BOTTOM, LEFT, RIGHT }
 
 /** The clear strip with three buttons. */
 @SuppressLint("ViewConstructor")
-class StripView(context: Context, private val overflow: GlowView, private val press: (Key) -> Unit) : ViewGroup(context) {
+class StripView(
+    context: Context, private val overflow: GlowView, private val press: (Key) -> Unit, private val touched: (Boolean) -> Unit,
+) : ViewGroup(context) {
     private val dp = resources.displayMetrics.density
     private val painter = KeyPainter(dp)
     private val covers = List(CoverView.LAYERS) { CoverView(context, it) }
@@ -139,6 +141,7 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                touched(true)
                 release(animate = false)
                 finger = e.getPointerId(0)
                 startX = e.x
@@ -151,8 +154,12 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
             MotionEvent.ACTION_UP -> {
                 follow(e) // When the phone is busy, the last part of a quick swipe can arrive only here.
                 release(animate = true)
+                touched(false)
             }
-            MotionEvent.ACTION_CANCEL -> release(animate = true)
+            MotionEvent.ACTION_CANCEL -> {
+                release(animate = true)
+                touched(false)
+            }
         }
         return true
     }
