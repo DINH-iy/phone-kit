@@ -322,8 +322,7 @@ class EdgePanel(private val service: AccessibilityService) {
         val m = windows.maximumWindowMetrics
         val camera = m.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout())
         val hidden = if (look.right) camera.right - (m.bounds.right - free.right) else camera.left - free.left
-        val middle = handleTop(look) + handleHeight() / 2 - free.top
-        val p = PanelView(service, this, Kit(service), look, blur, free, whole(), max(0, hidden), middle, pane)
+        val p = PanelView(service, this, Kit(service), look, blur, free, whole(), max(0, hidden), pane)
         p.shown = shown
         if (add(p, panelParams(p))) panel = p
     }
@@ -558,7 +557,7 @@ class HandleView(c: Context, private val host: EdgePanel) : View(c) {
 @SuppressLint("ViewConstructor")
 class PanelView(
     c: Context, private val host: EdgePanel, private val kit: Kit, private val look: EdgeLook,
-    private val blur: Boolean, free: Rect, whole: Rect, private val camera: Int, private val handle: Int, pane: Pane,
+    private val blur: Boolean, free: Rect, whole: Rect, private val camera: Int, pane: Pane,
 ) : FrameLayout(c) {
     private val across = free.width()
     private val room = free.height()
@@ -607,10 +606,12 @@ class PanelView(
         fill()
     }
 
-    private fun show(p: Pane) {
-        if (p == pane) return closeMenu()
+    private fun show(p: Pane, t: Tool = tool) {
+        if (p == pane && t == tool) return closeMenu()
         pane = p
+        tool = t
         context.pane = p
+        context.tool = t
         fill()
         host.switched(this)
     }
@@ -637,20 +638,18 @@ class PanelView(
         val inside = FrameLayout(context).shape(if (blur) kit.panel else kit.panel or (0xFF shl 24), CORNER, out)
         inside.keepTouches()
         if (look.right) inside.setPadding(0, 0, camera, 0) else inside.setPadding(camera, 0, 0, 0)
-        val small = !choosing && pane != Pane.TOOLS
-        val high = if (small) WRAP_CONTENT else MATCH_PARENT
-        inside.addView(content(), LayoutParams(MATCH_PARENT, high))
-        sheet.addView(inside, LayoutParams(MATCH_PARENT, high))
+        inside.addView(content())
+        sheet.addView(inside)
 
-        sheet.layoutParams = LayoutParams(wide + camera, if (small) WRAP_CONTENT else tall, Gravity.BOTTOM or side)
-            .apply { setMargins(0, room - tall - below, 0, below) }
+        // Always the same height, so nothing jumps when you change to another panel.
+        sheet.layoutParams = LayoutParams(wide + camera, tall, Gravity.BOTTOM or side).apply { bottomMargin = below }
         place()
     }
 
     private fun content(): View {
         if (choosing) return ChooseApps(context, kit) { choose(false) }
         val all = FrameLayout(context)
-        val underDots = LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(52f) }
+        val underDots = LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = px(52f) }
         when (pane) {
             Pane.APPS -> all.addView(AppsPane(context, kit, host::start) { choose(true) }, underDots)
             Pane.QUICK -> all.addView(QuickPane(context, kit, host), underDots)
@@ -658,10 +657,9 @@ class PanelView(
         }
         val dots = "M10.1 5.5a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0ZM10.1 12a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z" +
             "M10.1 18.5a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z"
-        val spoken = if (pane == Pane.TOOLS) "Choose tool or panel" else "Choose panel"
-        val more = DrawingView(context, dots, 24f, 0f, kit.text, filled = true).button(spoken) { openMenu() }
-        val at = if (pane == Pane.TOOLS) side else Gravity.CENTER_HORIZONTAL
-        all.addView(more, LayoutParams(px(48f), px(48f), at).apply { setMargins(px(6f), px(4f), px(6f), 0) })
+        val more = DrawingView(context, dots, 24f, 0f, kit.text, filled = true).button("Choose tool or panel") { openMenu() }
+        // In the middle of the narrow panels, and at the same place in the wide one.
+        all.addView(more, LayoutParams(px(48f), px(48f), side).apply { setMargins(px(18f), px(4f), px(18f), 0) })
         return all
     }
 
@@ -679,54 +677,37 @@ class PanelView(
 
     // ---- The three dots ----
 
-    /** The other panels come out next to a small panel. In the tools panel they are below the tools, in one list. */
+    /** All tools and the other panels in one list. It is the same in every panel. */
     private fun openMenu() {
-        val all = FrameLayout(context)
-        all.addView(View(context).button("Close menu") { closeMenu() })
-        val card = if (pane == Pane.TOOLS) toolMenu() else switcher()
-        card.elevation = px(8f).toFloat()
-        card.keepTouches()
-        all.addView(card, if (pane == Pane.TOOLS) LayoutParams(px(212f), WRAP_CONTENT, side).apply {
-            setMargins(px(8f) + camera, room - tall - below + px(8f), px(8f) + camera, px(8f))
-        } else LayoutParams(px(48f), WRAP_CONTENT, side).apply {
-            val next = wide() + px(10f)
-            setMargins(next, min(sheet.top - this@PanelView.paddingTop, room - px(152f)), next, 0)
-        })
-        card.alpha = 0f
-        card.translationX = px(if (look.right) 24f else -24f).toFloat()
-        card.animate().alpha(1f).translationX(0f).duration = 150
-        addView(all)
-        menu = all
-    }
-
-    private fun switcher(): View {
-        val keys = Stack(context, 4f)
-        keys.accessibilityPaneTitle = "Choose panel"
-        for (p in Pane.entries) {
-            val on = p == pane
-            val key = DrawingView(context, p.drawing, 24f, 1.7f, if (on) kit.onAccent else kit.text)
-            key.isSelected = on
-            keys.put(key.shape(if (on) kit.accent else 0, 24f).button(p.label) { show(p) }, px(48f), px(48f))
-        }
-        return keys.shape(kit.tile, 24f)
-    }
-
-    private fun toolMenu(): View {
         val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         list.setPadding(px(8f), px(8f), px(8f), px(8f))
         for (t in Tool.entries) if (t in look.tools) {
-            list.addView(row(t.label, if (t == tool) "M5 12.5l4.5 4.5L19 7.5" else null, on = t == tool) { pick(t) })
+            list.addView(row(t.label, null, on = pane == Pane.TOOLS && t == tool) { show(Pane.TOOLS, t) })
         }
         list.addView(View(context).apply { setBackgroundColor(kit.border) }, LinearLayout.LayoutParams(MATCH_PARENT, px(1f)).apply {
             setMargins(px(16f), px(8f), px(16f), px(8f))
         })
-        for (p in Pane.entries) if (p != Pane.TOOLS) list.addView(row(p.label, p.drawing, on = false) { show(p) })
-        // On its side the phone is too low for all of them.
-        val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(list) }
-        scroll.accessibilityPaneTitle = "Choose tool or panel"
-        return scroll.shape(kit.tile, CORNER)
+        for (p in Pane.entries) if (p != Pane.TOOLS) list.addView(row(p.label, p.drawing, on = p == pane) { show(p) })
+
+        // On its side the phone is too low for all of them. Then it scrolls.
+        val card = ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(list) }
+        card.accessibilityPaneTitle = "Choose tool or panel"
+        card.shape(kit.tile, CORNER).elevation = px(8f).toFloat()
+        card.keepTouches()
+        card.alpha = 0f
+        card.translationX = px(if (look.right) 24f else -24f).toFloat()
+        card.animate().alpha(1f).translationX(0f).duration = 150
+
+        val all = FrameLayout(context)
+        all.addView(View(context).button("Close menu") { closeMenu() })
+        all.addView(card, LayoutParams(px(212f), WRAP_CONTENT, side).apply {
+            setMargins(px(8f) + camera, room - tall - below + px(8f), px(8f) + camera, px(8f))
+        })
+        addView(all)
+        menu = all
     }
 
+    /** The one that is [on] now has a check instead of its [drawing]. */
     private fun row(label: String, drawing: String?, on: Boolean, press: () -> Unit): View {
         val row = LinearLayout(context)
         row.gravity = Gravity.CENTER_VERTICAL
@@ -736,7 +717,8 @@ class PanelView(
         val words = EdgeLabel(context, label, 17f, 22f, if (on) 600 else 500, color)
         words.gravity = Gravity.LEFT
         row.addView(words, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        if (drawing != null) row.addView(DrawingView(context, drawing, 22f, if (on) 2f else 1.7f, color), px(22f), px(22f))
+        val picture = if (on) "M5 12.5l4.5 4.5L19 7.5" else drawing
+        if (picture != null) row.addView(DrawingView(context, picture, 22f, if (on) 2f else 1.7f, color), px(22f), px(22f))
         row.isSelected = on
         return row.button(label, press)
     }
@@ -756,20 +738,6 @@ class PanelView(
             bottomMargin = room * 139 / 867
         })
         note.postDelayed({ removeView(note) }, 1500)
-    }
-
-    private fun pick(t: Tool) {
-        tool = t
-        context.tool = t
-        fill()
-    }
-
-    /** A panel that is not as high as the screen comes out next to the [handle]. */
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        super.onLayout(changed, l, t, r, b)
-        val highest = paddingTop + room - tall - below
-        val lowest = paddingTop + room - below - sheet.height
-        sheet.offsetTopAndBottom((paddingTop + handle - sheet.height / 2).coerceIn(highest, max(highest, lowest)) - sheet.top)
     }
 
     // ---- Sliding ----
@@ -870,8 +838,7 @@ class PanelView(
 
 /** Four buttons for things you do often. */
 @SuppressLint("ViewConstructor")
-class QuickPane(c: Context, private val kit: Kit, host: EdgePanel) : ScrollView(c) {
-    private val list = Stack(c, 14f).apply { setPadding(0, px(4f), 0, px(20f)) }
+class QuickPane(c: Context, private val kit: Kit, host: EdgePanel) : ListPane(c, 14f) {
     private val light = add("Flashlight", "M8 3.5h8v3L14 10v9a1.5 1.5 0 0 1-1.5 1.5h-1A1.5 1.5 0 0 1 10 19v-9L8 6.5zM8 6.7h8M12 12.5v2") { torch.switch() }
     private val torch: Torch = Torch(c) { on, free ->
         light.getChildAt(0).shape(if (on) kit.accent else kit.onPanel, 24f)
@@ -881,8 +848,6 @@ class QuickPane(c: Context, private val kit: Kit, host: EdgePanel) : ScrollView(
     }
 
     init {
-        isVerticalScrollBarEnabled = false
-        addView(list)
         add("Sound", "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11") { host.sound() }
         add(
             "Screenshot", "M10.5 8.5H13.5A2 2 0 0 1 15.5 10.5V13.5A2 2 0 0 1 13.5 15.5H10.5A2 2 0 0 1 8.5 13.5V10.5A2 2 0 0 1 10.5 8.5Z" +
