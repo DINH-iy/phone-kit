@@ -97,7 +97,7 @@ fun Title(name: String, back: () -> Unit) = Row(Modifier.padding(start = 10.dp, 
 }
 
 @Composable
-fun ButtonsScreen(back: () -> Unit) {
+fun ButtonsScreen(clearAll: Boolean, setClearAll: (Boolean) -> Unit, back: () -> Unit) {
     val context = LocalContext.current
     val kit = LocalKit.current
     var look by remember { mutableStateOf(Store.load(context)) }
@@ -130,6 +130,7 @@ fun ButtonsScreen(back: () -> Unit) {
                 SwitchRow("Swap recents and back", look.swap) { set(look.copy(swap = it)) }
                 SwitchRow("Glow", look.glow) { set(look.copy(glow = it)) }
                 SwitchRow("Vibration", look.buzz) { set(look.copy(buzz = it)) }
+                SwitchRow("Clear all in recent apps", clearAll, setClearAll)
             }
         }
     }
