@@ -319,6 +319,7 @@ class StripService : AccessibilityService() {
         p.gravity = Gravity.TOP or Gravity.LEFT
         p.fitInsetsTypes = 0
         p.layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        p.alpha = 0f // Otherwise every touch counts as partly covered, and banking apps can refuse those.
         p.title = "Phone Kit bar check"
         val wm = context.getSystemService(WindowManager::class.java)
         wm.addView(view, p)
