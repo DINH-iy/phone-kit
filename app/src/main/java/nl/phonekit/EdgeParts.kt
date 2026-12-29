@@ -76,6 +76,8 @@ open class Stack(c: Context, gap: Float) : LinearLayout(c) {
 fun <T : View> T.button(spoken: String? = null, press: () -> Unit): T {
     if (spoken != null) contentDescription = spoken
     setOnClickListener { press() }
+    // These windows never get keys. After using a keyboard Android would still draw a grey focus mark here.
+    defaultFocusHighlightEnabled = false
     accessibilityDelegate = object : View.AccessibilityDelegate() {
         override fun onInitializeAccessibilityNodeInfo(v: View, info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(v, info)
