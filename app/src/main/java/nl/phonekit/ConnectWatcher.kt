@@ -351,9 +351,12 @@ object ConnectWatcher {
         covered = false
         if (new.any { it != row().lastOrNull() }) scope?.launch {
             delay(LATE)
-            val front = withContext(Dispatchers.IO) { OpenApps.look(c) }?.front
             val app = row().lastOrNull() ?: return@launch
-            if (front != app.component.packageName && new.any { it.component.packageName == front } && free(c)) start(c, app)
+            val now = withContext(Dispatchers.IO) { OpenApps.look(c) }
+            // When Phone Kit may not see it, starting the app once more is harmless: in front already, it stays as it is.
+            val again = if (now == null) !HomeFront.visible
+            else now.front != app.component.packageName && new.any { it.component.packageName == now.front }
+            if (again && free(c)) start(c, app)
         }
     }
 
