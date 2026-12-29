@@ -56,7 +56,8 @@ class CompassTool(c: Context, private val kit: Kit, private val host: EdgePanel)
     private val eight = Eight(c, kit)
     private val note = EdgeLabel(c, "", 14f, 19f, 500, kit.text)
     private val place = PlaceView(c, kit, host)
-    private val quality = EdgeLabel(c, "", 19f, 26f, 600, kit.text)
+    private val quality = Stack(c, 0f)
+    private val score = EdgeLabel(c, "", 22f, 30f, 600, kit.text)
     private val key = EdgeLabel(c, "Calibrate", 16f, 22f, 600, kit.text)
     private val spot = Spot(c, ::moved)
 
@@ -85,7 +86,9 @@ class CompassTool(c: Context, private val kit: Kit, private val host: EdgePanel)
         note.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         middle.addView(note, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
         addView(middle, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        quality.setPadding(0, px(8f), 0, 0)
+        quality.setPadding(0, px(16f), 0, 0)
+        quality.put(EdgeLabel(c, "Accuracy", 13f, 18f, 500, Kit.fade(kit.text, .7f)).oneLine(142f))
+        quality.put(score)
         val low = FrameLayout(c)
         low.addView(place, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
         low.addView(quality, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
@@ -151,7 +154,9 @@ class CompassTool(c: Context, private val kit: Kit, private val host: EdgePanel)
             good || fair -> ""
             else -> "Not accurate now. Press Calibrate."
         })
-        if (calibrating) write(quality, "Accuracy: " + if (magnet) "bad" else if (good) "good" else if (fair) "fair" else "low")
+        if (!calibrating) return
+        write(score, if (magnet) "Bad" else if (good) "Good" else if (fair) "Fair" else "Low")
+        score.setTextColor(if (good && !magnet) kit.accent else kit.text)
     }
 
     private fun write(label: EdgeLabel, words: String) {
