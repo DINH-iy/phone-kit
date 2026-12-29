@@ -1,24 +1,26 @@
 # Phone Kit: open points
 
-Last updated: 29 December 2026, 18:30
+Last updated: 29 December 2026, 19:45
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
 
 ## 1. Being worked on now
 
-- [ ] **Google's buttons flash when a picture goes full screen** (WhatsApp).
-  Three causes found, the fix is built, testing it now.
-- [ ] **Google's buttons show when you open the camera from the lock screen.**
 - [ ] **Open on connect: more than one app per connection.** An app that is already open is left alone, also when it is set for both Bluetooth and Android Auto.
-  Built, testing it now.
+  It is on the Pixel, the last tests on the test phone are still running.
 
-On the Pixel since 29 December 2026, 18:23:
+On the Pixel since 29 December 2026, 19:40:
 
-- [x] **New home screen.** No automatic folders any more. Widgets, hold to move, remove and uninstall, folder names and colours, page cards, plain dots, weather you can press. Switch it on: Phone Kit > Home screen.
-- [x] **Your own quick buttons** in the side panel, instead of the fixed four with Lock.
-- [x] **Clear all** has the style of Google's two buttons, is a bit smaller, and is not there when there is nothing to clear.
-- [x] **No side panel bar and no lines on the charging clock** and other screen savers.
+- [x] **Search bar and weather are widgets now.** Hold them to move, resize or remove them. The weather page on the left can go too. You get them back with Widgets > Phone Kit.
+- [x] **Apps button** next to Widgets: tick the apps you want on that page.
+- [x] **Original icons** everywhere. Hold an app > Change icon to choose something else for that app.
+- [x] **No text any more about where the weather comes from.** It is still in the licences file of the project.
+- [x] **Clear all** has exactly the colour, see-through level and letters of Google's two buttons.
+- [x] **A short vibration when you swipe the side panel.** With a switch: Phone Kit > Edge Panel > Vibration.
+- [x] **Google's buttons no longer flash when a picture goes full screen** (WhatsApp).
+- [x] **The lines are also there in the camera from the lock screen, during a call on the lock screen and on the PIN screen.** There you saw Google's buttons before.
+- [x] **Google's buttons no longer stay after unlocking**, when you had locked the phone within 3 seconds after opening Android's Settings.
 
 ## 2. To build later
 
@@ -47,7 +49,9 @@ On the Pixel since 29 December 2026, 18:23:
 These were only tested on the test phone on the computer.
 
 - [ ] **The new home screen** in daily use: widgets, folders, moving apps.
-- [ ] **Clear all** in recent apps, in the new style.
+- [ ] **Clear all** next to Google's two buttons: is it really the same now?
+- [ ] **A picture in WhatsApp** to full screen and back.
+- [ ] **The camera from the lock screen.**
 - [ ] **Open on connect** with a real car and a real Bluetooth device.
 - [ ] **Restarting the phone** with everything switched on.
 - [ ] **Battery use** after a full day.
@@ -67,6 +71,8 @@ These can't be solved, only made less visible.
 - **Folders on Google's home screen** can't be changed by another app. That is why Phone Kit has its own home screen.
 - **Weather straight from KNMI** isn't practical: they give large files for the whole country. Phone Kit does use KNMI's forecast, but gets it through Open-Meteo.com.
 - **Clear all** needs its own permission, because it has to read the recent apps screen. It ignores every other screen, and it is off until you switch it on.
+
+- **Recent apps right after a change between dark and light** can stay empty once, with Phone Kit as the home app. That is Google's own recent apps screen, it also happens with all other parts of Phone Kit switched off. Open it again and it is fine.
 
 ## 6. Cleaning up
 
