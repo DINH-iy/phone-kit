@@ -49,7 +49,6 @@ class StripService : AccessibilityService() {
     private var stripOn = true
     private var barVisible = true
     private var screenOn = false
-    private var screenOnSince = 0L
     private var blurOn = true
     private var googleMargin = 0
 
@@ -60,7 +59,7 @@ class StripService : AccessibilityService() {
         if (running) return
         windows = getSystemService(WindowManager::class.java)
         glow = GlowView(this)
-        strip = StripView(this, glow, ::press)
+        strip = StripView(this, glow, ::press, ::touchedOutside)
         googleMargin = findGoogleMargin()
         blurOn = windows.isCrossWindowBlurEnabled
         place = findBar()
@@ -230,22 +229,43 @@ class StripService : AccessibilityService() {
         updateVisible()
     }
 
-    private val lockCheck = Runnable { updateVisible() }
+    /** Only asks the one thing that can have changed. The screen going off is always told in time. */
+    private val lockCheck = Runnable { if (locked()) checkLockSoon() else updateVisible() }
+
+    private fun checkLockSoon() {
+        strip.removeCallbacks(lockCheck)
+        strip.postDelayed(lockCheck, if (SystemClock.uptimeMillis() - unlockSoonSince < 15_000) 16 else 250)
+    }
+
+    private fun locked() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    /** The strip is ready behind the scenes: invisible, and touches go through it. */
+    private var waiting = false
+
+    /** When something last happened after which the phone may be unlocked at any moment. */
+    private var unlockSoonSince = 0L
 
     /**
      * Android tells apps half a second or more too late that the phone was unlocked, and Google's buttons would
-     * be seen until then. So while the lock screen is lit, this looks for itself whether it is still there.
+     * be seen until then. So while the lock screen is lit, this looks for itself whether it is still there: at every
+     * frame after the screen went on or was touched, and less often when nothing happens. Building the strip takes a
+     * few frames too, so it already waits on the lock screen and only has to appear.
      */
     private fun updateVisible() {
-        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        val locked = locked()
         val lit = display().state == Display.STATE_ON
-        val now = SystemClock.uptimeMillis()
-        if (lit && !screenOn) screenOnSince = now
+        if (lit && !screenOn) unlockSoonSince = SystemClock.uptimeMillis()
         screenOn = lit
-        strip.removeCallbacks(lockCheck)
-        if (stripOn && locked && lit) strip.postDelayed(lockCheck, if (now - screenOnSince < 15_000) 50 else 250)
+        val wait = stripOn && locked && lit
+        if (wait) checkLockSoon() else strip.removeCallbacks(lockCheck)
         val show = stripOn && place != null && barVisible && screenOn && !locked
-        strip.visibility = if (show) View.VISIBLE else View.GONE
+        if (wait != waiting) {
+            waiting = wait
+            strip.importantForAccessibility =
+                if (wait) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            place?.let { windows.updateViewLayout(strip, stripParams(it)) }
+        }
+        strip.visibility = if (show || wait) View.VISIBLE else View.GONE
         if (!show) glow.visibility = View.INVISIBLE
     }
 
@@ -320,7 +340,17 @@ class StripService : AccessibilityService() {
 
     private fun dp(v: Float) = Math.round(v * resources.displayMetrics.density)
 
-    private fun stripParams(p: Place) = params(p.edge, p.size, 0, TOUCHABLE, PixelFormat.TRANSLUCENT, "Phone Kit strip")
+    private fun stripParams(p: Place): LayoutParams {
+        val flags = if (waiting) UNTOUCHABLE or LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH else TOUCHABLE
+        return params(p.edge, p.size, 0, flags, PixelFormat.TRANSLUCENT, "Phone Kit strip").apply { if (waiting) alpha = 0f }
+    }
+
+    /** The lock screen was touched somewhere. Android doesn't tell where. */
+    private fun touchedOutside() {
+        if (!waiting) return
+        unlockSoonSince = SystemClock.uptimeMillis()
+        checkLockSoon()
+    }
     private fun glowParams(p: Place) =
         params(p.edge, dp(GlowView.OUT), p.size, UNTOUCHABLE, PixelFormat.TRANSLUCENT, "Phone Kit glow")
 
@@ -346,7 +376,7 @@ class StripService : AccessibilityService() {
 
     /** For checking from the computer: adb shell dumpsys activity service nl.phonekit/.StripService */
     override fun dump(fd: FileDescriptor?, out: PrintWriter, args: Array<out String>?) {
-        out.println("strip=$stripOn place=$place barVisible=$barVisible blur=$blurOn probe=${probe != null} googleMargin=$googleMargin keyboards=${severalKeyboards()} screenOn=$screenOn")
+        out.println("strip=$stripOn place=$place barVisible=$barVisible blur=$blurOn probe=${probe != null} googleMargin=$googleMargin keyboards=${severalKeyboards()} screenOn=$screenOn waiting=$waiting")
     }
 
     private companion object {
