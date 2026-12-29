@@ -121,6 +121,12 @@ object EdgeStore {
         get() = prefs(this).getString("apps", null)?.split(' ')?.filter { it.isNotEmpty() }
         set(v) = prefs(this).edit().putString("apps", v?.joinToString(" ")).apply()
 
+    /** The quick buttons, as the names of [Quick]. */
+    var Context.quickButtons: List<String>
+        get() = prefs(this).getString("quick", null)?.split(' ')?.filter { it.isNotEmpty() }
+            ?: listOf(Quick.FLASHLIGHT, Quick.SOUND, Quick.SCREENSHOT, Quick.LOCK).map { it.name }
+        set(v) = prefs(this).edit().putString("quick", v.joinToString(" ")).apply()
+
     /**
      * How many pixels are in one centimetre. 63 dp until the ruler is calibrated. It is kept as a part of the screen
      * width, so it stays right when the display size or the resolution is changed in Android's settings.

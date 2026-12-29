@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -22,7 +23,6 @@ import android.view.ViewOutlineProvider
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.graphics.PathParser
 import kotlin.math.roundToInt
@@ -73,19 +73,6 @@ open class Stack(c: Context, gap: Float) : LinearLayout(c) {
         addView(v, LayoutParams(width, height).apply { if (childCount > 0) topMargin = space })
 }
 
-/** The inside of a narrow panel: what is in the [list] stands in the middle, and scrolls when there is no room for it. */
-open class ListPane(c: Context, gap: Float) : ScrollView(c) {
-    protected val list = Stack(c, gap).apply { setPadding(0, px(12f), 0, px(12f)) }
-
-    init {
-        isVerticalScrollBarEnabled = false
-        isFillViewport = true
-        isVerticalFadingEdgeEnabled = true
-        setFadingEdgeLength(px(24f))
-        addView(list)
-    }
-}
-
 /** Turns a view into a button, also for TalkBack. Without [spoken] it says the words that are on it. */
 fun <T : View> T.button(spoken: String? = null, press: () -> Unit): T {
     if (spoken != null) contentDescription = spoken
@@ -126,16 +113,25 @@ fun <T : View> T.shape(color: Int, corner: Float, out: Float = 0f): T {
 
 /** A line drawing from the design in the middle of a view, on a 24 x 24 grid. [size] and [line] are as in the design. */
 @SuppressLint("ViewConstructor")
-class DrawingView(
+open class DrawingView(
     c: Context, drawing: String, private val size: Float, line: Float, color: Int, filled: Boolean = false,
 ) : View(c) {
-    private val path = PathParser.createPathFromPathData(drawing)
+    private var path = Path()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
-        style = if (filled) Paint.Style.FILL else Paint.Style.STROKE
         strokeWidth = line
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
+    }
+
+    init {
+        draw(drawing, filled)
+    }
+
+    fun draw(drawing: String, filled: Boolean = false) {
+        path = PathParser.createPathFromPathData(drawing)
+        paint.style = if (filled) Paint.Style.FILL else Paint.Style.STROKE
+        invalidate()
     }
 
     fun color(color: Int) {
