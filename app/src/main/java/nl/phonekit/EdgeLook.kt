@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import kotlin.math.roundToInt
 
-/** The three panels behind the handle, with their drawings for the switcher. */
+/** The three panels behind the handle, with their drawings for the menu that changes between them. */
 enum class Pane(val label: String, val drawing: String) {
     APPS(
         "Apps", "M6 4H8.5A2 2 0 0 1 10.5 6V8.5A2 2 0 0 1 8.5 10.5H6A2 2 0 0 1 4 8.5V6A2 2 0 0 1 6 4Z" +

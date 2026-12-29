@@ -72,7 +72,7 @@ class AppCell(c: Context, private val kit: Kit) : Stack(c, 8f) {
 /** The apps that were put in the panel, with a plus below them to change which ones. */
 @SuppressLint("ViewConstructor")
 class AppsPane(c: Context, private val kit: Kit, private val open: (AppCell) -> Unit, change: () -> Unit) : ScrollView(c) {
-    private val list = Stack(c, 10f).apply { setPadding(0, px(20f), 0, px(20f)) }
+    private val list = Stack(c, 10f).apply { setPadding(0, px(4f), 0, px(20f)) }
     private val plus = DrawingView(c, "M12 4.5v15M4.5 12h15", 26f, 2f, kit.text).button("Add or remove apps", change)
     private var scope: CoroutineScope? = null
 
