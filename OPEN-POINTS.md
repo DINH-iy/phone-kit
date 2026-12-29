@@ -29,6 +29,11 @@ Last updated: 29 December 2026, 18:05
   Needs permission for your exact location. The app now only knows roughly where you are, for the weather. It will only ask when you use this.
 - [ ] **True north.** The compass shows magnetic north, which is a few degrees off here. With the location this can be corrected.
 
+### Torch
+- [ ] **Brightness levels, in the style of the S22.** A big round button with rings of dots around it: the more rings are coloured, the brighter the light. Plus and minus below it.
+  First check how many levels the light of the Pixel has. Without levels, plus and minus stay hidden.
+- [ ] **SOS button** at the bottom: the light blinks SOS (three short, three long, three short) and the rings of dots pulse along. It stops with another tap and when the panel closes.
+
 ### Home screen
 - [ ] **Picture widget** from 1x1 to 5x5 that shows one still picture (from the first plan).
 - [ ] **"Wallpaper" and "Themes" open the same page of Google.** Give Themes its own use, or take it away.
