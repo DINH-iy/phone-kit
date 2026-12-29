@@ -7,6 +7,8 @@
     <!-- Only for the weather. The place is only asked for while the home screen is open. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- To notice that a device you chose connects. Asked when you add one. It gives no location and no searching. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <!-- Google's button bar is part of this app. Only used to look up where it puts its buttons. -->
     <queries>
@@ -16,6 +18,8 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- To ask Android Auto whether it is running. -->
+        <provider android:authorities="androidx.car.app.connection" />
         <!-- To see if there is more than one keyboard: then Google's bar has an extra button. -->
         <intent>
             <action android:name="android.view.InputMethod" />

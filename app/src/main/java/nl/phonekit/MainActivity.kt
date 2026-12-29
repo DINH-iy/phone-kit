@@ -15,7 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 
-private enum class Page { KIT, BUTTONS, SETUP }
+private enum class Page { KIT, BUTTONS, CONNECT, SETUP }
 
 class MainActivity : ComponentActivity() {
     private var access by mutableStateOf(false)
@@ -35,8 +35,12 @@ class MainActivity : ComponentActivity() {
                 val kitPage = { page = Page.KIT }
                 BackHandler(page != Page.KIT && page != first, kitPage)
                 when (page) {
-                    Page.KIT -> KitScreen(access, back = ::finish, buttons = { page = Page.BUTTONS }, permissions = { page = Page.SETUP })
+                    Page.KIT -> KitScreen(
+                        access, back = ::finish, buttons = { page = Page.BUTTONS }, connect = { page = Page.CONNECT },
+                        permissions = { page = Page.SETUP },
+                    )
                     Page.BUTTONS -> ButtonsScreen(clearAll, ::switchClearAll, kitPage)
+                    Page.CONNECT -> ConnectScreen(kitPage)
                     Page.SETUP -> SetupScreen(
                         access, onTop,
                         allowAccess = { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },

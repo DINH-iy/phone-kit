@@ -101,6 +101,7 @@ class StripService : AccessibilityService() {
         if (running) {
             running = false
             HomeFront.changed = null
+            ConnectWatcher.stop()
             Store.prefs(this).unregisterOnSharedPreferenceChangeListener(lookChanged)
             parts.unregisterOnSharedPreferenceChangeListener(partsChanged)
             unregisterReceiver(power)
@@ -210,6 +211,7 @@ class StripService : AccessibilityService() {
         // Without our lines the home screen has to leave Google's bar alone.
         HomeFront.changed = if (stripOn) ::homeChanged else null
         updateVisible()
+        if (Switches.on(this, Part.CONNECT)) ConnectWatcher.start(this) else ConnectWatcher.stop()
     }
 
     /**

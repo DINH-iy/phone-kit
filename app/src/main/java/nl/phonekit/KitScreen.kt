@@ -24,7 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /** The parts of Phone Kit that can be switched off on the Phone Kit page. */
-enum class Part { STRIP, WEATHER }
+enum class Part { STRIP, WEATHER, CONNECT }
 
 /** Which parts are on. Like [Store], it can be read before the first unlock after a restart. */
 object Switches {
@@ -37,7 +37,7 @@ object Switches {
 
 /** The page with all parts of Phone Kit: a tap opens the settings of a part, the switch turns it on or off. */
 @Composable
-fun KitScreen(access: Boolean, back: () -> Unit, buttons: () -> Unit, permissions: () -> Unit) {
+fun KitScreen(access: Boolean, back: () -> Unit, buttons: () -> Unit, connect: () -> Unit, permissions: () -> Unit) {
     val kit = LocalKit.current
     Column(Modifier.page().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Title("Phone Kit", back)
@@ -45,6 +45,11 @@ fun KitScreen(access: Boolean, back: () -> Unit, buttons: () -> Unit, permission
             HomeRow()
             PartRow(Part.STRIP, "Swipe strip", "M3 12h2.8M10.6 12h2.8M18.2 12h2.8", access, permissions, buttons)
             WeatherRow(permissions)
+            PartRow(
+                Part.CONNECT, "Open on connect",
+                "M4 5.5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM16 9.5a4 4 0 0 1 0 5M18.5 7a8 8 0 0 1 0 10",
+                access, permissions, connect,
+            )
             Card(Modifier.padding(top = 4.dp).heightIn(min = 76.dp)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
