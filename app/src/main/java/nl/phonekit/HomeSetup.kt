@@ -21,13 +21,25 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 @Composable
 fun HomeAppPermission() {
     val c = LocalContext.current
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
+    val asked = remember { longArrayOf(0) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (!isHomeApp(c) && silent(asked)) c.startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+    }
     Permission(
         "Home app", "Opens Phone Kit when you go home.",
         "M4 11l8-7 8 7v7.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM9.5 20.5v-6h5v6",
         checkedOnReturn { isHomeApp(c) },
-    ) { ask.launch(c.getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_HOME)) }
+    ) {
+        asked[0] = SystemClock.uptimeMillis()
+        ask.launch(c.getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_HOME))
+    }
 }
+
+/**
+ * After saying no twice Android stops asking. An answer this quick was not given by a person, so then the phone's own
+ * settings are the only way.
+ */
+private fun silent(asked: LongArray) = SystemClock.uptimeMillis() - asked[0] < 400
 
 @Composable
 fun PlacePermission() {
@@ -52,15 +64,13 @@ private fun checkedOnReturn(look: () -> Boolean): Boolean {
     return now
 }
 
-/** Asks for the rough location. After saying no twice Android stops asking, and then this opens the phone's own settings. */
+/** Asks for the rough location. */
 @Composable
 fun askForPlace(): () -> Unit {
     val c = LocalContext.current
     val asked = remember { longArrayOf(0) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
-        // An answer this quick was not given by a person.
-        val silent = SystemClock.uptimeMillis() - asked[0] < 400
-        if (!yes && silent) c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}")))
+        if (!yes && silent(asked)) c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}")))
     }
     return {
         asked[0] = SystemClock.uptimeMillis()

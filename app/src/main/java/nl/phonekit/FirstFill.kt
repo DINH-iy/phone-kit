@@ -108,15 +108,15 @@ class FirstFill(private val c: Context, private val apps: List<App>) {
                 ApplicationInfo.CATEGORY_SOCIAL,
             ),
             Slot(
-                "Home control", "chromecast.app philips.lighting signify ikea tado smartthings sonos toon homewizard " +
+                "Home control", "chromecast.app philips.lighting signify ikea tado smartthings sonos mytoon homewizard " +
                     "homeassistant tuya smartlife roborock dreame ecovacs lgeha ringapp eufy resideo miele homeconnect",
             ),
             Slot(null, "password bitwarden lastpass keepass dashlane proton.android.pass"),
             Slot(null, "nl.nos nunl nu.nl telegraaf volkskrant nrc rtlnieuws magazines", ApplicationInfo.CATEGORY_NEWS),
             Slot(null, "contacts"),
             Slot(
-                "Series", "netflix primevideo avod disney hbo wbd videoland uitzendinggemist npo ziggo viaplay skyshowtime plex " +
-                    "crunchyroll youtube cinema pathe",
+                "Series", "netflix primevideo avod disney com.hbo wbd videoland uitzendinggemist nl.npo ziggo viaplay skyshowtime plexapp " +
+                    "crunchyroll android.youtube cinema pathe",
                 ApplicationInfo.CATEGORY_VIDEO,
             ),
             Slot(TOOLS, "com.google.android com.android. calculator", ApplicationInfo.CATEGORY_PRODUCTIVITY),
@@ -124,8 +124,8 @@ class FirstFill(private val c: Context, private val apps: List<App>) {
                 "Werk", "outlook microsoft.teams slack us.zoom authenticator notion trello jira asana office.word office.excel " +
                     "office.powerpoint afas nmbrs dyflexis planday",
             ),
-            Slot("Sporten", "strava fitbit komoot garmin health fitness runkeeper polar zwift adidas nike sport hevy basicfit"),
-            Slot(null, "degiro bux traderepublic etoro coinbase bitvavo binance invest"),
+            Slot("Sporten", "strava fitbit komoot garmin health fitness runkeeper polar zwift adidas nike .sport hevy basicfit"),
+            Slot(null, "degiro getbux traderepublic etoro coinbase bitvavo binance invest"),
             Slot(null, "com.android.vending"),
             Slot("Games", "", ApplicationInfo.CATEGORY_GAME),
         )

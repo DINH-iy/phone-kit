@@ -51,12 +51,16 @@ class HomeView(private val state: HomeState) {
 
     /** Set by the screen. Animations started in here follow the "remove animations" setting. */
     lateinit var scope: CoroutineScope
+    /** Set by the screen. Stops typing, so the keyboard goes away and the cursor doesn't keep blinking. */
+    var stopTyping = {}
     private var moving: Job? = null
     private var growing: Job? = null
     private var talking: Job? = null
     private var from = 0
+    private var toward = 0f
 
-    val isMoving get() = moving?.isActive == true
+    /** Almost there doesn't count, so an app can be tapped right after a swipe. */
+    val isMoving get() = moving?.isActive == true && abs(at - from) > .03f
     private val last get() = (state.desk?.pages?.size ?: 1) - 1
 
     fun seen(c: Context) {
@@ -67,6 +71,7 @@ class HomeView(private val state: HomeState) {
 
     /** Another app is in front now, so nobody sees this happen. */
     fun left() {
+        stopTyping()
         query = ""
     }
 
@@ -75,18 +80,26 @@ class HomeView(private val state: HomeState) {
     fun grab() {
         moving?.cancel()
         from = at.roundToInt()
+        toward = 0f
     }
 
     /** [by] is a part of the page width. */
     fun drag(by: Float) {
         // Past the first and last page it only gives way a little.
         val out = at < 0f || at > last
+        if (by != 0f) toward = sign(by)
         at = (at + if (out) by / 3 else by).coerceIn(-.15f, last + .15f)
     }
 
-    /** [speed] is in pages per second. */
-    fun letGo(speed: Float) {
+    /** [measured] is in pages per second, [time] is how many milliseconds the finger was on the screen. */
+    fun letGo(measured: Float, time: Long) {
         val way = at - from
+        // When the phone is busy, only a few touches of a quick swipe arrive and the speed can't be measured well.
+        val speed = when {
+            sign(measured) == toward && measured != 0f -> measured
+            time < 250 -> way * 1000 / time.coerceAtLeast(16)
+            else -> 0f
+        }
         val to = when {
             abs(speed) > .6f -> if (way == 0f || sign(way) == sign(speed)) from + sign(speed).toInt() else from
             abs(way) > .4f -> from + sign(way).toInt()
@@ -112,6 +125,7 @@ class HomeView(private val state: HomeState) {
     }
 
     fun goHome(animate: Boolean) {
+        stopTyping()
         query = ""
         val home = state.desk?.homeIndex ?: return
         closeFolder(animate)

@@ -74,8 +74,11 @@ data class Report(val place: String, val now: Hour, val hours: List<Hour>, val d
  * and the last answer is over an hour old. The name of the place comes from a list inside the app.
  */
 object WeatherBox {
-    var report by mutableStateOf<Report?>(null)
-        private set
+    private var answer by mutableStateOf<Report?>(null)
+
+    /** Null when there is nothing about today any more, after days without internet. */
+    val report get() = answer?.takeIf { it.today() != null }
+
     /** The last answer as it was, with the time and place it was asked for. */
     private var last: JSONObject? = null
     private var loaded = false
@@ -90,7 +93,7 @@ object WeatherBox {
     fun load(c: Context) {
         if (loaded) return
         loaded = true
-        runCatching { JSONObject(String(file(c).readFully())).let { report = read(it); last = it } }
+        runCatching { JSONObject(String(file(c).readFully())).let { answer = read(it); last = it } }
     }
 
     /** Call when the home screen comes into view. */
@@ -105,7 +108,7 @@ object WeatherBox {
         job = MainScope().launch {
             val new = withContext(Dispatchers.IO) { runCatching { ask(app, old) }.getOrNull() } ?: return@launch
             last = new
-            report = read(new)
+            answer = read(new)
         }
     }
 

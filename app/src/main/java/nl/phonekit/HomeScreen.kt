@@ -3,20 +3,19 @@ package nl.phonekit
 import android.graphics.Rect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +27,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -46,7 +46,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
@@ -101,7 +104,11 @@ class Places(val width: Dp, val height: Dp) {
 @Composable
 fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView) {
     val scope = rememberCoroutineScope()
-    SideEffect { view.scope = scope }
+    val focus = LocalFocusManager.current
+    SideEffect {
+        view.scope = scope
+        view.stopTyping = { focus.clearFocus() }
+    }
     val desk = state.desk ?: return
     val window = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
@@ -111,7 +118,7 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView) {
 
     Box(Modifier.fillMaxSize()) {
         BlurredWallpaper(view) // First: it wipes whatever is drawn before it.
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - view.grow.value }.pageSwipes(view, desk.pages.size).hold { act.openSettings() }) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - view.grow.value }.pageSwipes(view, desk.pages.size, places.dock).hold { act.openSettings() }) {
             desk.pages.forEachIndexed { i, page ->
                 key(page.id) {
                     Box(
@@ -149,15 +156,45 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView) {
 
 /** Swiping goes one page at a time. The page follows the finger. */
 @Composable
-private fun Modifier.pageSwipes(view: HomeView, count: Int): Modifier {
+private fun Modifier.pageSwipes(view: HomeView, count: Int, dock: Dp): Modifier {
     val width = LocalWindowInfo.current.containerSize.width.toFloat()
-    val focus = LocalFocusManager.current
-    return draggable(
-        rememberDraggableState { view.drag(-it / width) }, Orientation.Horizontal,
-        startDragImmediately = view.isMoving,
-        onDragStarted = { focus.clearFocus(); view.grab() },
-        onDragStopped = { speed -> view.letGo(-speed / width) },
-    ).semantics {
+    return pointerInput(width, dock) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            // Touching a page that still moves stops it. The dock doesn't move along, so there a tap is just a tap.
+            var mine = view.isMoving && down.position.y < dock.toPx()
+            if (mine) {
+                down.consume()
+                view.grab()
+            }
+            val speed = VelocityTracker().apply { addPointerInputChange(down) }
+            var last = down.position.x
+            var time = 0L
+            do {
+                val c = awaitPointerEvent().changes.find { it.id == down.id } ?: break
+                val moved = c.position - down.position
+                if (!mine) {
+                    // Something on the page needs this swipe itself. (Every button takes the first touch, that's fine.)
+                    if (c.isConsumed && c.previousPressed) return@awaitEachGesture
+                    if (abs(moved.x) > viewConfiguration.touchSlop && abs(moved.x) > abs(moved.y)) {
+                        mine = true
+                        last += sign(moved.x) * viewConfiguration.touchSlop
+                        view.stopTyping()
+                        view.grab()
+                    }
+                }
+                speed.addPointerInputChange(c)
+                // Also when the finger goes up: when the phone is busy, the last part of a quick swipe can arrive only then.
+                if (mine) {
+                    view.drag((last - c.position.x) / width)
+                    last = c.position.x
+                    c.consume()
+                }
+                time = c.uptimeMillis - down.uptimeMillis
+            } while (c.pressed)
+            if (mine) view.letGo(-speed.calculateVelocity().x / width, time)
+        }
+    }.semantics {
         horizontalScrollAxisRange = ScrollAxisRange({ view.at }, { count - 1f })
         scrollBy { x, _ -> view.go(view.at.roundToInt() + sign(x).toInt()); true }
         pageLeft { view.go(view.at.roundToInt() - 1); true }
@@ -197,20 +234,18 @@ private fun LeftPage(act: HomeActivity, view: HomeView, places: Places) {
     val report = WeatherBox.report
     val kit = LocalKit.current
     val card = Modifier.offset(20.dp, 108.dp).width(places.width - 40.dp)
-    when {
-        report != null -> key(view.quarter) {
-            Column(card) {
-                WeatherCard(
-                    report, view.clock24,
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(kit.field).padding(16.dp, 12.dp, 16.dp, 14.dp),
-                )
-                // The weather service asks for this in return for its free weather.
-                Box(Modifier.fillMaxWidth().height(48.dp).clickable(null, null) { act.openLink("https://open-meteo.com/") }, Alignment.Center) {
-                    WallWords("Weather data by Open-Meteo.com", 13, 17, 400)
-                }
+    Column(card) {
+        if (report != null) key(view.quarter) {
+            WeatherCard(
+                report, view.clock24,
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(kit.field).padding(16.dp, 12.dp, 16.dp, 14.dp),
+            )
+            // The weather service asks for this in return for its free weather.
+            Box(Modifier.fillMaxWidth().height(48.dp).clickable(null, null) { act.openLink("https://open-meteo.com/") }, Alignment.Center) {
+                WallWords("Weather data by Open-Meteo.com", 13, 17, 400)
             }
         }
-        !view.weatherAllowed -> Box(card) { PlacePermission() }
+        if (!view.weatherAllowed) PlacePermission()
     }
 }
 
@@ -247,10 +282,14 @@ private fun Icons(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SearchField(view: HomeView, modifier: Modifier) {
     val kit = LocalKit.current
     val text = Color(kit.text)
+    // The Back button first closes the keyboard. Then typing is over too.
+    val keyboard = WindowInsets.isImeVisible
+    LaunchedEffect(keyboard) { if (!keyboard) view.stopTyping() }
     Row(
         modifier.clip(RoundedCornerShape(26.dp)).background(kit.field).padding(horizontal = 18.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
@@ -345,7 +384,7 @@ private fun IconButton(name: String, modifier: Modifier, label: Label, press: (R
         when (label) {
             Label.NONE -> Unit
             Label.WALL -> WallWords(name, 13, 17, 500, Modifier.clearAndSetSemantics { })
-            Label.FOLDER -> Words(name, 13, 17, 500, Modifier.clearAndSetSemantics { })
+            Label.FOLDER -> NameWords(name, Modifier.clearAndSetSemantics { })
         }
     }
 }

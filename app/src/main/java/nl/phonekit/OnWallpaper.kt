@@ -42,6 +42,13 @@ val Kit.veil get() = Color(if (dark) 0x73141414 else 0x9EDEDEDE)
 val Kit.cloud get() = Color(if (dark) 0xFFF2F2F2 else 0xFF959595)
 val Kit.smallFolder get() = Color(if (dark) 0x8C808080 else 0x80E8E8E8)
 
+/** The name of an app or folder. It never takes more than one line. */
+@Composable
+fun NameWords(text: String, modifier: Modifier) = BasicText(
+    text, modifier, TextStyle(Color(LocalKit.current.text), 13.sp, FontWeight(500), fontFamily = figtree, lineHeight = 17.sp),
+    overflow = TextOverflow.Ellipsis, maxLines = 1,
+)
+
 /** White text straight on the wallpaper. The dark edge keeps it readable on any picture. */
 @Composable
 fun WallWords(
