@@ -9,8 +9,12 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.database.ContentObserver
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
 import android.view.Gravity
@@ -20,6 +24,7 @@ import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
+import android.view.inputmethod.InputMethodManager
 import java.io.FileDescriptor
 import java.io.PrintWriter
 import java.util.function.Consumer
@@ -27,7 +32,8 @@ import java.util.function.IntConsumer
 
 /**
  * Puts the strip exactly over Google's button bar. It asks for no events and cannot read the screen.
- * There are no timers: everything below runs only when Android reports a change.
+ * Everything below runs only when Android reports a change. The one exception is waiting for the lock screen to
+ * open, see [updateVisible]; that stops as soon as the phone is unlocked or the screen is off.
  * If this service stops, Android removes its windows and Google's buttons are back.
  */
 class StripService : AccessibilityService() {
@@ -40,7 +46,8 @@ class StripService : AccessibilityService() {
     private var probe: View? = null
     private var probeWindows: WindowManager? = null
     private var barVisible = true
-    private var screenOn = true
+    private var screenOn = false
+    private var screenOnSince = 0L
     private var blurOn = true
     private var googleMargin = 0
 
@@ -65,14 +72,14 @@ class StripService : AccessibilityService() {
         running = true
 
         Store.prefs(this).registerOnSharedPreferenceChangeListener(lookChanged)
-        registerReceiver(screen, IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_OFF)
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_USER_PRESENT)
-        })
+        registerReceiver(power, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) })
         // DISPLAY_CHANGED covers turning the phone, but not refresh rate changes, which happen all the time.
-        getSystemService(DisplayManager::class.java)
-            .registerDisplayListener(mainExecutor, DisplayManager.EVENT_TYPE_DISPLAY_CHANGED, turned)
+        getSystemService(DisplayManager::class.java).registerDisplayListener(
+            mainExecutor, DisplayManager.EVENT_TYPE_DISPLAY_CHANGED or DisplayManager.EVENT_TYPE_DISPLAY_STATE, screen,
+        )
+        contentResolver.registerContentObserver(
+            Settings.Secure.getUriFor(Settings.Secure.ENABLED_INPUT_METHODS), false, keyboardsChanged,
+        )
         getSystemService(AppOpsManager::class.java)
             .startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, packageName, permissionChanged)
         windows.addCrossWindowBlurEnabledListener(mainExecutor, blurChanged)
@@ -89,12 +96,14 @@ class StripService : AccessibilityService() {
             running = false
             ConnectWatcher.stop()
             Store.prefs(this).unregisterOnSharedPreferenceChangeListener(lookChanged)
-            unregisterReceiver(screen)
-            getSystemService(DisplayManager::class.java).unregisterDisplayListener(turned)
+            unregisterReceiver(power)
+            getSystemService(DisplayManager::class.java).unregisterDisplayListener(screen)
+            contentResolver.unregisterContentObserver(keyboardsChanged)
             getSystemService(AppOpsManager::class.java).stopWatchingMode(permissionChanged)
             windows.removeCrossWindowBlurEnabledListener(blurChanged)
             turning.removeProposedRotationListener(heldSideways)
             strip.removeCallbacks(rotateButtonGone)
+            strip.removeCallbacks(lockCheck)
             removeProbe()
             windows.removeViewImmediate(glow)
             windows.removeViewImmediate(strip)
@@ -119,18 +128,27 @@ class StripService : AccessibilityService() {
 
     private val lookChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> updateLook() }
 
-    private val screen = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) {
-            screenOn = i.action != Intent.ACTION_SCREEN_OFF
-            updateVisible()
+    private val keyboardsChanged = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(self: Boolean) {
+            if (running) updateLook()
         }
     }
 
-    private val turned = object : DisplayManager.DisplayListener {
+    /** For when you switch the screen off and on again so quickly that it never really went off. */
+    private val power = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (running) updateVisible()
+        }
+    }
+
+    /** The screen goes on or off, or the phone is turned. */
+    private val screen = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) = Unit
         override fun onDisplayRemoved(id: Int) = Unit
         override fun onDisplayChanged(id: Int) {
-            if (id == Display.DEFAULT_DISPLAY) updatePlace()
+            if (id != Display.DEFAULT_DISPLAY || !running) return
+            updateVisible()
+            updatePlace()
         }
     }
 
@@ -176,7 +194,15 @@ class StripService : AccessibilityService() {
     private fun updateLook() {
         val look = Store.load(this)
         val pictures = if (look.style == Style.OWN) Store.pictures(this) else emptyMap()
-        strip.update(look, Kit(this), pictures, place?.edge ?: Edge.BOTTOM, blurOn, googleMargin)
+        strip.update(look, Kit(this), pictures, place?.edge ?: Edge.BOTTOM, blurOn, googleMargin, severalKeyboards())
+    }
+
+    /** Counts languages too, but not voice typing. Google only shows its switch button when there is a choice. */
+    private fun severalKeyboards(): Boolean {
+        val m = getSystemService(InputMethodManager::class.java)
+        return m.enabledInputMethodList.sumOf { keyboard ->
+            m.getEnabledInputMethodSubtypeList(keyboard, true).let { l -> if (l.isEmpty()) 1 else l.count { !it.isAuxiliary } }
+        } > 1
     }
 
     private fun updatePlace() {
@@ -193,8 +219,20 @@ class StripService : AccessibilityService() {
         updateVisible()
     }
 
+    private val lockCheck = Runnable { updateVisible() }
+
+    /**
+     * Android tells apps half a second or more too late that the phone was unlocked, and Google's buttons would
+     * be seen until then. So while the lock screen is lit, this looks for itself whether it is still there.
+     */
     private fun updateVisible() {
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        val lit = display().state == Display.STATE_ON
+        val now = SystemClock.uptimeMillis()
+        if (lit && !screenOn) screenOnSince = now
+        screenOn = lit
+        strip.removeCallbacks(lockCheck)
+        if (locked && lit) strip.postDelayed(lockCheck, if (now - screenOnSince < 15_000) 50 else 250)
         val show = place != null && barVisible && screenOn && !locked
         strip.visibility = if (show) View.VISIBLE else View.GONE
         if (!show) glow.visibility = View.INVISIBLE
@@ -297,7 +335,7 @@ class StripService : AccessibilityService() {
 
     /** For checking from the computer: adb shell dumpsys activity service nl.phonekit/.StripService */
     override fun dump(fd: FileDescriptor?, out: PrintWriter, args: Array<out String>?) {
-        out.println("place=$place barVisible=$barVisible blur=$blurOn probe=${probe != null} googleMargin=$googleMargin")
+        out.println("place=$place barVisible=$barVisible blur=$blurOn probe=${probe != null} googleMargin=$googleMargin keyboards=${severalKeyboards()} screenOn=$screenOn")
     }
 
     private companion object {
