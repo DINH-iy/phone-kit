@@ -18,6 +18,16 @@ import kotlin.math.roundToInt
  * Android draws at most 10 blurs for all normal apps on the screen together. These two use 8.
  */
 class CoverView(context: Context, private val lower: Boolean) : SurfaceView(context) {
+    /** False on our own home screen, where Google's bar is hidden and there is nothing to cover. */
+    var on = true
+        set(value) {
+            if (field == value) return
+            field = value
+            place(margin, edge)
+        }
+    private var margin = 0
+    private var edge = Edge.BOTTOM
+
     init {
         holder.setFormat(PixelFormat.TRANSLUCENT)
         setCompositionOrder(if (lower) -2 else -1)
@@ -26,6 +36,9 @@ class CoverView(context: Context, private val lower: Boolean) : SurfaceView(cont
 
     /** [margin] is the space Google keeps free at both ends of its bar, in pixels. */
     fun place(margin: Int, edge: Edge) {
+        this.margin = margin
+        this.edge = edge
+        if (!on) return setBlurRegions(emptyList())
         val dp = resources.displayMetrics.density
         val upright = edge != Edge.BOTTOM
         val length = if (upright) height else width

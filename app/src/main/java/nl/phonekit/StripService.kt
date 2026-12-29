@@ -78,6 +78,7 @@ class StripService : AccessibilityService() {
         windows.addCrossWindowBlurEnabledListener(mainExecutor, blurChanged)
         turning = windowContext(LayoutParams.TYPE_ACCESSIBILITY_OVERLAY).getSystemService(WindowManager::class.java)
         turning.addProposedRotationListener(mainExecutor, heldSideways)
+        HomeFront.changed = ::updateVisible
         updateProbe()
         updateLook()
         updateVisible()
@@ -86,6 +87,7 @@ class StripService : AccessibilityService() {
     override fun onDestroy() {
         if (running) {
             running = false
+            HomeFront.changed = null
             Store.prefs(this).unregisterOnSharedPreferenceChangeListener(lookChanged)
             unregisterReceiver(screen)
             getSystemService(DisplayManager::class.java).unregisterDisplayListener(turned)
@@ -193,7 +195,10 @@ class StripService : AccessibilityService() {
 
     private fun updateVisible() {
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
-        val show = place != null && barVisible && screenOn && !locked
+        // On our own home screen Google's bar is hidden, but the lines stay.
+        val show = place != null && (barVisible || HomeFront.visible) && screenOn && !locked
+        strip.covering = barVisible
+        strip.onWallpaper = HomeFront.visible && !HomeFront.light && !barVisible
         strip.visibility = if (show) View.VISIBLE else View.GONE
         if (!show) glow.visibility = View.INVISIBLE
     }

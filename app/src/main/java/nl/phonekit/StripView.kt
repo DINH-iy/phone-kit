@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Region
 import android.view.HapticFeedbackConstants
@@ -79,6 +80,25 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
         invalidate()
     }
 
+    /** False when Google's bar is hidden, so there is nothing to cover. */
+    var covering = true
+        set(value) {
+            if (field == value) return
+            field = value
+            covers.forEach { it.on = value }
+            invalidate()
+        }
+
+    /** True when our own home screen shows the wallpaper behind the buttons. They are white there, also in light mode. */
+    var onWallpaper = false
+        set(value) {
+            if (field == value) return
+            field = value
+            slots.forEach { it.invalidate() }
+        }
+    private val accent get() = if (onWallpaper) kit.theme else kit.accent
+    private val glow get() = if (onWallpaper) Kit.fade(kit.theme, .75f) else kit.glow
+
     /** Buttons stay at the same physical spot on the phone when it is turned, like Google's. */
     private fun keyAt(slot: Int) = look.order[if (edge == Edge.RIGHT) 2 - slot else slot]
 
@@ -104,7 +124,7 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (!clear) canvas.drawColor(kit.screen)
+        if (!clear && covering) canvas.drawColor(kit.screen)
     }
 
     /** From the screen edge to the middle of the buttons, in pixels. The glow has the same middle. */
@@ -194,8 +214,8 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
         this.heat = heat
         slots.getOrNull(shown)?.invalidate()
         if (!look.glow) return
-        inside.show(glowAt, heat, kit.glow, edge, -fromEdge())
-        overflow.show(glowAt, heat, kit.glow, edge, thick - fromEdge())
+        inside.show(glowAt, heat, glow, edge, -fromEdge())
+        overflow.show(glowAt, heat, glow, edge, thick - fromEdge())
     }
 
     /** Lets go of the button: it drops back while the glow fades out. */
@@ -252,8 +272,8 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
         override fun onDraw(canvas: Canvas) {
             val key = keyAt(index)
             val mine = index == shown
-            val rest = kit.tint(look.tint, kit.button)
-            val color = if (mine && look.glow) ColorUtils.blendARGB(rest, kit.accent, heat) else rest
+            val rest = kit.tint(look.tint, if (onWallpaper) Color.WHITE else kit.button)
+            val color = if (mine && look.glow) ColorUtils.blendARGB(rest, accent, heat) else rest
             // Position within the whole strip, moved to this child's own corner.
             val fromEdge = fromEdge() + if (mine) rise() else 0f
             val along = KeyPainter.along(index, look)
