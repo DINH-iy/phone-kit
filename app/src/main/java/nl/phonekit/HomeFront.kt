@@ -27,7 +27,7 @@ object HomeFront {
     /** True when our own home screen exists, so going home goes there. */
     var ready = false
 
-    /** The bottom lines set this while they run, to hear about it. */
+    /** The bottom lines set this while they run and are switched on, to hear about it. */
     var changed: (() -> Unit)? by mutableStateOf(null)
 
     private inline fun change(new: Boolean, set: () -> Unit) {

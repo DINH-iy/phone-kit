@@ -27,6 +27,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -99,7 +101,7 @@ object WeatherBox {
     /** Call when the home screen comes into view. */
     fun seen(c: Context) {
         val app = c.applicationContext
-        if (!allowed(app) || job?.isActive == true) return
+        if (!Switches.on(app, Part.WEATHER) || !allowed(app) || job?.isActive == true) return
         val old = last
         val fresh = old != null && System.currentTimeMillis() - old.optLong("asked") in 0..<HOUR
         val justTried = askedAt != 0L && SystemClock.elapsedRealtime() - askedAt < RETRY
@@ -110,6 +112,15 @@ object WeatherBox {
             last = new
             answer = read(new)
         }
+    }
+
+    /** The weather was switched off: the last answer and the place it was for go away. */
+    fun forget(c: Context) {
+        job?.cancel()
+        answer = null
+        last = null
+        askedAt = 0
+        file(c.applicationContext).delete()
     }
 
     private suspend fun ask(c: Context, old: JSONObject?): JSONObject {
@@ -125,6 +136,7 @@ object WeatherBox {
         val same = old != null && old.optDouble("lat") == lat && old.optDouble("lon") == lon
         answer.put("place", if (same) old.getString("place") else nameOf(c, lat, lon))
             .put("lat", lat).put("lon", lon).put("asked", System.currentTimeMillis())
+        currentCoroutineContext().ensureActive() // Not when it was switched off in the meantime.
         val f = file(c)
         f.startWrite().let { out -> out.write(answer.toString().toByteArray()); f.finishWrite(out) }
         return answer

@@ -10,7 +10,7 @@ import org.json.JSONObject
 /** [MAIN] is the page with the search field and the weather, [LEFT] the page with more weather. */
 enum class Kind { LEFT, MAIN, OTHER }
 
-data class Page(val id: String, val kind: Kind) {
+data class DeskPage(val id: String, val kind: Kind) {
     val rows get() = if (kind == Kind.MAIN) 3 else 5
 }
 
@@ -24,7 +24,7 @@ data class Folder(val id: String, val name: String, val apps: List<String>)
  * an empty text is an empty place.
  */
 data class Desk(
-    val pages: List<Page>,
+    val pages: List<DeskPage>,
     val home: String,
     val items: List<String>,
     val folders: List<Folder>,
@@ -55,7 +55,7 @@ data class Desk(
     /** Adds pages at the end until everything fits. */
     fun roomy(): Desk {
         var d = this
-        while (d.spots() == null) d = d.copy(pages = d.pages + Page(newId("p"), Kind.OTHER))
+        while (d.spots() == null) d = d.copy(pages = d.pages + DeskPage(newId("p"), Kind.OTHER))
         return d
     }
 
@@ -114,7 +114,7 @@ object DeskFile {
         .put("dock", JSONArray(d.dock))
 
     private fun read(j: JSONObject) = Desk(
-        pages = j.getJSONArray("pages").objects().map { Page(it.getString("id"), Kind.valueOf(it.getString("kind"))) },
+        pages = j.getJSONArray("pages").objects().map { DeskPage(it.getString("id"), Kind.valueOf(it.getString("kind"))) },
         home = j.getString("home"),
         items = j.getJSONArray("items").strings(),
         folders = j.getJSONArray("folders").objects().map {

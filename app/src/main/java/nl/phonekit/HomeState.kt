@@ -22,6 +22,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,12 +57,13 @@ class HomeState private constructor(private val c: Context) {
     private val minis = mutableStateMapOf<String, Kept>()
 
     private val scope: CoroutineScope = MainScope()
+    private val changes = Changes()
     private var loading: Job? = null
     private var drawing: Job? = null
     private var kit = Kit(c)
 
     init {
-        c.getSystemService(LauncherApps::class.java).registerCallback(Changes(), Handler(Looper.getMainLooper()))
+        c.getSystemService(LauncherApps::class.java).registerCallback(changes, Handler(Looper.getMainLooper()))
         loadApps()
     }
 
@@ -201,6 +203,15 @@ class HomeState private constructor(private val c: Context) {
         @SuppressLint("StaticFieldLeak") // It only holds the application, which lives as long as this.
         private var made: HomeState? = null
         fun get(c: Context) = made ?: HomeState(c.applicationContext).also { made = it }
+
+        /** The home screen is switched off: nothing has to be kept or heard any more. */
+        fun close() {
+            made?.run {
+                scope.cancel()
+                c.getSystemService(LauncherApps::class.java).unregisterCallback(changes)
+            }
+            made = null
+        }
 
         fun Context.px(dp: Float) = (dp * resources.displayMetrics.density).roundToInt()
     }

@@ -48,6 +48,8 @@ class HomeView(private val state: HomeState) {
         private set
     var weatherAllowed by mutableStateOf(false)
         private set
+    var weatherOn by mutableStateOf(true)
+        private set
 
     /** Set by the screen. Animations started in here follow the "remove animations" setting. */
     lateinit var scope: CoroutineScope
@@ -66,6 +68,7 @@ class HomeView(private val state: HomeState) {
     fun seen(c: Context) {
         clock24 = DateFormat.is24HourFormat(c)
         weatherAllowed = WeatherBox.allowed(c)
+        weatherOn = Switches.on(c, Part.WEATHER)
         quarter = System.currentTimeMillis() / 900_000
     }
 

@@ -41,10 +41,12 @@ class StripService : AccessibilityService() {
     private lateinit var turning: WindowManager
     private lateinit var strip: StripView
     private lateinit var glow: GlowView
+    private lateinit var parts: SharedPreferences
     private var running = false
 
     private var probe: View? = null
     private var probeWindows: WindowManager? = null
+    private var stripOn = true
     private var barVisible = true
     private var screenOn = false
     private var screenOnSince = 0L
@@ -72,6 +74,8 @@ class StripService : AccessibilityService() {
         running = true
 
         Store.prefs(this).registerOnSharedPreferenceChangeListener(lookChanged)
+        parts = Switches.prefs(this)
+        parts.registerOnSharedPreferenceChangeListener(partsChanged)
         registerReceiver(power, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) })
         // DISPLAY_CHANGED covers turning the phone, but not refresh rate changes, which happen all the time.
         getSystemService(DisplayManager::class.java).registerDisplayListener(
@@ -85,10 +89,9 @@ class StripService : AccessibilityService() {
         windows.addCrossWindowBlurEnabledListener(mainExecutor, blurChanged)
         turning = windowContext(LayoutParams.TYPE_ACCESSIBILITY_OVERLAY).getSystemService(WindowManager::class.java)
         turning.addProposedRotationListener(mainExecutor, heldSideways)
-        HomeFront.changed = ::updateVisible
         updateProbe()
         updateLook()
-        updateVisible()
+        updateParts()
     }
 
     override fun onDestroy() {
@@ -96,6 +99,7 @@ class StripService : AccessibilityService() {
             running = false
             HomeFront.changed = null
             Store.prefs(this).unregisterOnSharedPreferenceChangeListener(lookChanged)
+            parts.unregisterOnSharedPreferenceChangeListener(partsChanged)
             unregisterReceiver(power)
             getSystemService(DisplayManager::class.java).unregisterDisplayListener(screen)
             contentResolver.unregisterContentObserver(keyboardsChanged)
@@ -128,6 +132,9 @@ class StripService : AccessibilityService() {
     // ---- What can change ----
 
     private val lookChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> updateLook() }
+
+    /** A switch on the Phone Kit page. With the strip off, Google's buttons are back. */
+    private val partsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> updateParts() }
 
     private val keyboardsChanged = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(self: Boolean) {
@@ -192,6 +199,13 @@ class StripService : AccessibilityService() {
 
     // ---- Reacting ----
 
+    private fun updateParts() {
+        stripOn = Switches.on(this, Part.STRIP)
+        // Without our lines the home screen has to leave Google's bar alone.
+        HomeFront.changed = if (stripOn) ::updateVisible else null
+        updateVisible()
+    }
+
     private fun updateLook() {
         val look = Store.load(this)
         val pictures = if (look.style == Style.OWN) Store.pictures(this) else emptyMap()
@@ -233,10 +247,10 @@ class StripService : AccessibilityService() {
         if (lit && !screenOn) screenOnSince = now
         screenOn = lit
         strip.removeCallbacks(lockCheck)
-        if (locked && lit) strip.postDelayed(lockCheck, if (now - screenOnSince < 15_000) 50 else 250)
+        if (stripOn && locked && lit) strip.postDelayed(lockCheck, if (now - screenOnSince < 15_000) 50 else 250)
         // On our own home screen Google's bar is hidden, but the lines stay.
         // When we get hold of that bar, the lock screen is already on its way out.
-        val show = place != null && (barVisible || HomeFront.visible) && screenOn && (!locked || HomeFront.barGone)
+        val show = stripOn && place != null && (barVisible || HomeFront.visible) && screenOn && (!locked || HomeFront.barGone)
         // The probe is not told when it was hidden, as Android's Settings does with windows like that.
         val bar = barVisible && !HomeFront.barGone
         strip.covering = bar || HomeFront.visible && HomeFront.barFading
@@ -363,7 +377,7 @@ class StripService : AccessibilityService() {
 
     /** For checking from the computer: adb shell dumpsys activity service nl.phonekit/.StripService */
     override fun dump(fd: FileDescriptor?, out: PrintWriter, args: Array<out String>?) {
-        out.println("place=$place barVisible=$barVisible blur=$blurOn probe=${probe != null} googleMargin=$googleMargin keyboards=${severalKeyboards()} screenOn=$screenOn")
+        out.println("strip=$stripOn place=$place barVisible=$barVisible blur=$blurOn probe=${probe != null} googleMargin=$googleMargin keyboards=${severalKeyboards()} screenOn=$screenOn")
     }
 
     private companion object {

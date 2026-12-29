@@ -18,7 +18,6 @@ data class App(val component: ComponentName, val user: UserHandle, val label: St
 object Apps {
     fun all(c: Context): List<App> = c.getSystemService(LauncherApps::class.java)
         .getActivityList(null, Process.myUserHandle())
-        .filter { it.componentName.packageName != c.packageName }
         .map { App(it.componentName, it.user, it.label.toString()) }
         .sortedBy { it.label.lowercase() }
 

@@ -37,7 +37,7 @@ class FirstFill(private val c: Context, private val apps: List<App>) {
             }
         }
         val rest = apps.filter { it !in used }.map { it.key }
-        val pages = listOf(Page("left", Kind.LEFT), Page("main", Kind.MAIN))
+        val pages = listOf(DeskPage("left", Kind.LEFT), DeskPage("main", Kind.MAIN))
         return Desk(pages, "main", items + rest, made, top, dock).roomy()
     }
 

@@ -71,6 +71,7 @@ class HomeActivity : ComponentActivity() {
 
     override fun onDestroy() {
         HomeFront.ready = false
+        if (isFinishing) HomeState.close() // Switched off on the Phone Kit page.
         getSystemService(WallpaperManager::class.java).removeOnColorsChangedListener(wallpaperChanged)
         super.onDestroy()
     }
@@ -149,7 +150,7 @@ class HomeActivity : ComponentActivity() {
 
     @Composable
     private fun Bar() = LaunchedEffect(HomeFront.changed != null) {
-        starting = HomeFront.changed == null && packageName in
+        starting = HomeFront.changed == null && Switches.on(this@HomeActivity, Part.STRIP) && packageName in
             Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
         hideBar()
         if (!starting) return@LaunchedEffect

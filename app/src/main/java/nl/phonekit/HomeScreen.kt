@@ -142,9 +142,7 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView) {
                             Kind.MAIN -> MainPage(state, desk, view, places, spots[page.id].orEmpty(), start)
                             Kind.OTHER -> {
                                 val here = spots[page.id].orEmpty()
-                                if (here.isEmpty()) WallWords(
-                                    "Empty page", 17, 22, 500, Modifier.offset(y = places.y(380)).fillMaxWidth(), TextAlign.Center,
-                                ) else Icons(here, state, desk, view, places, 108.dp, start)
+                                if (here.isEmpty()) EmptyPage(places) else Icons(here, state, desk, view, places, 108.dp, start)
                             }
                         }
                     }
@@ -244,7 +242,12 @@ private const val HOLD = 575L
 // ---- Pages ----
 
 @Composable
+private fun EmptyPage(places: Places) =
+    WallWords("Empty page", 17, 22, 500, Modifier.offset(y = places.y(380)).fillMaxWidth(), TextAlign.Center)
+
+@Composable
 private fun LeftPage(act: HomeActivity, view: HomeView, places: Places) {
+    if (!view.weatherOn) return EmptyPage(places)
     val report = WeatherBox.report
     val kit = LocalKit.current
     val card = Modifier.offset(20.dp, 108.dp).width(places.width - 40.dp)
