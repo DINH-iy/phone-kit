@@ -160,26 +160,26 @@ object Widgets {
 
     /** How big a widget is when it is new, and how small and big it may be made. All in columns and rows. */
     class Fit(p: Places, i: AppWidgetProviderInfo, density: Float) {
-        val w: Int
-        val h: Int
-        val columns: IntRange
-        val rows: IntRange
-
-        init {
-            val across = { n: Int -> width(p, n).value * density }
-            val down = { n: Int -> height(p, n).value * density }
-            columns = span(i.minWidth, i.minResizeWidth, i.maxResizeWidth, Desk.COLUMNS, across)
-            rows = span(i.minHeight, i.minResizeHeight, i.maxResizeHeight, Desk.ROWS, down)
-            w = (i.targetCellWidth.takeIf { it > 0 } ?: cells(i.minWidth, Desk.COLUMNS, across)).coerceIn(columns.first, Desk.COLUMNS)
-            h = (i.targetCellHeight.takeIf { it > 0 } ?: cells(i.minHeight, Desk.ROWS, down)).coerceIn(rows.first, Desk.ROWS)
+        private val across = range(i.targetCellWidth, i.minWidth, i.minResizeWidth, i.maxResizeWidth, Desk.COLUMNS, i.may(AppWidgetProviderInfo.RESIZE_HORIZONTAL)) {
+            width(p, it).value * density
         }
-
-        private fun span(min: Int, small: Int, big: Int, most: Int, long: (Int) -> Float): IntRange {
-            val least = if (small > 0 && (small <= min || min == 0)) small else min
-            return cells(least, most, long)..if (big >= min && big > 0) cells(big, most, long) else most
+        private val down = range(i.targetCellHeight, i.minHeight, i.minResizeHeight, i.maxResizeHeight, Desk.ROWS, i.may(AppWidgetProviderInfo.RESIZE_VERTICAL)) {
+            height(p, it).value * density
         }
+        val w = across.first
+        val h = down.first
+        val columns = across.second
+        val rows = down.second
 
-        private fun cells(pixels: Int, most: Int, long: (Int) -> Float) = (1..most).firstOrNull { long(it) >= pixels } ?: most
+        private fun AppWidgetProviderInfo.may(way: Int) = resizeMode and way != 0
+
+        /** [min], [small] and [big] are in pixels, [wish] and [most] in cells. [long] is how many pixels so many cells are. */
+        private fun range(wish: Int, min: Int, small: Int, big: Int, most: Int, may: Boolean, long: (Int) -> Float): Pair<Int, IntRange> {
+            fun cells(pixels: Int) = (1..most).firstOrNull { long(it) >= pixels } ?: most
+            val least = cells(if (may && small > 0 && (small <= min || min == 0)) small else min)
+            val new = (if (wish > 0) wish else cells(min)).coerceIn(least, most)
+            return new to if (!may) new..new else least..if (big > 0 && big >= min) maxOf(new, cells(big)) else most
+        }
     }
 
     // ---- For holding and dragging ----
@@ -387,9 +387,9 @@ fun WidgetBox(id: Int, modifier: Modifier) {
     key(id, Widgets.round) {
         val view = remember { Widgets.view(c, id) }
         AndroidView(
-            { view.also { (it.parent as? ViewGroup)?.removeView(it) } },
+            { view.also { (it.parent as? ViewGroup)?.removeView(it); it.isInvisible = true } },
             modifier.padding(horizontal = Widgets.side(Places(screen.width, screen.height)))
-                // On a page that isn't seen, nothing in it has to move.
+                // On a page that isn't seen, nothing in it has to move. This only hears about changes, so it starts unseen.
                 .onVisibilityChanged(minDurationMs = 0, minFractionVisible = 0f) { view.isInvisible = !it },
         )
     }
