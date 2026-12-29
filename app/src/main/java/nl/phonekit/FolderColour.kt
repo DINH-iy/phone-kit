@@ -34,6 +34,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,14 +83,17 @@ private infix fun Int.looksLike(other: Int) = (this xor other) and 0xFFFFFF == 0
 /** In percent. */
 private val Int.opaque get() = ((this ushr 24) / 2.55f).roundToInt()
 
-/** What stands above an open folder while you choose its colour: the closed folder, and colours that apply at once. */
+/**
+ * What stands above an open folder while you choose its colour: the closed folder, and colours that apply at once.
+ * [preview] is what the closed folder shows, also while the colour picker is still open.
+ */
 @Composable
-fun FolderColours(state: HomeState, f: Folder, colour: Int, places: Places, set: (Int) -> Unit, more: () -> Unit, close: () -> Unit) {
+fun FolderColours(state: HomeState, f: Folder, colour: Int, preview: () -> Int, places: Places, set: (Int) -> Unit, more: () -> Unit, close: () -> Unit) {
     val c = LocalContext.current
     val kit = LocalKit.current
     Box(Modifier.fillMaxSize()) {
         BigFolder(
-            f.apps.mapNotNull { state.apps[it]?.app }, colour, 80.dp, Modifier.offset((places.width - 80.dp) / 2, places.y(126)),
+            f.apps.mapNotNull { state.apps[it]?.app }, preview, 80.dp, Modifier.offset((places.width - 80.dp) / 2, places.y(126)),
             state.minis(f.id)?.picture,
         )
         Row(Modifier.offset(24.dp, places.y(262)).width(places.width - 48.dp), Arrangement.SpaceBetween) {
@@ -110,14 +116,18 @@ private val rainbow = Brush.sweepGradient(
     listOf(0xFFE2574C, 0xFFE0A83C, 0xFF6DB35A, 0xFF3DA7B5, 0xFF4A72CF, 0xFFA55BC2, 0xFFE2574C).map { Color(it) }
 )
 
-/** Any colour you like. [now] is what is chosen here, [old] the colour the folder still has. */
+/**
+ * Any colour you like. [now] is what is chosen here, [old] the colour the folder still has. Only the parts that show a
+ * change look at [now], so it follows your finger smoothly.
+ */
 @Composable
-fun ColourPicker(shown: Boolean, now: Int, old: Int, view: HomeView, places: Places, change: (Int) -> Unit, cancel: () -> Unit, done: () -> Unit) {
+fun ColourPicker(shown: Boolean, now: MutableIntState, old: Int, view: HomeView, places: Places, cancel: () -> Unit, done: () -> Unit) {
     val c = LocalContext.current
     val kit = LocalKit.current
     AnimatedVisibility(shown, Modifier.graphicsLayer { alpha = view.grow.value }, fadeIn(tween(150)), fadeOut(tween(150))) {
         var spectrum by rememberSaveable { mutableStateOf(false) }
-        val pick = { new: Int -> change(new.opacity(now.opaque)) }
+        val pick = remember(now) { { new: Int -> now.intValue = new.opacity(now.intValue.opaque) } }
+        val plain = remember(now) { derivedStateOf { now.intValue.opacity(100) } }
         // Nothing behind it can be touched.
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)).pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } })
         val top = places.y(226).coerceAtMost(places.height - 640.dp).coerceAtLeast(40.dp)
@@ -131,25 +141,20 @@ fun ColourPicker(shown: Boolean, now: Int, old: Int, view: HomeView, places: Pla
                 Tab("Swatches", !spectrum, Modifier.weight(1f)) { spectrum = false }
                 Tab("Spectrum", spectrum, Modifier.weight(1f)) { spectrum = true }
             }
-            if (spectrum) Spectrum(now, pick) else Swatches(now, pick)
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Slider("Opacity", now.opaque, 0..100, Modifier.weight(1f)) { change(now.opacity(it)) }
-                Words("${now.opaque}%", 17, 22, 500, Modifier.width(48.dp), align = TextAlign.End)
-            }
+            if (spectrum) Spectrum(plain, pick) else Swatches(plain, pick)
+            Opacity(now)
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 NewAndOld(now, old)
-                Value("Hex", "#%06X".format(now and 0xFFFFFF))
-                Value("Red", "${red(now)}")
-                Value("Green", "${green(now)}")
-                Value("Blue", "${blue(now)}")
+                Value("Hex") { hex(plain.value) }
+                Value("Red") { "${red(plain.value)}" }
+                Value("Green") { "${green(plain.value)}" }
+                Value("Blue") { "${blue(plain.value)}" }
             }
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                recent(c, kit).forEach { (name, colour) -> ColourButton(name, colour, now looksLike colour, 36.dp, 1.dp) { pick(colour) } }
-            }
+            Recent(plain, pick)
             Row {
                 Plain("Cancel", kit.text, Modifier.weight(1f), cancel)
                 Plain("Done", kit.accent, Modifier.weight(1f)) {
-                    c.madeColours = (listOf(now) + c.madeColours.filter { !(it looksLike now) }).take(RECENT)
+                    c.madeColours = (listOf(plain.value) + c.madeColours - plain.value).take(RECENT)
                     done()
                 }
             }
@@ -159,11 +164,29 @@ fun ColourPicker(shown: Boolean, now: Int, old: Int, view: HomeView, places: Pla
 
 private val WIDTH = 372.dp
 private const val RECENT = 6
+private fun hex(colour: Int) = "#%06X".format(colour and 0xFFFFFF)
 
 /** The colours you made last, and after those white and the theme. */
-private fun recent(c: Context, kit: Kit): List<Pair<String, Int>> =
-    (c.madeColours.map { "Recent colour #%06X".format(it and 0xFFFFFF) to it.opacity(100) } + ("White" to android.graphics.Color.WHITE) +
-        shades(c, kit).mapIndexed { i, s -> "Theme shade ${i + 1}" to s }).distinctBy { it.second }.take(RECENT)
+@Composable
+private fun Recent(now: State<Int>, pick: (Int) -> Unit) {
+    val c = LocalContext.current
+    val kit = LocalKit.current
+    val all = remember(kit) {
+        val made = c.madeColours.map { "Recent colour ${hex(it)}" to it }
+        val theme = shades(c, kit).mapIndexed { i, s -> "Theme shade ${i + 1}" to s }
+        (made + ("White" to android.graphics.Color.WHITE) + theme).distinctBy { it.second }.take(RECENT)
+    }
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+        all.forEach { (name, colour) -> ColourButton(name, colour, now.value == colour, 36.dp, 1.dp) { pick(colour) } }
+    }
+}
+
+@Composable
+private fun Opacity(now: MutableIntState) = Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    val percent = now.intValue.opaque
+    Slider("Opacity", percent, 0..100, Modifier.weight(1f)) { now.intValue = now.intValue.opacity(it) }
+    Words("$percent%", 17, 22, 500, Modifier.width(48.dp), align = TextAlign.End)
+}
 
 @Composable
 private fun Tab(name: String, on: Boolean, modifier: Modifier, open: () -> Unit) {
@@ -181,21 +204,21 @@ private fun Plain(name: String, colour: Int, modifier: Modifier, press: () -> Un
 ) { Words(name, 17, 22, 600, color = Color(colour)) }
 
 @Composable
-private fun Value(name: String, value: String) = Column(Modifier.semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Value(name: String, value: () -> String) = Column(Modifier.semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.CenterHorizontally) {
     Words(name, 13, 17, 500, color = Color(LocalKit.current.quiet))
-    Words(value, 16, 21, 500)
+    Words(value(), 16, 21, 500)
 }
 
 /** The new colour next to the old one, on squares that show through when a colour is see-through. */
 @Composable
-private fun NewAndOld(now: Int, old: Int) = Canvas(
+private fun NewAndOld(now: State<Int>, old: Int) = Canvas(
     Modifier.size(64.dp, 40.dp).clip(RoundedCornerShape(14.dp)).semantics { contentDescription = "New and old colour" }
 ) {
     val square = 7.dp.toPx()
     drawRect(Color(0xFFC8C8C8))
     for (y in 0..5) for (x in 0..9) if ((x + y) % 2 == 1) drawRect(Color(0xFF929292), Offset(x * square, y * square), Size(square, square))
     val half = Size(size.width / 2, size.height)
-    drawRect(Color(now), Offset.Zero, half)
+    drawRect(Color(now.value), Offset.Zero, half)
     drawRect(Color(old), Offset(half.width, 0f), half)
 }
 
@@ -212,11 +235,11 @@ private val swatches: List<List<Pair<String, Int>>> = run {
 private fun hsl(hue: Float, colourful: Float, light: Float) = ColorUtils.HSLToColor(floatArrayOf(hue, colourful, light))
 
 @Composable
-private fun Swatches(now: Int, pick: (Int) -> Unit) = Column(Modifier.clip(RoundedCornerShape(16.dp)).selectableGroup()) {
+private fun Swatches(now: State<Int>, pick: (Int) -> Unit) = Column(Modifier.clip(RoundedCornerShape(16.dp)).selectableGroup()) {
     swatches.forEach { row ->
         Row {
             row.forEach { (name, colour) ->
-                val on = now looksLike colour
+                val on = now.value == colour
                 val edge = if (red(colour) + green(colour) + blue(colour) > 380) Color(0xFF1F1F1F) else Color.White
                 Box(
                     Modifier.size(48.dp).background(Color(colour)).then(if (on) Modifier.border(3.dp, edge) else Modifier)
@@ -229,10 +252,10 @@ private fun Swatches(now: Int, pick: (Int) -> Unit) = Column(Modifier.clip(Round
 
 /** All colours: sideways another colour, up is lighter and down is darker. */
 @Composable
-private fun Spectrum(now: Int, pick: (Int) -> Unit) {
+private fun Spectrum(now: State<Int>, pick: (Int) -> Unit) {
     // White and black don't say which colour you came from, so the place itself is remembered as well.
     var last by remember { mutableStateOf(Offset.Zero) }
-    val spot = if (now looksLike colourAt(last)) last else spotOf(now)
+    val spot by remember { derivedStateOf { if (now.value == colourAt(last)) last else spotOf(now.value) } }
     val send by rememberUpdatedState { to: Offset ->
         last = Offset(to.x.coerceIn(0f, 1f), to.y.coerceIn(0f, 1f))
         pick(colourAt(last))
@@ -246,7 +269,7 @@ private fun Spectrum(now: Int, pick: (Int) -> Unit) {
             }
             .semantics {
                 contentDescription = "Spectrum"
-                stateDescription = "#%06X".format(now and 0xFFFFFF)
+                stateDescription = hex(now.value)
                 progressBarRangeInfo = ProgressBarRangeInfo(spot.x, 0f..1f)
                 setProgress { send(Offset(it, spot.y)); true }
                 customActions = listOf(
@@ -270,7 +293,7 @@ private fun Spectrum(now: Int, pick: (Int) -> Unit) {
             Modifier.graphicsLayer {
                 translationX = spot.x * 336.dp.toPx() - 12.dp.toPx()
                 translationY = spot.y * 288.dp.toPx() - 12.dp.toPx()
-            }.size(24.dp).shadow(3.dp, CircleShape).background(Color(now.opacity(100)), CircleShape).border(3.dp, Color.White, CircleShape)
+            }.size(24.dp).shadow(3.dp, CircleShape).drawBehind { drawCircle(Color(now.value)) }.border(3.dp, Color.White, CircleShape)
         )
     }
 }

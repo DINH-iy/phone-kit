@@ -111,7 +111,7 @@ fun DrawScope.drawFolder(colour: Int, round: Int, icons: ImageBitmap?) {
 
 /** An example of a closed folder, bigger than on the home screen. [first] is shown until its own small icons are ready. */
 @Composable
-fun BigFolder(inside: List<App>, colour: Int, width: Dp, modifier: Modifier, first: ImageBitmap? = null) {
+fun BigFolder(inside: List<App>, colour: () -> Int, width: Dp, modifier: Modifier, first: ImageBitmap? = null) {
     val c = LocalContext.current
     val kit = LocalKit.current
     val look = FolderStore.load(c)
@@ -119,7 +119,7 @@ fun BigFolder(inside: List<App>, colour: Int, width: Dp, modifier: Modifier, fir
     val icons by produceState(first, inside, look.grid, size) {
         value = withContext(Dispatchers.Default) { look.draw(c, inside, size, kit)?.asImageBitmap() }
     }
-    Canvas(modifier.size(width)) { drawFolder(colour, look.round, icons) }
+    Canvas(modifier.size(width)) { drawFolder(colour(), look.round, icons) }
 }
 
 /** An open folder. It grows out of the small folder, over the blurred wallpaper. */
@@ -147,7 +147,7 @@ fun OpenFolder(state: HomeState, desk: Desk, f: Folder, view: HomeView, places: 
     /** Choosing a colour, from the row above the folder. */
     var colours by remember(f.id) { mutableStateOf(false) }
     /** What is chosen in the colour picker. The folder only gets it when that is closed with Done. */
-    var draft by remember(f.id) { mutableIntStateOf(colour) }
+    val draft = remember(f.id) { mutableIntStateOf(colour) }
     BackHandler(colours) { colours = false }
     BackHandler(view.painting) { view.painting = false }
 
@@ -160,9 +160,9 @@ fun OpenFolder(state: HomeState, desk: Desk, f: Folder, view: HomeView, places: 
     )
     Crossfade(colours, under.fillMaxSize().graphicsLayer { alpha = view.grow.value }, tween(150), "top") { choosing ->
         if (choosing) FolderColours(
-            state, f, if (view.painting) draft else colour, places,
+            state, f, colour, { if (view.painting) draft.intValue else colour }, places,
             set = { new -> change { it.copy(colour = new) } },
-            more = { draft = colour; view.painting = true },
+            more = { draft.intValue = colour; view.painting = true },
             close = { colours = false },
         ) else Box(Modifier.fillMaxSize()) {
             FolderName(f.name, Modifier.offset(left, places.y(143)).width(width)) { new -> change { it.copy(name = new) } }
@@ -206,9 +206,9 @@ fun OpenFolder(state: HomeState, desk: Desk, f: Folder, view: HomeView, places: 
         }
     }
     ColourPicker(
-        view.painting, draft, colour, view, places, { draft = it }, { view.painting = false },
+        view.painting, draft, colour, view, places, { view.painting = false },
         done = {
-            change { it.copy(colour = draft) }
+            change { it.copy(colour = draft.intValue) }
             view.painting = false
         },
     )

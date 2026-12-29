@@ -78,7 +78,8 @@ private fun Example(look: FolderLook) {
     ) {
         Image(painterResource(R.drawable.preview_folder), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         example?.let { (name, apps) ->
-            BigFolder(apps, look.colour(context, LocalKit.current), 108.dp, Modifier.padding(top = 28.dp))
+            val kit = LocalKit.current
+            BigFolder(apps, { look.colour(context, kit) }, 108.dp, Modifier.padding(top = 28.dp))
             WallWords(name, 25, 32, 500, Modifier.padding(horizontal = 20.dp).padding(top = 152.dp).clearAndSetSemantics { }, TextAlign.Center)
         }
     }
