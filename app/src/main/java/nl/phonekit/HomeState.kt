@@ -176,6 +176,9 @@ class HomeState private constructor(private val c: Context) {
         private var made: HomeState? = null
         fun get(c: Context) = made ?: HomeState(c.applicationContext).also { made = it }
 
+        /** Another screen changed something that is drawn here. Does it now, so it is ready before you are back. */
+        fun changed() = made?.check()
+
         /** The home screen is switched off: nothing has to be kept or heard any more. */
         fun close() {
             made?.run {

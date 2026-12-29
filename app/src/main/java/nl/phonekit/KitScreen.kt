@@ -41,7 +41,7 @@ object Switches {
 /** The page with all parts of Phone Kit: a tap opens the settings of a part, the switch turns it on or off. */
 @Composable
 fun KitScreen(
-    access: Boolean, back: () -> Unit, buttons: () -> Unit, edge: () -> Unit, connect: () -> Unit, permissions: () -> Unit,
+    access: Boolean, back: () -> Unit, buttons: () -> Unit, folders: () -> Unit, edge: () -> Unit, connect: () -> Unit, permissions: () -> Unit,
 ) {
     val kit = LocalKit.current
     Column(Modifier.page().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
@@ -49,6 +49,7 @@ fun KitScreen(
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
             HomeRow()
             PartRow(Part.STRIP, "Swipe strip", "M3 12h2.8M10.6 12h2.8M18.2 12h2.8", access, permissions, buttons)
+            PartRow("Folders", Pane.APPS.drawing, true, true, {}, folders, null)
             PartRow(Part.EDGE, "Edge Panel", PANEL, access, permissions, edge)
             WeatherRow(permissions)
             PartRow(
@@ -78,9 +79,10 @@ fun PartRow(part: Part, name: String, drawing: String, allowed: Boolean, fix: ()
     PartRow(name, drawing, on, allowed, fix, open) { on = it; Switches.set(context, part, it) }
 }
 
+/** A part that is always there has no switch: then [change] is null. */
 @Composable
 fun PartRow(
-    name: String, drawing: String, on: Boolean, allowed: Boolean, fix: () -> Unit, open: (() -> Unit)?, change: (Boolean) -> Unit,
+    name: String, drawing: String, on: Boolean, allowed: Boolean, fix: () -> Unit, open: (() -> Unit)?, change: ((Boolean) -> Unit)?,
 ) {
     val kit = LocalKit.current
     val status = if (!allowed) "Needs permission" else if (on) "On" else "Off"
@@ -100,11 +102,11 @@ fun PartRow(
             }
             Column {
                 Words(name, 17, 22, 600)
-                Words(status, 14, 19, 400, color = Color(kit.quiet))
+                if (change != null) Words(status, 14, 19, 400, color = Color(kit.quiet))
             }
         }
         if (!allowed) RoundButton("Fix", fix, Modifier.size(70.dp, 48.dp), kit.accent, kit.onAccent, 16, "Fix $name")
-        else Box(
+        else if (change != null) Box(
             Modifier.size(56.dp, 48.dp).toggleable(on, role = Role.Switch, onValueChange = change).semantics { contentDescription = name },
             Alignment.Center,
         ) { Toggle(on) }

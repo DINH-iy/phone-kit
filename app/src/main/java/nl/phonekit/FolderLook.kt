@@ -71,10 +71,12 @@ object FolderStore {
     }).also { now = it }
 
     fun save(c: Context, l: FolderLook) {
+        val before = load(c)
         look(c).value = l
         prefs(c).edit().putInt("grid", l.grid).putString("shade", l.shade?.name).putInt("round", l.round)
             .apply { if (l.opacity != null) putInt("opacity", l.opacity) }
             .apply()
+        if (l.grid != before.grid) HomeState.changed()
     }
 
     /** The colours that were made last in the colour picker, without opacity. The newest is the first. */
