@@ -166,7 +166,7 @@ fun PageCards(act: HomeActivity, state: HomeState, view: HomeView, places: Place
             }
         }
         Row(
-            Modifier.offset(y = places.height - 175.dp).fillMaxWidth().height(16.dp).semantics { contentDescription = "Page ${middle + 1} of ${desk.pages.size}" },
+            Modifier.offset(y = places.height - 175.dp).fillMaxWidth().height(16.dp).semantics { contentDescription = if (middle < desk.pages.size) "Page ${middle + 1} of ${desk.pages.size}" else "Add page" },
             Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
         ) { for (i in desk.pages.indices) PageDot(i == middle) }
         Row(Modifier.offset(10.dp, places.height - 137.dp).width(places.width - 20.dp)) {
