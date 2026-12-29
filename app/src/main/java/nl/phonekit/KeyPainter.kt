@@ -28,6 +28,9 @@ class KeyPainter(private val dp: Float) {
         /** Distance in dp from the screen edge to the middle of a button. Lines sit close to the edge, like on the S22. */
         fun fromEdge(look: Look, strip: Float) = if (look.style == Style.LINES) 5.3f + look.thickness / 2f else strip / 2
 
+        /** Size of a button along the strip, in dp. */
+        fun long(look: Look) = if (look.style == Style.LINES) look.length else look.size
+
         /** Half the height of a button in dp at its biggest, so it can move without leaving the strip. */
         fun half(look: Look) = (if (look.style == Style.LINES) look.thickness + 2 else look.size + 4) / 2f
     }

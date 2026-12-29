@@ -25,7 +25,7 @@ enum class Edge { BOTTOM, LEFT, RIGHT }
 class StripView(context: Context, private val overflow: GlowView, private val press: (Key) -> Unit) : ViewGroup(context) {
     private val dp = resources.displayMetrics.density
     private val painter = KeyPainter(dp)
-    private val covers = listOf(CoverView(context, false), CoverView(context, true))
+    private val covers = listOf(CoverView(context, lower = true), CoverView(context, lower = false))
     private val inside = GlowView(context)
     private val slots = List(3) { Slot(it) }
 
@@ -59,7 +59,7 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
     init {
         setWillNotDraw(false)
         clipChildren = false
-        // The order matters: the cover wipes whatever is drawn before it.
+        // The order matters: the covers wipe whatever is drawn before them.
         covers.forEach { addView(it) }
         addView(inside)
         slots.forEach { addView(it) }
@@ -145,7 +145,10 @@ class StripView(context: Context, private val overflow: GlowView, private val pr
         }
         if (inward > START * dp) swiping = true
         if (!swiping) return
-        glowAt = if (upright) e.getY(i) else e.getX(i)
+        // The glow moves along with the finger a little, but stays at its own button.
+        val middle = KeyPainter.along(shown, look) * if (upright) height else width
+        val reach = KeyPainter.long(look) * dp / 6
+        glowAt = (if (upright) e.getY(i) else e.getX(i)).coerceIn(middle - reach, middle + reach)
         val fire = !pushed && inward >= SWIPE * dp
         if (fire) pushed = true
         if (ValueAnimator.areAnimatorsEnabled()) {
