@@ -235,7 +235,8 @@ private fun FolderName(name: String, modifier: Modifier, rename: (String) -> Uni
     Box(modifier, Alignment.TopCenter) {
         CompositionLocalProvider(LocalTextSelectionColors provides TextSelectionColors(accent, accent.copy(alpha = .4f))) {
             BasicTextField(
-                text, { text = it.replace("\n", "") },
+                // A real keyboard has no Done, but Enter.
+                text, { if (it.replace("\n", "") == text) focus.clearFocus() else text = it.replace("\n", " ") },
                 Modifier.width(IntrinsicSize.Max).onFocusChanged { if (it.isFocused) typing = true else if (typing) done() }.semantics { heading() },
                 textStyle = TextStyle(Color(kit.text), 34.sp, FontWeight(400), fontFamily = figtree, lineHeight = 42.sp, textAlign = TextAlign.Center),
                 cursorBrush = SolidColor(accent),
