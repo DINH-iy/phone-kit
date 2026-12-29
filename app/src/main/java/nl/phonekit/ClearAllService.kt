@@ -3,7 +3,10 @@ package nl.phonekit
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
@@ -60,12 +63,18 @@ class ClearAllService : AccessibilityService() {
     private var lastTap = "none"
 
     override fun onServiceConnected() {
+        if (running === this) return
         setCacheEnabled(false)
+        registerReceiver(homePressed, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), Context.RECEIVER_NOT_EXPORTED)
         running = this
+        current() // Making it takes a moment, and then the first time it would come too late.
     }
 
     override fun onDestroy() {
-        if (running === this) running = null
+        if (running === this) {
+            running = null
+            unregisterReceiver(homePressed)
+        }
         hide()
         throwAway()
         super.onDestroy()
@@ -90,10 +99,22 @@ class ClearAllService : AccessibilityService() {
         }
     }
 
+    /** Google's home screen says that recent apps closes when it is already gone, so there this is the first sign. */
+    private val homePressed = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (turns || window == NONE || i.getStringExtra("reason") != "homekey") return
+            takeOff()
+            handler.postDelayed(stillOpen, 1000)
+        }
+    }
+
+    /** Google ignores the home button while recent apps is still opening. */
+    private val stillOpen = Runnable { if (window != NONE) show(window) }
+
     /** Dark or light mode, theme colour, text size and turning the phone. */
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
-        if (window != NONE) show(window)
+        if (window != NONE) show(window) else current()
     }
 
     /** What Google calls this screen, in the language of the phone. Unknown means the button never shows. */
@@ -107,6 +128,7 @@ class ClearAllService : AccessibilityService() {
     /** Hangs the button on the recent apps window itself, so Android moves, covers and removes it with that window. */
     private fun show(id: Int) {
         if (id == NONE) return
+        handler.removeCallbacks(stillOpen)
         if (id != window) stopTap()
         window = id
         val view = current().view as ClearAllButton
@@ -118,6 +140,7 @@ class ClearAllService : AccessibilityService() {
 
     private fun hide() {
         stopTap()
+        handler.removeCallbacks(stillOpen)
         window = NONE
         takeOff()
     }
