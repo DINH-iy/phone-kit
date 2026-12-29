@@ -235,10 +235,11 @@ class StripService : AccessibilityService() {
         strip.removeCallbacks(lockCheck)
         if (locked && lit) strip.postDelayed(lockCheck, if (now - screenOnSince < 15_000) 50 else 250)
         // On our own home screen Google's bar is hidden, but the lines stay.
-        val show = place != null && (barVisible || HomeFront.visible) && screenOn && !locked
+        // When we get hold of that bar, the lock screen is already on its way out.
+        val show = place != null && (barVisible || HomeFront.visible) && screenOn && (!locked || HomeFront.barGone)
         // The probe is not told when it was hidden, as Android's Settings does with windows like that.
         val bar = barVisible && !HomeFront.barGone
-        strip.covering = bar
+        strip.covering = bar || HomeFront.visible && HomeFront.barFading
         strip.onWallpaper = HomeFront.visible && !HomeFront.light && !bar
         strip.visibility = if (show) View.VISIBLE else View.GONE
         if (!show) glow.visibility = View.INVISIBLE

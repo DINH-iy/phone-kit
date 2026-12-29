@@ -61,7 +61,10 @@ class HomeActivity : ComponentActivity() {
         window.insetsController?.addOnControllableInsetsChangedListener { _, types ->
             ours = types and WindowInsets.Type.navigationBars() != 0
             HomeFront.barGone = hiding && ours
-            if (hiding && ours) pushBack()
+            if (hiding && ours) {
+                barFading()
+                pushBack()
+            }
         }
         getSystemService(WallpaperManager::class.java).addOnColorsChangedListener(wallpaperChanged, Handler(mainLooper))
     }
@@ -157,6 +160,13 @@ class HomeActivity : ComponentActivity() {
 
     private var pushing = false
     private var ours = false
+
+    private val barFaded = Runnable { HomeFront.barFading = false }
+    private fun barFading() {
+        HomeFront.barFading = true
+        window.decorView.removeCallbacks(barFaded)
+        window.decorView.postDelayed(barFaded, 400)
+    }
 
     /** The notification panel shows Google's bar over us. */
     override fun onWindowFocusChanged(hasFocus: Boolean) {

@@ -20,6 +20,10 @@ object HomeFront {
     var barGone = false
         set(value) = change(field != value) { field = value }
 
+    /** True just after we got hold of Google's bar: it can still be seen for a moment, so it has to stay covered. */
+    var barFading = false
+        set(value) = change(field != value) { field = value }
+
     /** True when our own home screen exists, so going home goes there. */
     var ready = false
 
