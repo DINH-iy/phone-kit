@@ -188,8 +188,7 @@ class ClearAllService : AccessibilityService() {
     /** Only a different colour or size needs a new button. */
     private fun current(): SurfaceControlViewHost {
         val kit = Kit(this)
-        // The same colours as Google's own buttons there.
-        val back = getColor(if (kit.dark) android.R.color.system_surface_bright_dark else android.R.color.system_surface_bright_light)
+        val back = back(kit.dark)
         val words = getColor(if (kit.dark) android.R.color.system_on_surface_dark else android.R.color.system_on_surface_light)
         val now = resources.configuration.run { listOf(back, words, densityDpi, fontScale) }
         button?.let { if (made == now) return it }
@@ -199,6 +198,24 @@ class ClearAllService : AccessibilityService() {
             button = it
             surface = it.surfacePackage?.surfaceControl
         }
+    }
+
+    /**
+     * The same colour as Google's own buttons there: see-through over a blurred background, and solid when it isn't blurred.
+     * That is in battery saver, or while another app is the home screen. Android has no official name for the see-through
+     * colour, but Google's buttons use exactly that one.
+     */
+    private fun back(dark: Boolean): Int {
+        val mode = if (dark) "dark" else "light"
+        val clear = if (turns || !getSystemService(WindowManager::class.java).isCrossWindowBlurEnabled) 0
+        else resources.getIdentifier("system_surface_effect_1_$mode", "color", "android")
+        return getColor(
+            when {
+                clear != 0 -> clear
+                dark -> android.R.color.system_surface_bright_dark
+                else -> android.R.color.system_surface_bright_light
+            }
+        )
     }
 
     private fun throwAway() {
@@ -317,10 +334,12 @@ private class ClearAllButton(context: Context, back: Int, words: Int, press: () 
         text = "Clear all"
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setTextColor(words)
-        typeface = Typeface.create("google-sans-text-medium", Typeface.NORMAL)
+        val font = resources.getIdentifier("config_bodyFontFamilyMedium", "string", "android")
+        val family = if (font != 0) resources.getString(font) else "sans-serif-medium"
+        typeface = Typeface.create(Typeface.create(family, Typeface.NORMAL), 600, false)
         gravity = Gravity.CENTER
         minHeight = dp(48f)
-        setPadding(dp(16f), 0, dp(18f), 0)
+        setPadding(dp(16f), 0, dp(16f), 0)
         val cross = Cross(words, dp(20f), dp(1.8f).toFloat())
         cross.setBounds(0, 0, dp(20f), dp(20f))
         setCompoundDrawables(cross, null, null, null)
