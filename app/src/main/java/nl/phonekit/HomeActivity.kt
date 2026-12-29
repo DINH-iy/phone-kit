@@ -161,8 +161,8 @@ class HomeActivity : ComponentActivity() {
     private fun hideBar() {
         hiding = HomeFront.changed != null || starting
         val bars = window.insetsController ?: return
-        // Android fades the bar away for 1.5 seconds. Our lines were not there yet, or were just switched on.
-        if (hiding && ours && window.decorView.rootWindowInsets?.isVisible(BAR) == true) barFading(BAR_FADES)
+        // The bar was still there, for example because our lines were just switched on. Android fades it away slowly.
+        if (hiding && ours && window.decorView.rootWindowInsets?.isVisible(BAR) == true) barFading(HomeFront.barTime(comes = false))
         HomeFront.barGone = hiding && ours && hasWindowFocus()
         if (hiding) bars.hide(BAR) else bars.show(BAR)
     }
@@ -273,4 +273,3 @@ class HomeActivity : ComponentActivity() {
 }
 
 private val BAR = WindowInsets.Type.navigationBars()
-private const val BAR_FADES = 1700L

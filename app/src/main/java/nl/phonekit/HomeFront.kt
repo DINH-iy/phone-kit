@@ -1,5 +1,6 @@
 package nl.phonekit
 
+import android.animation.ValueAnimator
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,6 +24,9 @@ object HomeFront {
     /** True just after we got hold of Google's bar: it can still be seen for a moment, so it has to stay covered. */
     var barFading = false
         set(value) = change(field != value) { field = value }
+
+    /** The longest that Android takes to let Google's bar appear or go away, with some extra for when the phone is busy. */
+    fun barTime(comes: Boolean) = ((if (comes) 500 else 1500) * ValueAnimator.getDurationScale()).toLong() + 200
 
     /** True when our own home screen exists, so going home goes there. */
     var ready = false

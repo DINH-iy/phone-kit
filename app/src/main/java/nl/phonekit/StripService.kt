@@ -1,7 +1,6 @@
 package nl.phonekit
 
 import android.accessibilityservice.AccessibilityService
-import android.animation.ValueAnimator
 import android.app.AppOpsManager
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
@@ -363,9 +362,7 @@ class StripService : AccessibilityService() {
         if (bar != barWas || !inApp) {
             strip.removeCallbacks(barStill)
             barMoves = inApp && (if (bar) mode == Mode.FULL_SCREEN else mode != Mode.GONE)
-            // Some time extra, because the app can be busy.
-            val time = (if (bar) GOOGLE_BAR_COMES else GOOGLE_BAR_GOES) * ValueAnimator.getDurationScale()
-            if (barMoves) strip.postDelayed(barStill, time.toLong() + 200)
+            if (barMoves) strip.postDelayed(barStill, HomeFront.barTime(bar))
         }
         barWas = bar
         val away = now == Mode.LOCKED || now == Mode.FULL_SCREEN && !barMoves
@@ -583,10 +580,6 @@ class StripService : AccessibilityService() {
     private companion object {
         /** After a swipe in a full screen app Google's bar stays for about 2.3 seconds. In milliseconds. */
         const val GOOGLE_BAR_STAYS = 2700L
-
-        /** The longest that Google's bar takes to appear or to go away. */
-        const val GOOGLE_BAR_COMES = 500
-        const val GOOGLE_BAR_GOES = 1500
 
         const val TOUCHABLE = LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             LayoutParams.FLAG_LAYOUT_NO_LIMITS or LayoutParams.FLAG_HARDWARE_ACCELERATED
