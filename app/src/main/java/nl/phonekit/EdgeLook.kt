@@ -38,8 +38,6 @@ enum class Shade(val label: String) {
 
 /** Everything that can be set on the Edge Panel screen. */
 data class EdgeLook(
-    /** The whole Edge Panel, for the switch on the Phone Kit settings screen. */
-    val on: Boolean = true,
     val right: Boolean = true,
     /** 0 is high, 100 is low. */
     val height: Int = 59,
@@ -63,7 +61,6 @@ object EdgeStore {
         val d = EdgeLook()
         val off = getStringSet("tools_off", null).orEmpty()
         EdgeLook(
-            on = getBoolean("on", d.on),
             right = getBoolean("right", d.right),
             height = getInt("height", d.height),
             length = getInt("length", d.length),
@@ -74,7 +71,7 @@ object EdgeStore {
     }
 
     fun save(c: Context, l: EdgeLook) = prefs(c).edit()
-        .putBoolean("on", l.on).putBoolean("right", l.right)
+        .putBoolean("right", l.right)
         .putInt("height", l.height).putInt("length", l.length).putInt("opacity", l.opacity)
         .putString("shade", l.shade.name)
         .putStringSet("tools_off", Tool.entries.filter { it !in l.tools }.map { it.name }.toSet())

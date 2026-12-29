@@ -41,11 +41,13 @@ class StripService : AccessibilityService() {
     private lateinit var turning: WindowManager
     private lateinit var strip: StripView
     private lateinit var glow: GlowView
-    private val edgePanel by lazy { EdgePanel(this) }
+    private lateinit var parts: SharedPreferences
+    private var edgePanel: EdgePanel? = null
     private var running = false
 
     private var probe: View? = null
     private var probeWindows: WindowManager? = null
+    private var stripOn = true
     private var barVisible = true
     private var screenOn = false
     private var screenOnSince = 0L
@@ -74,6 +76,8 @@ class StripService : AccessibilityService() {
         running = true
 
         Store.prefs(this).registerOnSharedPreferenceChangeListener(lookChanged)
+        parts = Switches.prefs(this)
+        parts.registerOnSharedPreferenceChangeListener(partsChanged)
         registerReceiver(power, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_UNLOCKED)
@@ -90,17 +94,18 @@ class StripService : AccessibilityService() {
         windows.addCrossWindowBlurEnabledListener(mainExecutor, blurChanged)
         turning = windowContext(LayoutParams.TYPE_ACCESSIBILITY_OVERLAY).getSystemService(WindowManager::class.java)
         turning.addProposedRotationListener(mainExecutor, heldSideways)
-        edgePanel.attach()
         updateProbe()
         updateLook()
-        updateVisible()
+        updateParts()
     }
 
     override fun onDestroy() {
         if (running) {
             running = false
-            edgePanel.detach()
+            edgePanel?.detach()
+            edgePanel = null
             Store.prefs(this).unregisterOnSharedPreferenceChangeListener(lookChanged)
+            parts.unregisterOnSharedPreferenceChangeListener(partsChanged)
             unregisterReceiver(power)
             getSystemService(DisplayManager::class.java).unregisterDisplayListener(screen)
             contentResolver.unregisterContentObserver(keyboardsChanged)
@@ -120,7 +125,7 @@ class StripService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     private fun press(key: Key) {
-        if (edgePanel.key(key)) return // The side panel was open, and going back closed it.
+        if (edgePanel?.key(key) == true) return // The side panel was open, and going back closed it.
         performGlobalAction(
             when (key) {
                 Key.RECENTS -> GLOBAL_ACTION_RECENTS
@@ -133,6 +138,9 @@ class StripService : AccessibilityService() {
     // ---- What can change ----
 
     private val lookChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> updateLook() }
+
+    /** A switch on the Phone Kit page. With the strip off, Google's buttons are back. */
+    private val partsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> updateParts() }
 
     private val keyboardsChanged = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(self: Boolean) {
@@ -202,6 +210,16 @@ class StripService : AccessibilityService() {
 
     // ---- Reacting ----
 
+    private fun updateParts() {
+        stripOn = Switches.on(this, Part.STRIP)
+        val panel = edgePanel
+        if (!Switches.on(this, Part.EDGE)) {
+            panel?.detach()
+            edgePanel = null
+        } else if (panel == null) edgePanel = EdgePanel(this).apply { attach() }
+        updateVisible()
+    }
+
     private fun updateLook() {
         val look = Store.load(this)
         val pictures = if (look.style == Style.OWN) Store.pictures(this) else emptyMap()
@@ -248,12 +266,14 @@ class StripService : AccessibilityService() {
         if (lit && !screenOn) screenOnSince = now
         screenOn = lit
         strip.removeCallbacks(lockCheck)
-        if (locked && lit) strip.postDelayed(lockCheck, if (now - screenOnSince < 15_000) 50 else 250)
-        val show = place != null && barVisible && screenOn && !locked
+        if ((stripOn || edgePanel != null) && locked && lit) strip.postDelayed(lockCheck, if (now - screenOnSince < 15_000) 50 else 250)
+        val bar = place != null && barVisible
+        val show = stripOn && bar && screenOn && !locked
         strip.visibility = if (show) View.VISIBLE else View.GONE
         if (!show) glow.visibility = View.INVISIBLE
-        // This can run every 50 ms, so only pass on what is known. With several keyboards the lines need all of Android's blurs.
-        edgePanel.visible(screenOn && !locked, strip = show, blur = !(show && keyboards))
+        // This can run every 50 ms, so it only passes on what is known. The lines can be there without Google's bar on our
+        // own home screen. With several keyboards they need all of Android's blurs.
+        edgePanel?.visible(screenOn && !locked, bar = bar || show, blur = !(show && keyboards))
     }
 
     /** Where Google's bar is, also when it is hidden for a moment. Null when there is none. */
@@ -353,7 +373,7 @@ class StripService : AccessibilityService() {
 
     /** For checking from the computer: adb shell dumpsys activity service nl.phonekit/.StripService */
     override fun dump(fd: FileDescriptor?, out: PrintWriter, args: Array<out String>?) {
-        out.println("place=$place barVisible=$barVisible blur=$blurOn probe=${probe != null} googleMargin=$googleMargin keyboards=${severalKeyboards()} screenOn=$screenOn")
+        out.println("strip=$stripOn edge=${edgePanel != null} place=$place barVisible=$barVisible blur=$blurOn probe=${probe != null} googleMargin=$googleMargin keyboards=${severalKeyboards()} screenOn=$screenOn")
     }
 
     private companion object {

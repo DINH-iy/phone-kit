@@ -102,18 +102,24 @@ fun Card(modifier: Modifier = Modifier, inside: PaddingValues = PaddingValues(16
 
 @Composable
 fun SwitchRow(label: String, on: Boolean, change: (Boolean) -> Unit) {
-    val kit = LocalKit.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(on, role = Role.Switch, onValueChange = change),
         Arrangement.SpaceBetween, Alignment.CenterVertically,
     ) {
         Words(label, 16, 22, 500, Modifier.weight(1f))
-        Box(Modifier.size(48.dp, 28.dp).clip(CircleShape).background(Color(if (on) kit.accent else kit.control))) {
-            Box(
-                Modifier.padding(start = if (on) 24.dp else 4.dp, top = 4.dp).size(20.dp).clip(CircleShape)
-                    .background(Color(if (on) kit.onAccent else kit.quiet))
-            )
-        }
+        Toggle(on)
+    }
+}
+
+/** Only the picture of a switch. */
+@Composable
+fun Toggle(on: Boolean) {
+    val kit = LocalKit.current
+    Box(Modifier.size(48.dp, 28.dp).clip(CircleShape).background(Color(if (on) kit.accent else kit.control))) {
+        Box(
+            Modifier.padding(start = if (on) 24.dp else 4.dp, top = 4.dp).size(20.dp).clip(CircleShape)
+                .background(Color(if (on) kit.onAccent else kit.quiet))
+        )
     }
 }
 

@@ -45,10 +45,6 @@ import androidx.compose.ui.unit.dp
 import nl.phonekit.EdgeStore.pixelsPerCm
 import kotlin.math.roundToInt
 
-@Composable
-private fun Modifier.page() = fillMaxSize().background(Color(LocalKit.current.screen))
-    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
-
 /** The settings of the side panel. */
 @Composable
 fun EdgePanelScreen(back: () -> Unit) {
@@ -58,14 +54,7 @@ fun EdgePanelScreen(back: () -> Unit) {
     val set = { l: EdgeLook -> look = l; EdgeStore.save(context, l) }
 
     Column(Modifier.page().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-        Row(Modifier.padding(start = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = back)
-                    .semantics { contentDescription = "Back" },
-                Alignment.Center,
-            ) { Drawing("M14.5 5.5L8 12l6.5 6.5", Color(kit.text), 2f, Modifier.size(26.dp)) }
-            Words("Edge Panel", 24, 48, 500, Modifier.padding(start = 4.dp).semantics { heading() })
-        }
+        Title("Edge Panel", back, gap = 8)
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
             Preview(look)
             Card(Modifier.heightIn(min = 64.dp), PaddingValues(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {

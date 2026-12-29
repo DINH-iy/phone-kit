@@ -57,9 +57,9 @@ class EdgePanel(private val service: AccessibilityService) {
     private var running = false
     /** False while the screen is off or locked. */
     private var awake = false
-    /** Whether the bottom strip is there. Everything here stays clear of it. */
-    private var strip = true
-    /** Whether the strip leaves one of Android's 10 blurs for the panel, and whether Android has blur switched on. */
+    /** Whether there is a button bar, with our lines or Google's own buttons. Everything here stays clear of it. */
+    private var bar = true
+    /** Whether the lines leave one of Android's 10 blurs for the panel, and whether Android has blur switched on. */
     private var blurLeft = true
     private var blurOn = true
     private val blur get() = blurLeft && blurOn
@@ -117,15 +117,15 @@ class EdgePanel(private val service: AccessibilityService) {
     }
 
     /**
-     * Can be called very often. [show] is false on the lock screen and with the screen off. [strip] tells whether the
-     * lines are there: without them there is room at that side too. [blur] is false when the lines need all of Android's
+     * Can be called very often. [show] is false on the lock screen and with the screen off. [bar] is false when an app
+     * hides the button bar: then there is room at that side too. [blur] is false when the lines need all of Android's
      * blurs themselves. The panel is then solid.
      */
-    fun visible(show: Boolean, strip: Boolean = true, blur: Boolean = true) {
-        if (show == awake && strip == this.strip && blur == blurLeft) return
+    fun visible(show: Boolean, bar: Boolean, blur: Boolean) {
+        if (show == awake && bar == this.bar && blur == blurLeft) return
         val other = blur != blurLeft
         awake = show
-        this.strip = strip
+        this.bar = bar
         blurLeft = blur
         if (running) update(again = other)
     }
@@ -178,17 +178,12 @@ class EdgePanel(private val service: AccessibilityService) {
         val before = free
         free = freeSpace()
         val p = panel
-        if (!awake || !look.on) close(now = true)
+        if (!awake) close(now = true)
         // A panel that is just closing must not come back, for example because the app you started goes full screen.
         else if (p != null && p.leaving) { if (free.width() != before.width()) close(now = true) }
         else if (p != null && (again || free != before)) remake(p)
 
         val old = handle
-        if (!look.on) {
-            old?.let { windows.removeViewImmediate(it) }
-            handle = null
-            return
-        }
         if (!awake && old == null) return
         val h = old ?: HandleView(service, this)
         h.update(look, Kit(service))
@@ -203,18 +198,18 @@ class EdgePanel(private val service: AccessibilityService) {
         h.visibility = if (awake && (panel == null || h.touched)) View.VISIBLE else View.GONE
     }
 
-    /** The screen without the strip, if it is there. */
-    private fun freeSpace(strip: Boolean = this.strip): Rect {
+    /** The screen without the button bar, if it is there. */
+    private fun freeSpace(bar: Boolean = this.bar): Rect {
         val m = windows.maximumWindowMetrics
         val all = Rect(m.bounds)
-        if (strip) all.inset(m.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()))
+        if (bar) all.inset(m.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()))
         return all
     }
 
-    private fun handleParams() = params(dp(14f), min(dp(look.touch.toFloat()), freeSpace(strip = true).height()), "Phone Kit handle").apply {
+    private fun handleParams() = params(dp(14f), min(dp(look.touch.toFloat()), freeSpace(bar = true).height()), "Phone Kit handle").apply {
         x = if (look.right) free.right - width else free.left
-        // Always as if the strip is there, so the handle doesn't jump when an app goes full screen.
-        val room = freeSpace(strip = true)
+        // Always as if the bar is there, so the handle doesn't jump when an app goes full screen.
+        val room = freeSpace(bar = true)
         y = room.top + (look.top * room.height()).toInt().coerceIn(0, room.height() - height)
     }
 
@@ -240,7 +235,7 @@ class EdgePanel(private val service: AccessibilityService) {
 
     /** Opens without a finger on it. */
     fun open(pane: Pane = service.pane, message: String? = null) {
-        if (!awake || !look.on) return
+        if (!awake) return
         close(now = true)
         make(pane, 0f)
         val p = panel ?: return
