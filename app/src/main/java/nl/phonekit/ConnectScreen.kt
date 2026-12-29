@@ -158,7 +158,7 @@ private fun Connection(name: String, key: String, apps: List<App>?, open: () -> 
                 .clickable(role = Role.Button, onClick = open).padding(8.dp),
             Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
         ) {
-            if (app != null) Icon(app) else Box(
+            if (app != null) Icon(app) else if (apps == null) Spacer(Modifier.size(44.dp)) else Box(
                 Modifier.size(44.dp).clip(RoundedCornerShape(16.dp)).background(Color(kit.tile)), Alignment.Center,
             ) { Drawing("M12 6v12M6 12h12", Color(kit.icon), 1.7f, Modifier.size(24.dp)) }
             Column {
