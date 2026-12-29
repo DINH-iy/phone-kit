@@ -1,20 +1,24 @@
 # Phone Kit: open points
 
-Last updated: 29 December 2026, 18:05
+Last updated: 29 December 2026, 18:30
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
 
 ## 1. Being worked on now
 
-- [ ] **New home screen.** No automatic folders any more. Widgets, hold to move, remove and uninstall, folder names and colours, page cards, plain dots, weather you can press.
-  Works on the test phone. Still to do: the last checks, then it goes on the Pixel.
-- [ ] **Your own quick buttons** in the side panel, instead of the fixed four with Lock.
 - [ ] **Google's buttons flash when a picture goes full screen** (WhatsApp).
   Three causes found, the fix is built, testing it now.
 - [ ] **Google's buttons show when you open the camera from the lock screen.**
 - [ ] **Open on connect: more than one app per connection.** An app that is already open is left alone, also when it is set for both Bluetooth and Android Auto.
-  Built, still to be tested.
+  Built, testing it now.
+
+On the Pixel since 29 December 2026, 18:23:
+
+- [x] **New home screen.** No automatic folders any more. Widgets, hold to move, remove and uninstall, folder names and colours, page cards, plain dots, weather you can press. Switch it on: Phone Kit > Home screen.
+- [x] **Your own quick buttons** in the side panel, instead of the fixed four with Lock.
+- [x] **Clear all** has the style of Google's two buttons, is a bit smaller, and is not there when there is nothing to clear.
+- [x] **No side panel bar and no lines on the charging clock** and other screen savers.
 
 ## 2. To build later
 
@@ -42,7 +46,8 @@ Last updated: 29 December 2026, 18:05
 
 These were only tested on the test phone on the computer.
 
-- [ ] **Clear all** in recent apps. Switch it on: Phone Kit > Swipe strip > "Clear all in recent apps".
+- [ ] **The new home screen** in daily use: widgets, folders, moving apps.
+- [ ] **Clear all** in recent apps, in the new style.
 - [ ] **Open on connect** with a real car and a real Bluetooth device.
 - [ ] **Restarting the phone** with everything switched on.
 - [ ] **Battery use** after a full day.
