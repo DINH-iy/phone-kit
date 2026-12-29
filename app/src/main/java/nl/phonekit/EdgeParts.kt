@@ -173,7 +173,8 @@ class Glass(c: Context, private val corner: Float, private val out: Float) : Sur
         super.onLayout(changed, l, t, r, b)
         val c = px(corner).toFloat()
         val right = out > 0
-        val corners = if (right) floatArrayOf(c, c, 0f, 0f, 0f, 0f, c, c) else floatArrayOf(0f, 0f, c, c, c, c, 0f, 0f)
+        // Top left, top right, bottom left, bottom right.
+        val corners = if (right) floatArrayOf(c, c, 0f, 0f, c, c, 0f, 0f) else floatArrayOf(0f, 0f, c, c, 0f, 0f, c, c)
         val all = RectF(0f, 0f, (r - l).toFloat(), (b - t).toFloat())
         setBlurRegions(listOf(RoundedRectBlurRegion(all, corners, 1f, px(BLUR).toFloat())))
     }
