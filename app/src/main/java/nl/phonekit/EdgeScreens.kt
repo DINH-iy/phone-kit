@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import nl.phonekit.EdgeStore.pixelsPerCm
 import kotlin.math.roundToInt
@@ -64,14 +65,16 @@ fun EdgePanelScreen(back: () -> Unit) {
                         Modifier.clip(CircleShape).background(Color(kit.control)).padding(4.dp).selectableGroup(),
                         Arrangement.spacedBy(4.dp),
                     ) {
-                        Side("Left", !look.right) { set(look.copy(right = false)) }
-                        Side("Right", look.right) { set(look.copy(right = true)) }
+                        Segment("Left", !look.right) { set(look.copy(right = false)) }
+                        Segment("Right", look.right) { set(look.copy(right = true)) }
                     }
                 }
             }
             Card {
                 Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.SpaceBetween) {
-                    Shade.entries.forEach { s -> ShadeButton(s, look.shade == s) { set(look.copy(shade = s)) } }
+                    Shade.entries.forEach { s ->
+                        ColourButton(s.label, if (s == Shade.THEME) kit.accent else s.color(context, kit), look.shade == s) { set(look.copy(shade = s)) }
+                    }
                 }
             }
             Card(inside = PaddingValues(16.dp, 2.dp)) {
@@ -108,7 +111,7 @@ private fun Preview(look: EdgeLook) {
 }
 
 @Composable
-private fun Side(label: String, on: Boolean, pick: () -> Unit) {
+fun Segment(label: String, on: Boolean, pick: () -> Unit) {
     val kit = LocalKit.current
     Box(
         Modifier.widthIn(min = 64.dp).height(48.dp).clip(CircleShape).background(if (on) Color(kit.accent) else Color.Transparent)
@@ -117,18 +120,18 @@ private fun Side(label: String, on: Boolean, pick: () -> Unit) {
     ) { Words(label, 15, 20, 600, color = Color(if (on) kit.onAccent else kit.text)) }
 }
 
+/** One of a row of colours. [ring] is how wide the edge is when it is chosen. */
 @Composable
-private fun ShadeButton(s: Shade, on: Boolean, pick: () -> Unit) {
+fun ColourButton(name: String, fill: Int, on: Boolean, size: Dp = 32.dp, ring: Dp = 4.dp, pick: () -> Unit) {
     val kit = LocalKit.current
-    val fill = if (s == Shade.THEME) kit.accent else s.color(LocalContext.current, kit)
     Box(
         Modifier.size(48.dp).clip(CircleShape).selectable(on, role = Role.RadioButton, onClick = pick)
-            .semantics { contentDescription = s.label },
+            .semantics { contentDescription = name },
         Alignment.Center,
     ) {
         Box(
-            Modifier.size(32.dp).clip(CircleShape).background(Color(fill))
-                .border(if (on) 4.dp else 1.dp, Color(if (on) kit.text else kit.border), CircleShape)
+            Modifier.size(size).clip(CircleShape).background(Color(fill))
+                .border(if (on) ring else 1.dp, Color(if (on) kit.text else kit.border), CircleShape)
         )
     }
 }
@@ -205,7 +208,7 @@ private fun Step(name: String, drawing: String, press: () -> Unit) = Box(
 
 /** The bar of SliderRow, without the words next to it. */
 @Composable
-private fun Slider(name: String, value: Int, range: IntRange, modifier: Modifier, change: (Int) -> Unit) {
+fun Slider(name: String, value: Int, range: IntRange, modifier: Modifier, change: (Int) -> Unit) {
     val kit = LocalKit.current
     Canvas(
         modifier.height(48.dp)

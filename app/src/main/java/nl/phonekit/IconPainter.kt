@@ -19,10 +19,11 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-/** Makes finished icons of [size] pixels, tile included. Slow: use it away from the main thread. */
-class IconPainter(private val size: Int, density: Float) {
-    /** The tiny icons on a folder have a bigger drawing on a slightly squarer tile. */
-    private val tiny = size < 24 * density
+/**
+ * Makes finished icons of [size] pixels, tile included. Slow: use it away from the main thread.
+ * [tiny] is for the icons on a folder: they have a bigger drawing on a slightly squarer tile.
+ */
+class IconPainter(private val size: Int, tiny: Boolean = false) {
     private val radius = if (tiny) size / 3f else size * 20f / 57
     private val grid = size * if (tiny) .74f else 32f / 57
 

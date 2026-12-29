@@ -92,7 +92,7 @@ class IconPack(val id: String, val label: String, private val res: Resources) {
                 val big = max(info.size.width, info.size.height)
                 if (big > size) d.setTargetSize(max(1, info.size.width * size / big), max(1, info.size.height * size / big))
             }
-        }.getOrElse { IconPainter(size, 0f).plain(res.getDrawable(id, null)) }
+        }.getOrElse { IconPainter(size).plain(res.getDrawable(id, null)) }
     }.getOrNull()
 
     /** The app's own icon on the background of the pack, for apps that are not in it. */

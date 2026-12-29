@@ -31,6 +31,8 @@ class HomeView(private val state: HomeState) {
         private set
     /** Choosing apps to put in the open folder. */
     var adding by mutableStateOf(false)
+    /** The colour picker is over the open folder: everything else is darker and can't be touched. */
+    var painting by mutableStateOf(false)
     var query by mutableStateOf("")
     var message by mutableStateOf("")
         private set
