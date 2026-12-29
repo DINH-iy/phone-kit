@@ -20,6 +20,10 @@
         <intent>
             <action android:name="android.view.InputMethod" />
         </intent>
+        <!-- To find installed icon packs. -->
+        <intent><action android:name="org.adw.launcher.THEMES" /></intent>
+        <intent><action android:name="com.novalauncher.THEME" /></intent>
+        <intent><action android:name="com.gau.go.launcherex.theme" /></intent>
     </queries>
 
     <application
@@ -59,6 +63,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".IconActivity"
+            android:autoRemoveFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="nl.phonekit.icon" />
 
         <service
             android:name=".StripService"

@@ -123,13 +123,14 @@ fun Toggle(on: Boolean) {
     }
 }
 
+/** A [plain] one shows no number. */
 @Composable
-fun SliderRow(label: String, value: Int, range: IntRange, change: (Int) -> Unit) {
+fun SliderRow(label: String, value: Int, range: IntRange, plain: Boolean = false, change: (Int) -> Unit) {
     val kit = LocalKit.current
     val send by rememberUpdatedState(change)
     val set = { v: Int -> send(v.coerceIn(range)) }
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-        Words(label, 16, 22, 500, Modifier.width(96.dp).clearAndSetSemantics { })
+        Words(label, 16, 22, 500, (if (plain) Modifier.padding(end = 12.dp) else Modifier.width(96.dp)).clearAndSetSemantics { })
         Canvas(
             Modifier.weight(1f).height(48.dp)
                 .semantics {
@@ -161,7 +162,7 @@ fun SliderRow(label: String, value: Int, range: IntRange, change: (Int) -> Unit)
             drawRoundRect(Color(kit.accent), Offset(0f, y - bar / 2), Size(x, bar), round)
             drawCircle(Color(kit.accent), knob, Offset(x, y))
         }
-        Words(value.toString(), 15, 20, 400, Modifier.width(50.dp).clearAndSetSemantics { }, Color(kit.quiet), TextAlign.End)
+        if (!plain) Words(value.toString(), 15, 20, 400, Modifier.width(50.dp).clearAndSetSemantics { }, Color(kit.quiet), TextAlign.End)
     }
 }
 
