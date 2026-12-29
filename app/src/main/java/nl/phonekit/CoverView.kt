@@ -27,8 +27,11 @@ class CoverView(context: Context, private val layer: Int) : SurfaceView(context)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    /** [margin] is the space Google keeps free at both ends of its bar, in pixels. */
-    fun place(margin: Int, edge: Edge, keyboards: Boolean) {
+    /**
+     * [margin] is the space Google keeps free at both ends of its bar, in pixels. [sliding] makes the spots reach the
+     * edge of the screen, because in a full screen app Google's buttons slide in from there.
+     */
+    fun place(margin: Int, edge: Edge, keyboards: Boolean, sliding: Boolean) {
         val dp = resources.displayMetrics.density
         val upright = edge != Edge.BOTTOM
         val length = if (upright) height else width
@@ -37,7 +40,14 @@ class CoverView(context: Context, private val layer: Int) : SurfaceView(context)
         fun spot(at: Float, corner: Float, blur: Float = BLUR[layer]): RoundedRectBlurRegion {
             val x = if (upright) middle else at
             val y = if (upright) at else middle
-            return RoundedRectBlurRegion(RectF(x - half, y - half, x + half, y + half), FloatArray(8) { corner }, 1f, blur)
+            val area = RectF(x - half, y - half, x + half, y + half)
+            // The rounded corners fall just off the screen.
+            if (sliding) when (edge) {
+                Edge.BOTTOM -> area.bottom = height + corner
+                Edge.LEFT -> area.left = -corner
+                Edge.RIGHT -> area.right = width + corner
+            }
+            return RoundedRectBlurRegion(area, FloatArray(8) { corner }, 1f, blur)
         }
         // The same sums as in Google's bar, rounded down in the same places, so a spot is never a pixel off.
         val free = length - 2 * margin

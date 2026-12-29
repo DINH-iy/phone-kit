@@ -41,6 +41,7 @@ class StripService : AccessibilityService() {
     private lateinit var turning: WindowManager
     private lateinit var strip: StripView
     private lateinit var glow: GlowView
+    private lateinit var edge: EdgeView
     private lateinit var parts: SharedPreferences
     private var running = false
 
@@ -59,7 +60,8 @@ class StripService : AccessibilityService() {
         if (running) return
         windows = getSystemService(WindowManager::class.java)
         glow = GlowView(this)
-        strip = StripView(this, glow, ::press, ::touchedOutside)
+        strip = StripView(this, glow, ::press, ::swiping, ::touchedOutside)
+        edge = EdgeView(this, strip)
         googleMargin = findGoogleMargin()
         blurOn = windows.isCrossWindowBlurEnabled
         place = findBar()
@@ -67,6 +69,7 @@ class StripService : AccessibilityService() {
         try {
             windows.addView(strip, stripParams(p))
             windows.addView(glow, glowParams(p))
+            windows.addView(edge, edgeParams(p))
         } catch (e: WindowManager.BadTokenException) {
             return // Switched off again while it was still starting. Android ends the service by itself.
         }
@@ -106,7 +109,11 @@ class StripService : AccessibilityService() {
             turning.removeProposedRotationListener(heldSideways)
             strip.removeCallbacks(rotateButtonGone)
             strip.removeCallbacks(lockCheck)
+            strip.removeCallbacks(peekOver)
+            strip.removeCallbacks(askSoon)
+            strip.removeCallbacks(askLater)
             removeProbe()
+            windows.removeViewImmediate(edge)
             windows.removeViewImmediate(glow)
             windows.removeViewImmediate(strip)
         }
@@ -224,6 +231,7 @@ class StripService : AccessibilityService() {
         if (now != null) {
             windows.updateViewLayout(strip, stripParams(now))
             windows.updateViewLayout(glow, glowParams(now))
+            windows.updateViewLayout(edge, edgeParams(now))
             updateLook()
         }
         updateVisible()
@@ -239,8 +247,13 @@ class StripService : AccessibilityService() {
 
     private fun locked() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
-    /** The strip is ready behind the scenes: invisible, and touches go through it. */
-    private var waiting = false
+    /** While LOCKED or in a FULL_SCREEN app, the strip is ready behind the scenes: invisible, and touches go through it. */
+    private enum class Mode { GONE, LOCKED, FULL_SCREEN, SHOWN }
+    private var mode = Mode.GONE
+
+    /** In a full screen app the strip shows from the start of a swipe until Google's bar is gone again. */
+    private var peeking = false
+    private var finger = false
 
     /** When something last happened after which the phone may be unlocked at any moment. */
     private var unlockSoonSince = 0L
@@ -256,18 +269,61 @@ class StripService : AccessibilityService() {
         val lit = display().state == Display.STATE_ON
         if (lit && !screenOn) unlockSoonSince = SystemClock.uptimeMillis()
         screenOn = lit
-        val wait = stripOn && locked && lit
-        if (wait) checkLockSoon() else strip.removeCallbacks(lockCheck)
-        val show = stripOn && place != null && barVisible && screenOn && !locked
-        if (wait != waiting) {
-            waiting = wait
+        val now = when {
+            !stripOn || !lit -> Mode.GONE
+            locked -> Mode.LOCKED
+            place == null -> Mode.GONE
+            barVisible || peeking -> Mode.SHOWN
+            else -> Mode.FULL_SCREEN
+        }
+        if (now == Mode.LOCKED) checkLockSoon() else strip.removeCallbacks(lockCheck)
+        if (now != mode) {
+            mode = now
             strip.importantForAccessibility =
-                if (wait) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                if (now == Mode.SHOWN) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             place?.let { windows.updateViewLayout(strip, stripParams(it)) }
         }
-        strip.visibility = if (show || wait) View.VISIBLE else View.GONE
-        if (!show) glow.visibility = View.INVISIBLE
+        strip.cover(on = now == Mode.SHOWN, sliding = peeking)
+        strip.visibility = if (now == Mode.GONE) View.GONE else View.VISIBLE
+        if (now != Mode.SHOWN) glow.visibility = View.INVISIBLE
+        // It has to stay while the finger is down, or Android ends the swipe.
+        edge.visibility = if (now == Mode.FULL_SCREEN || now == Mode.SHOWN && peeking && finger) View.VISIBLE else View.GONE
     }
+
+    /**
+     * In a full screen app the first swipe normally only brings back Google's bar for a moment, and you have to
+     * press again. Here the lines appear on top of that bar, and the same swipe already does its work.
+     */
+    private fun swiping(now: Boolean) {
+        finger = now
+        if (now && mode == Mode.FULL_SCREEN) peeking = true
+        if (!peeking) return
+        updateVisible()
+        strip.removeCallbacks(peekOver)
+        if (!now) strip.postDelayed(peekOver, GOOGLE_BAR_STAYS)
+    }
+    private val peekOver = Runnable {
+        peeking = false
+        askForBar()
+    }
+
+    /**
+     * After a swipe in a full screen app, Android forgets to tell when Google's bar is really back, like when you
+     * went to another app. So this asks for it. A new probe is needed then, or it would miss the next change too.
+     */
+    private fun askForBar() {
+        if (!running) return
+        val visible = windows.maximumWindowMetrics.windowInsets.isVisible(WindowInsets.Type.navigationBars())
+        if (probe != null && visible != barVisible) {
+            barVisible = visible
+            removeProbe()
+            updateProbe()
+        }
+        updateVisible()
+    }
+    private val askSoon = Runnable { askForBar() }
+    private val askLater = Runnable { askForBar() }
 
     /** Where Google's bar is, also when it is hidden for a moment. Null when there is none. */
     private fun findBar(): Place? {
@@ -342,16 +398,34 @@ class StripService : AccessibilityService() {
     private fun dp(v: Float) = Math.round(v * resources.displayMetrics.density)
 
     private fun stripParams(p: Place): LayoutParams {
-        val flags = if (waiting) UNTOUCHABLE or LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH else TOUCHABLE
-        return params(p.edge, p.size, 0, flags, PixelFormat.TRANSLUCENT, "Phone Kit strip").apply { if (waiting) alpha = 0f }
+        val flags = when (mode) {
+            Mode.LOCKED -> UNTOUCHABLE or LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+            Mode.FULL_SCREEN -> UNTOUCHABLE
+            else -> TOUCHABLE
+        }
+        return params(p.edge, p.size, 0, flags, PixelFormat.TRANSLUCENT, "Phone Kit strip")
+            .apply { if (mode == Mode.LOCKED || mode == Mode.FULL_SCREEN) alpha = 0f }
     }
 
-    /** The lock screen was touched somewhere. Android doesn't tell where. */
+    /** The lock screen or a full screen app was touched somewhere. Android doesn't tell where. */
     private fun touchedOutside() {
-        if (!waiting) return
-        unlockSoonSince = SystemClock.uptimeMillis()
-        checkLockSoon()
+        if (mode == Mode.LOCKED) {
+            unlockSoonSince = SystemClock.uptimeMillis()
+            checkLockSoon()
+        }
+        // A swipe from the top brings Google's own buttons, and one of those may have been pressed.
+        if (mode == Mode.FULL_SCREEN) {
+            strip.removeCallbacks(askSoon)
+            strip.removeCallbacks(askLater)
+            strip.postDelayed(askSoon, 500)
+            strip.postDelayed(askLater, GOOGLE_BAR_STAYS)
+        }
     }
+
+    private fun edgeParams(p: Place) = params(
+        p.edge, dp(EdgeView.SIZE), 0, TOUCHABLE or LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH, PixelFormat.TRANSLUCENT, "Phone Kit edge",
+    )
+
     private fun glowParams(p: Place) =
         params(p.edge, dp(GlowView.OUT), p.size, UNTOUCHABLE, PixelFormat.TRANSLUCENT, "Phone Kit glow")
 
@@ -377,10 +451,13 @@ class StripService : AccessibilityService() {
 
     /** For checking from the computer: adb shell dumpsys activity service nl.phonekit/.StripService */
     override fun dump(fd: FileDescriptor?, out: PrintWriter, args: Array<out String>?) {
-        out.println("strip=$stripOn place=$place barVisible=$barVisible blur=$blurOn probe=${probe != null} googleMargin=$googleMargin keyboards=${severalKeyboards()} screenOn=$screenOn waiting=$waiting")
+        out.println("strip=$stripOn place=$place barVisible=$barVisible blur=$blurOn probe=${probe != null} googleMargin=$googleMargin keyboards=${severalKeyboards()} screenOn=$screenOn mode=$mode")
     }
 
     private companion object {
+        /** After a swipe in a full screen app Google's bar stays for about 2.3 seconds. In milliseconds. */
+        const val GOOGLE_BAR_STAYS = 2700L
+
         const val TOUCHABLE = LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             LayoutParams.FLAG_LAYOUT_NO_LIMITS or LayoutParams.FLAG_HARDWARE_ACCELERATED
         const val UNTOUCHABLE = TOUCHABLE or LayoutParams.FLAG_NOT_TOUCHABLE
