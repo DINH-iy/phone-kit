@@ -25,7 +25,7 @@ enum class Edge { BOTTOM, LEFT, RIGHT }
 @SuppressLint("ViewConstructor")
 class StripView(
     context: Context, private val overflow: GlowView, private val press: (Key) -> Unit,
-    private val touched: (Boolean) -> Unit, private val outside: () -> Unit,
+    private val swipe: (Boolean) -> Unit, private val touched: (Boolean) -> Unit, private val outside: () -> Unit,
 ) : ViewGroup(context) {
     private val dp = resources.displayMetrics.density
     private val painter = KeyPainter(dp)
@@ -85,15 +85,6 @@ class StripView(
         invalidate()
     }
 
-    /** False when Google's bar is hidden, so there is nothing to cover. */
-    var covering = true
-        set(value) {
-            if (field == value) return
-            field = value
-            covers.forEach { it.on = value }
-            invalidate()
-        }
-
     /** True when our own home screen shows the wallpaper behind the buttons. They are white there, also in light mode. */
     var onWallpaper = false
         set(value) {
@@ -120,12 +111,32 @@ class StripView(
         val w = r - l
         val h = b - t
         covers.forEach { it.layout(0, 0, w, h) }
-        covers.forEach { it.place(googleMargin, edge, keyboards) }
+        placeCovers()
         inside.layout(0, 0, w, h)
         slots.forEachIndexed { i, slot ->
             if (upright) slot.layout(0, h * i / 3, w, h * (i + 1) / 3)
             else slot.layout(w * i / 3, 0, w * (i + 1) / 3, h)
         }
+    }
+
+    private var covering = false
+    private var sliding = false
+
+    /**
+     * Android works out the blur at every frame, even in a window that is fully transparent. So the covers are only
+     * [on] while the strip can be seen and there is something to cover. [sliding] is for when Google's buttons can
+     * slide in or out.
+     */
+    fun cover(on: Boolean, sliding: Boolean) {
+        if (on == covering && sliding == this.sliding) return
+        covering = on
+        this.sliding = sliding
+        placeCovers()
+        if (!clear) invalidate()
+    }
+
+    private fun placeCovers() = covers.forEach {
+        if (covering) it.place(googleMargin, edge, keyboards, sliding) else it.setBlurRegions(emptyList())
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -166,6 +177,15 @@ class StripView(
         return true
     }
 
+    /** The other window lies against the same side of the screen, but is less wide. */
+    fun touchFrom(other: View, e: MotionEvent) {
+        val dx = if (edge == Edge.RIGHT) width - other.width else 0
+        val dy = if (edge == Edge.BOTTOM) height - other.height else 0
+        e.offsetLocation(dx.toFloat(), dy.toFloat())
+        onTouchEvent(e)
+        e.offsetLocation(-dx.toFloat(), -dy.toFloat())
+    }
+
     private fun follow(e: MotionEvent) {
         val i = e.findPointerIndex(finger)
         if (finger < 0 || i < 0) return
@@ -174,7 +194,10 @@ class StripView(
             Edge.LEFT -> e.getX(i) - startX
             Edge.RIGHT -> startX - e.getX(i)
         }
-        if (inward > START * dp) swiping = true
+        if (!swiping && inward > START * dp) {
+            swiping = true
+            swipe(true)
+        }
         if (!swiping) return
         // The glow moves along with the finger a little, but stays at its own button.
         val middle = KeyPainter.along(shown, look) * if (upright) height else width
@@ -232,7 +255,10 @@ class StripView(
     /** Lets go of the button: it drops back while the glow fades out. */
     private fun release(animate: Boolean) {
         finger = -1
-        swiping = false
+        if (swiping) {
+            swiping = false
+            swipe(false)
+        }
         pushed = false
         settling?.cancel()
         settling = null
@@ -302,6 +328,29 @@ class StripView(
         const val START = 8f
         const val SWIPE = 24f
         const val LIFT = 10f
+    }
+}
+
+/**
+ * In a full screen app the lines are invisible, and Android sends no touches to something invisible. This is an
+ * empty window at the very edge of the screen that passes them on. It is as wide as the part where Android itself
+ * waits for a swipe to bring back Google's bar. Everything else on the screen belongs to the app.
+ */
+@SuppressLint("ViewConstructor")
+class EdgeView(context: Context, private val strip: StripView) : View(context) {
+    init {
+        visibility = GONE
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        strip.touchFrom(this, e)
+        return true
+    }
+
+    companion object {
+        const val SIZE = 24f
     }
 }
 

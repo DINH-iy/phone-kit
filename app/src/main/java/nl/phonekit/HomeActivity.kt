@@ -128,7 +128,7 @@ class HomeActivity : ComponentActivity() {
         gone = true
         HomeFront.visible = false
         HomeFront.barGone = false
-        pushing?.cancel()
+        stopPushing()
         view.left()
         super.onStop()
     }
@@ -181,7 +181,7 @@ class HomeActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         HomeFront.barGone = hasFocus && hiding && ours
-        if (!hasFocus) pushing?.cancel() else if (arrived) pushBack()
+        if (!hasFocus) stopPushing() else if (arrived) pushBack()
     }
 
     private var pushing: CancellationSignal? = null
@@ -203,23 +203,43 @@ class HomeActivity : ComponentActivity() {
         if (++pushes > 3) return bars.hide(BAR)
         val stop = CancellationSignal()
         pushing = stop
+        window.decorView.postDelayed(noAnswer, 150)
         bars.controlWindowInsetsAnimation(
             BAR, 0, null, stop,
             object : WindowInsetsAnimationControlListener {
                 override fun onReady(control: WindowInsetsAnimationController, types: Int) {
+                    window.decorView.removeCallbacks(noAnswer)
                     control.setInsetsAndAlpha(control.hiddenStateInsets, 0f, 1f)
                     control.finish(false)
                 }
-                override fun onFinished(control: WindowInsetsAnimationController) = pushed()
+                override fun onFinished(control: WindowInsetsAnimationController) {
+                    if (pushing === stop) pushed()
+                }
                 override fun onCancelled(control: WindowInsetsAnimationController?) {
-                    pushed()
-                    if (hiding) bars.hide(BAR)
+                    if (pushing === stop) stopPushing()
                 }
             },
         )
     }
 
+    /** Sometimes Android forgets our question, when it lets us have the bar a second time just then. */
+    private val noAnswer = Runnable {
+        val old = pushing
+        pushed()
+        old?.cancel()
+        barFading(2000)
+        pushBack()
+    }
+
+    private fun stopPushing() {
+        val old = pushing ?: return
+        pushed()
+        old.cancel()
+        if (hiding) window.insetsController?.hide(BAR)
+    }
+
     private fun pushed() {
+        window.decorView.removeCallbacks(noAnswer)
         pushing = null
         if (HomeFront.barFading) barFading(300)
     }
