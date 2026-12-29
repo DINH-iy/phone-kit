@@ -324,7 +324,7 @@ private fun Dots(desk: Desk, view: HomeView, modifier: Modifier) {
 @Composable
 private fun Message(m: HomeView.Message, places: Places) {
     val kit = LocalKit.current
-    Box(Modifier.offset(y = places.dots - 46.dp).fillMaxWidth(), Alignment.Center) {
+    Box(Modifier.offset(y = places.dots - 60.dp).fillMaxWidth(), Alignment.Center) {
         Row(
             Modifier.clip(RoundedCornerShape(24.dp)).background(Color(kit.tile)).semantics { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically,
