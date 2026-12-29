@@ -2,6 +2,7 @@ package nl.phonekit
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.ActivityOptions
 import android.app.KeyguardManager
 import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothClass
@@ -15,11 +16,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.PowerManager
 import android.os.SystemClock
 import android.os.UserManager
+import android.view.Display
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -144,7 +147,7 @@ object ConnectWatcher {
         (before - now).forEach(::forget)
         val new = now - before
         if (new.isNotEmpty()) c.getSystemService(BluetoothManager::class.java).adapter?.bondedDevices.orEmpty()
-            .filter { it.address in new && linked(it) }
+            .filter { it.address in new && there(it) }
             .forEach { if (restarted) connected(it.address, STEADY) else on += it.address }
     }
 
@@ -201,12 +204,23 @@ object ConnectWatcher {
             if (d.address !in devices) return
             when (i.action) {
                 BluetoothDevice.ACTION_ACL_CONNECTED -> if (!forSound(d)) connected(d.address, STEADY)
-                BluetoothDevice.ACTION_ACL_DISCONNECTED -> if (!linked(d)) gone(d.address)
-                else -> if (i.getIntExtra(BluetoothProfile.EXTRA_STATE, 0) == BluetoothProfile.STATE_CONNECTED)
-                    connected(d.address, 0)
+                BluetoothDevice.ACTION_ACL_DISCONNECTED -> if (!there(d)) gone(d.address)
+                else -> when (i.getIntExtra(BluetoothProfile.EXTRA_STATE, 0)) {
+                    BluetoothProfile.STATE_CONNECTED -> {
+                        sound += d.address to i.action!!
+                        connected(d.address, 0)
+                    }
+                    BluetoothProfile.STATE_DISCONNECTED -> {
+                        sound -= d.address to i.action!!
+                        if (!there(d)) gone(d.address)
+                    }
+                }
             }
         }
     }
+
+    /** The sound and call connections of each device. */
+    private val sound = mutableSetOf<Pair<String, String>>()
 
     /**
      * Cars, headphones and speakers also link up for other reasons, so for them only a sound or call
@@ -215,9 +229,10 @@ object ConnectWatcher {
     @SuppressLint("MissingPermission")
     private fun forSound(d: BluetoothDevice) = d.bluetoothClass?.majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO
 
+    /** Headphones can keep their small low energy link when they are off, so that one doesn't count for them. */
     @SuppressLint("MissingPermission")
-    private fun linked(d: BluetoothDevice) =
-        d.isConnected(BluetoothDevice.TRANSPORT_BREDR) || d.isConnected(BluetoothDevice.TRANSPORT_LE)
+    private fun there(d: BluetoothDevice) = d.isConnected(BluetoothDevice.TRANSPORT_BREDR) ||
+        if (forSound(d)) sound.any { it.first == d.address } else d.isConnected(BluetoothDevice.TRANSPORT_LE)
 
     // ---- Opening ----
 
@@ -229,7 +244,7 @@ object ConnectWatcher {
         settling[id] = scope!!.launch {
             delay(wait)
             settling -= id
-            if (id == AUTO || AUTO !in on) {
+            if (app(id) != null && (id == AUTO || AUTO !in on || app(AUTO) == null)) {
                 waiting = id
                 open()
             }
@@ -248,7 +263,12 @@ object ConnectWatcher {
     private fun forget(id: String) {
         gone(id)
         lost -= id
+        sound.removeAll { it.first == id }
     }
+
+    /** Null when that app was removed from the phone. */
+    private fun app(id: String): App? =
+        ConnectStore.app(context!!, if (id == AUTO) set.auto else set.devices.find { it.address == id }?.app.orEmpty())
 
     /** Never over the lock screen and never with the screen off: then it waits until you unlock the phone. */
     private fun open() {
@@ -258,9 +278,12 @@ object ConnectWatcher {
             !c.getSystemService(KeyguardManager::class.java).isKeyguardLocked
         if (free) {
             waiting = null
-            val key = if (id == AUTO) set.auto else set.devices.find { it.address == id }?.app.orEmpty()
-            // An app that is already in front just stays there, like when you tap its icon.
-            ConnectStore.app(c, key)?.let { runCatching { Apps.start(c, it) } }
+            // On the phone's own screen, also when the app is open on the car's screen.
+            val here = ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle()
+            // The same as tapping its icon, so an app that is already in front just stays as it is.
+            app(id)?.let {
+                runCatching { c.getSystemService(LauncherApps::class.java).startMainActivity(it.component, it.user, null, here) }
+            }
         }
         hearScreen()
     }
