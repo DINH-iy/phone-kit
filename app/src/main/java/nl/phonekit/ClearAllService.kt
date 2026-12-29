@@ -69,6 +69,7 @@ class ClearAllService : AccessibilityService() {
     private var waitUntil = 0L
     private var tapped = 0L
     private var lastTap = "none"
+    private var lastLook = "none"
     private val scope = MainScope()
     private var looking: Job? = null
 
@@ -107,24 +108,24 @@ class ClearAllService : AccessibilityService() {
             hide()
         } else if (now >= waitUntil) {
             turns = e.className == "com.android.quickstep.RecentsActivity"
-            look(e)
+            if (e.windowId == window) show(window) else look(e.windowId)
         }
     }
 
     /** Shows our button as soon as Google's is there. With no apps to clear there is none. */
-    private fun look(e: AccessibilityEvent) {
-        val id = e.windowId
-        if (id == window) return show(id)
+    private fun look(id: Int) {
         looking?.cancel()
-        val opened = AccessibilityEvent(e) // Android uses the other one again.
+        listWindows(true)
+        val began = SystemClock.uptimeMillis()
         looking = scope.launch {
             val found = withContext(Dispatchers.IO) {
                 withTimeoutOrNull(PATIENCE) {
-                    val recents = opened.source
-                    while (googles(recents) == null) delay(30)
+                    while (googles(id) == null) delay(30)
                     true
                 }
             }
+            lastLook = "${if (found == true) "something" else "nothing"} to clear after ${SystemClock.uptimeMillis() - began} ms"
+            listWindows(false)
             if (found == true) show(id)
         }
     }
@@ -169,7 +170,10 @@ class ClearAllService : AccessibilityService() {
     }
 
     private fun hide() {
-        looking?.cancel()
+        if (looking?.isActive == true) {
+            looking?.cancel()
+            listWindows(false)
+        }
         stopTap()
         handler.removeCallbacks(stillOpen)
         window = NONE
@@ -274,15 +278,15 @@ class ClearAllService : AccessibilityService() {
     }
 
     /**
-     * Google's Clear all button. The only place that reads from the screen. [recents] was named by Google's launcher
-     * itself, and that is checked once more before looking for the button.
+     * Google's Clear all button. The only place that reads from the screen. Google's launcher itself named the window
+     * with this [id], and that is checked once more before looking for the button.
      */
-    private fun googles(recents: AccessibilityNodeInfo?): AccessibilityNodeInfo? =
-        recents?.takeIf { it.packageName == LAUNCHER }?.findAccessibilityNodeInfosByViewId("$LAUNCHER:id/clear_all")?.firstOrNull()
+    private fun googles(id: Int): AccessibilityNodeInfo? = windows.find { it.id == id }?.getRoot(0)
+        ?.takeIf { it.packageName == LAUNCHER }?.findAccessibilityNodeInfosByViewId("$LAUNCHER:id/clear_all")?.firstOrNull()
 
     private fun pressGoogles(): Boolean {
         if (tapped == 0L || window == NONE) return false
-        val clear = googles(windows.find { it.id == window }?.getRoot(0)) ?: return false
+        val clear = googles(window) ?: return false
         if (!clear.isClickable) {
             clear.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
             clear.refresh()
@@ -292,7 +296,7 @@ class ClearAllService : AccessibilityService() {
 
     /** For checking from the computer: adb shell dumpsys activity service nl.phonekit/.ClearAllService */
     override fun dump(fd: FileDescriptor?, out: PrintWriter, args: Array<out String>?) {
-        out.println("window=$window button=${button != null} tapping=${tapped != 0L} flags=${serviceInfo?.flags} lastTap=$lastTap")
+        out.println("window=$window button=${button != null} tapping=${tapped != 0L} flags=${serviceInfo?.flags} lastTap=$lastTap lastLook=$lastLook")
     }
 
     companion object {
