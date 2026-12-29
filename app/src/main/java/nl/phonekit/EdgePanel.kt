@@ -107,7 +107,7 @@ class EdgePanel(private val service: AccessibilityService) {
         stopWaiting()
         if (!running) return
         running = false
-        current = null
+        if (current === this) current = null
         windows.removeCrossWindowBlurEnabledListener(blurChanged)
         displays().unregisterDisplayListener(turned)
         service.unregisterComponentCallbacks(config)
