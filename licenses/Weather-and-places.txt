@@ -1,0 +1,6 @@
+Weather data by Open-Meteo.com, https://open-meteo.com/
+Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+Free for private use without an account, up to 10,000 requests a day.
+
+Place names (app/src/main/res/raw/places.txt) are from GeoNames, https://www.geonames.org/
+Licence: CC BY 4.0. Shortened to name, rounded position and size.

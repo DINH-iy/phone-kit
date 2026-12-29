@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
         check()
-        val ready = access && onTop
+        val ready = access && onTop && isHomeApp(this)
         setContent {
             // The activity restarts on a dark, light or theme colour change, so this is always current.
             KitTheme(Kit(this)) {

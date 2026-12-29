@@ -1,0 +1,212 @@
+package nl.phonekit
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.location.LocationRequest
+import android.os.SystemClock
+import android.util.AtomicFile
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+enum class Sky(val label: String) {
+    CLEAR("clear"), PARTLY("partly cloudy"), CLOUDY("cloudy"), FOG("fog"), RAIN("rain"), SNOW("snow"), THUNDER("thunder");
+
+    companion object {
+        /** From the numbers that weather services use. */
+        fun of(code: Int) = when (code) {
+            0, 1 -> CLEAR
+            2 -> PARTLY
+            3 -> CLOUDY
+            45, 48 -> FOG
+            in 71..77, 85, 86 -> SNOW
+            in 95..99 -> THUNDER
+            else -> RAIN
+        }
+    }
+}
+
+data class Hour(val time: LocalDateTime, val degrees: Int, val sky: Sky, val light: Boolean)
+data class Day(val date: LocalDate, val high: Int, val low: Int, val sky: Sky)
+
+/** One answer from the weather service. Times are local times at that place. */
+data class Report(val place: String, val now: Hour, val hours: List<Hour>, val days: List<Day>, val offset: ZoneOffset) {
+    private fun localTime() = LocalDateTime.now(offset)
+
+    /** The measured weather while it is fresh, then the forecast for this hour, so an old report is still about now. */
+    fun current(): Hour {
+        val t = localTime()
+        return if (now.time.plusMinutes(75) > t) now else hours.lastOrNull { it.time <= t } ?: now
+    }
+
+    fun nextHours(n: Int) = localTime().let { t -> hours.filter { it.time > t }.take(n) }
+    fun today() = localTime().toLocalDate().let { d -> days.find { it.date == d } }
+    fun nextDays(n: Int) = localTime().toLocalDate().let { d -> days.filter { it.date > d }.take(n) }
+}
+
+/**
+ * Weather from Open-Meteo.com: free, no account. This is the only thing in Phone Kit that uses the internet.
+ * Only the place leaves the phone, rounded to about a kilometre. It is only asked while you look at the home screen
+ * and the last answer is over an hour old. The name of the place comes from a list inside the app.
+ */
+object WeatherBox {
+    var report by mutableStateOf<Report?>(null)
+        private set
+    /** The last answer as it was, with the time and place it was asked for. */
+    private var last: JSONObject? = null
+    private var loaded = false
+    private var askedAt = 0L
+    private var job: Job? = null
+
+    fun allowed(c: Context) =
+        c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun file(c: Context) = AtomicFile(File(c.filesDir, "weather.json"))
+
+    fun load(c: Context) {
+        if (loaded) return
+        loaded = true
+        runCatching { JSONObject(String(file(c).readFully())).let { report = read(it); last = it } }
+    }
+
+    /** Call when the home screen comes into view. */
+    fun seen(c: Context) {
+        val app = c.applicationContext
+        if (!allowed(app) || job?.isActive == true) return
+        val old = last
+        val fresh = old != null && System.currentTimeMillis() - old.optLong("asked") in 0..<HOUR
+        val justTried = askedAt != 0L && SystemClock.elapsedRealtime() - askedAt < RETRY
+        if (fresh || justTried) return
+        askedAt = SystemClock.elapsedRealtime()
+        job = MainScope().launch {
+            val new = withContext(Dispatchers.IO) { runCatching { ask(app, old) }.getOrNull() } ?: return@launch
+            last = new
+            report = read(new)
+        }
+    }
+
+    private suspend fun ask(c: Context, old: JSONObject?): JSONObject {
+        val here = where(c)
+        val lat = here?.latitude?.let(::rounded) ?: old!!.getDouble("lat")
+        val lon = here?.longitude?.let(::rounded) ?: old!!.getDouble("lon")
+        val answer = JSONObject(get(
+            "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code,is_day" +
+                "&hourly=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min" +
+                "&timezone=auto&forecast_days=5"
+        ))
+        read(answer.put("place", "")) // An answer that can't be read is not kept.
+        val same = old != null && old.optDouble("lat") == lat && old.optDouble("lon") == lon
+        answer.put("place", if (same) old.getString("place") else nameOf(c, lat, lon))
+            .put("lat", lat).put("lon", lon).put("asked", System.currentTimeMillis())
+        val f = file(c)
+        f.startWrite().let { out -> out.write(answer.toString().toByteArray()); f.finishWrite(out) }
+        return answer
+    }
+
+    private fun rounded(v: Double) = String.format(Locale.ROOT, "%.2f", v).toDouble()
+
+    private fun get(url: String): String {
+        val con = URL(url).openConnection() as HttpURLConnection
+        try {
+            con.connectTimeout = 10_000
+            con.readTimeout = 10_000
+            con.setRequestProperty("User-Agent", "Android") // The standard text would tell which phone this is.
+            return con.inputStream.use { String(it.readBytes()) }
+        } finally {
+            con.disconnect()
+        }
+    }
+
+    /** About where the phone is. First what Android already knows; it only looks again when that is old. */
+    @SuppressLint("MissingPermission")
+    private suspend fun where(c: Context): Location? {
+        val places = c.getSystemService(LocationManager::class.java)
+        if (!places.isLocationEnabled) return null
+        val by = listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER).find { places.hasProvider(it) } ?: return null
+        val last = places.getLastKnownLocation(by)
+        if (last != null && SystemClock.elapsedRealtimeNanos() - last.elapsedRealtimeNanos < HOUR * 1_000_000) return last
+        val ask = LocationRequest.Builder(0).setQuality(LocationRequest.QUALITY_LOW_POWER).setDurationMillis(15_000).build()
+        return suspendCancellableCoroutine { wait ->
+            places.getCurrentLocation(by, ask, null, c.mainExecutor) { if (wait.isActive) wait.resume(it) }
+        } ?: last
+    }
+
+    /** The nearest place in the list. A big town reaches further than a village. */
+    private fun nameOf(c: Context, lat: Double, lon: Double): String {
+        var best = ""
+        var least = Double.MAX_VALUE
+        val narrow = cos(Math.toRadians(lat))
+        c.resources.openRawResource(R.raw.places).bufferedReader().useLines { lines ->
+            for (l in lines) {
+                val (name, y, x, size) = l.split('\t')
+                val far = hypot(y.toInt() / 100.0 - lat, (x.toInt() / 100.0 - lon) * narrow) * 111.2 - size.toInt() / 10.0
+                if (far < least) { least = far; best = name }
+            }
+        }
+        return best
+    }
+
+    private fun read(j: JSONObject): Report {
+        val now = j.getJSONObject("current")
+        val h = j.getJSONObject("hourly")
+        val d = j.getJSONObject("daily")
+        val times = h.getJSONArray("time")
+        val dates = d.getJSONArray("time")
+        fun JSONArray.degrees(i: Int) = getDouble(i).roundToInt()
+        return Report(
+            place = j.getString("place"),
+            now = Hour(
+                LocalDateTime.parse(now.getString("time")), now.getDouble("temperature_2m").roundToInt(),
+                Sky.of(now.getInt("weather_code")), now.getInt("is_day") == 1,
+            ),
+            hours = List(times.length()) {
+                Hour(
+                    LocalDateTime.parse(times.getString(it)), h.getJSONArray("temperature_2m").degrees(it),
+                    Sky.of(h.getJSONArray("weather_code").getInt(it)), h.getJSONArray("is_day").getInt(it) == 1,
+                )
+            },
+            days = List(dates.length()) {
+                Day(
+                    LocalDate.parse(dates.getString(it)), d.getJSONArray("temperature_2m_max").degrees(it),
+                    d.getJSONArray("temperature_2m_min").degrees(it), Sky.of(d.getJSONArray("weather_code").getInt(it)),
+                )
+            },
+            offset = ZoneOffset.ofTotalSeconds(j.getInt("utc_offset_seconds")),
+        )
+    }
+
+    private const val HOUR = 3_600_000L
+    private const val RETRY = 300_000L
+}
+
+private val DAY = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
+private val CLOCK_24 = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
+private val CLOCK_12 = DateTimeFormatter.ofPattern("h a", Locale.ENGLISH)
+
+fun LocalDate.short(): String = DAY.format(this)
+fun LocalDate.long(): String = dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)
+fun LocalDateTime.clock(clock24: Boolean): String = (if (clock24) CLOCK_24 else CLOCK_12).format(this)

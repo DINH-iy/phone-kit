@@ -68,7 +68,7 @@ val LocalKit = staticCompositionLocalOf<Kit> { error("no theme") }
 fun KitTheme(kit: Kit, content: @Composable () -> Unit) = CompositionLocalProvider(LocalKit provides kit, content = content)
 
 @OptIn(ExperimentalTextApi::class)
-private val figtree = FontFamily(listOf(400, 500, 600).map {
+val figtree = FontFamily(listOf(400, 500, 600).map {
     Font(R.font.figtree, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it)))
 })
 
