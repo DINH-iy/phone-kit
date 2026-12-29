@@ -5,6 +5,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks
 import android.content.Context
@@ -21,10 +22,14 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.media.AudioManager
+import android.net.Uri
 import android.os.IBinder
 import android.os.UserManager
+import android.provider.Settings
+import android.view.Display
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
@@ -296,6 +301,12 @@ class EdgePanel(private val service: AccessibilityService) {
         showHandle()
     }
 
+    /** Opens with everything that can be in it. */
+    fun choose(pane: Pane) {
+        open(pane)
+        panel?.choose(true)
+    }
+
     /** Puts an open panel back after something changed. A finger that was pulling it out just goes on. */
     private fun remake(p: PanelView) {
         val shown = if (handle?.touched == true) p.shown else 1f
@@ -359,8 +370,7 @@ class EdgePanel(private val service: AccessibilityService) {
     /** Android's own volume sliders, where you can also switch to vibrate or silent. */
     fun sound() {
         close()
-        service.getSystemService(AudioManager::class.java)
-            .adjustSuggestedStreamVolume(AudioManager.ADJUST_SAME, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI)
+        audio().adjustSuggestedStreamVolume(AudioManager.ADJUST_SAME, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI)
     }
 
     /** Waits until the panel is gone. The handle stays away for a second, so it is not in the picture either. */
@@ -372,15 +382,69 @@ class EdgePanel(private val service: AccessibilityService) {
         h.postDelayed(::showHandle, 1100)
     }
 
-    fun lock() {
-        close(now = true)
-        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
+    /** What a quick button does. The ones that switch something leave the panel open, so you see that it worked. */
+    fun press(q: Quick) {
+        if (asks(q)) return
+        val on = q.on(service) == true
+        when (q) {
+            Quick.SOUND -> sound()
+            Quick.SCREENSHOT -> screenshot()
+            Quick.VIBRATE -> try {
+                audio().ringerMode = if (on) AudioManager.RINGER_MODE_NORMAL else AudioManager.RINGER_MODE_VIBRATE
+            } catch (_: SecurityException) {
+                sound() // The phone is on silent. Only the user may end that.
+            }
+            Quick.DISTURB -> {
+                val notifications = service.getSystemService(NotificationManager::class.java)
+                notifications.setInterruptionFilter(
+                    if (on) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                )
+                // An app can only end what it started itself. For the rest there is Android's own page.
+                if (on && q.on(service) == true) go(Intent("android.settings.ZEN_MODE_SETTINGS"))
+            }
+            Quick.ROTATE -> {
+                // The screen stays as it is now.
+                val now = displays().getDisplay(Display.DEFAULT_DISPLAY).rotation
+                if (on) Settings.System.putInt(service.contentResolver, Settings.System.USER_ROTATION, now)
+                Settings.System.putInt(service.contentResolver, Settings.System.ACCELEROMETER_ROTATION, if (on) 0 else 1)
+            }
+            Quick.PLAY -> media(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            Quick.NEXT -> media(KeyEvent.KEYCODE_MEDIA_NEXT)
+            else -> {
+                if (q.tool != null) panel?.show(Pane.TOOLS, q.tool)
+                q.intent(service)?.let(::go)
+                if (q.global != null) {
+                    close(now = true)
+                    service.performGlobalAction(q.global)
+                }
+            }
+        }
     }
 
-    fun calibrate() {
-        close(now = true)
-        service.startActivity(Intent(service, CalibrateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    /** True when the user has to allow something first. Android's page for that opens then. */
+    fun asks(q: Quick): Boolean {
+        val page = q.missing(service) ?: return false
+        go(Intent(page, Uri.parse("package:${service.packageName}")))
+        return true
     }
+
+    fun calibrate() = go(Intent(service, CalibrateActivity::class.java))
+
+    private fun go(i: Intent) {
+        close(now = true)
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // Without this you could get another page of Android's settings that was still open.
+        if (i.action?.startsWith("android.settings.") == true) i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        runCatching { service.startActivity(i) }
+    }
+
+    /** As if it was pressed on a headset: it goes to the app that plays, or played last. */
+    private fun media(key: Int) {
+        audio().dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        audio().dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+    }
+
+    private fun audio() = service.getSystemService(AudioManager::class.java)
 
     // ---- Windows ----
 
@@ -606,7 +670,7 @@ class PanelView(
         fill()
     }
 
-    private fun show(p: Pane, t: Tool = tool) {
+    fun show(p: Pane, t: Tool = tool) {
         if (p == pane && t == tool) return closeMenu()
         pane = p
         tool = t
@@ -624,7 +688,8 @@ class PanelView(
         return true
     }
 
-    private fun choose(on: Boolean) {
+    /** Changes what is in this panel, or goes back to it. */
+    fun choose(on: Boolean) {
         choosing = on
         fill()
     }
@@ -632,7 +697,7 @@ class PanelView(
     private fun fill() {
         closeMenu()
         sheet.removeAllViews()
-        val wide = min(px(if (choosing) 84f * ChooseApps.COLUMNS else if (pane == Pane.TOOLS) 158f else 84f), across - camera)
+        val wide = min(px(if (choosing) 84f * Chooser.COLUMNS else if (pane == Pane.TOOLS) 158f else 84f), across - camera)
         val out = if (look.right) CORNER else -CORNER
         if (blur) sheet.addView(Glass(context, CORNER, out))
         val inside = FrameLayout(context).shape(if (blur) kit.panel else kit.panel or (0xFF shl 24), CORNER, out)
@@ -647,19 +712,21 @@ class PanelView(
     }
 
     private fun content(): View {
-        if (choosing) return ChooseApps(context, kit) { choose(false) }
+        if (choosing) {
+            val done = { choose(false) }
+            return if (pane == Pane.QUICK) ChooseQuick(context, kit, host, done) else ChooseApps(context, kit, done)
+        }
         val all = FrameLayout(context)
+        val dots = Dots(context, kit).button("Choose tool or panel") { openMenu() }
+        val change = { choose(true) }
         val underDots = LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = px(52f) }
         when (pane) {
-            Pane.APPS -> all.addView(AppsPane(context, kit, host::start) { choose(true) }, underDots)
-            Pane.QUICK -> all.addView(QuickPane(context, kit, host), underDots)
+            Pane.APPS -> all.addView(AppsPane(context, kit, dots, host::start, change), underDots)
+            Pane.QUICK -> all.addView(QuickPane(context, kit, dots, host, change), underDots)
             Pane.TOOLS -> all.addView(toolView())
         }
-        val dots = "M10.1 5.5a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0ZM10.1 12a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z" +
-            "M10.1 18.5a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z"
-        val more = DrawingView(context, dots, 24f, 0f, kit.text, filled = true).button("Choose tool or panel") { openMenu() }
         // In the middle of the narrow panels, and at the same place in the wide one.
-        all.addView(more, LayoutParams(px(48f), px(48f), side).apply { setMargins(px(18f), px(4f), px(18f), 0) })
+        all.addView(dots, LayoutParams(px(48f), px(48f), side).apply { setMargins(px(18f), px(4f), px(18f), 0) })
         return all
     }
 
@@ -833,49 +900,5 @@ class PanelView(
 
     private companion object {
         const val CORNER = 28f
-    }
-}
-
-/** Four buttons for things you do often. */
-@SuppressLint("ViewConstructor")
-class QuickPane(c: Context, private val kit: Kit, host: EdgePanel) : ListPane(c, 14f) {
-    private val light = add("Flashlight", "M8 3.5h8v3L14 10v9a1.5 1.5 0 0 1-1.5 1.5h-1A1.5 1.5 0 0 1 10 19v-9L8 6.5zM8 6.7h8M12 12.5v2") { torch.switch() }
-    private val torch: Torch = Torch(c) { on, free ->
-        light.getChildAt(0).shape(if (on) kit.accent else kit.onPanel, 24f)
-        (light.getChildAt(0) as DrawingView).color(if (on) kit.onAccent else kit.text)
-        light.isEnabled = free
-        light.stateDescription = if (on) "On" else "Off"
-    }
-
-    init {
-        add("Sound", "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11") { host.sound() }
-        add(
-            "Screenshot", "M10.5 8.5H13.5A2 2 0 0 1 15.5 10.5V13.5A2 2 0 0 1 13.5 15.5H10.5A2 2 0 0 1 8.5 13.5V10.5A2 2 0 0 1 10.5 8.5Z" +
-                "M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5",
-        ) { host.screenshot() }
-        add(
-            "Lock", "M8 10.5H16A3 3 0 0 1 19 13.5V17.5A3 3 0 0 1 16 20.5H8A3 3 0 0 1 5 17.5V13.5A3 3 0 0 1 8 10.5Z" +
-                "M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2",
-        ) { host.lock() }
-    }
-
-    private fun add(name: String, drawing: String, press: () -> Unit): Stack {
-        val key = Stack(context, 4f)
-        key.put(DrawingView(context, drawing, 24f, 1.7f, kit.text).shape(kit.onPanel, 24f), px(48f), px(48f))
-        val words = EdgeLabel(context, name, 13f, 17f, 500, kit.text).oneLine(78f)
-        words.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        key.put(words)
-        list.put(key.button(name, press), MATCH_PARENT)
-        return key
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        torch.watch()
-    }
-
-    override fun onDetachedFromWindow() {
-        torch.leave()
-        super.onDetachedFromWindow()
     }
 }
