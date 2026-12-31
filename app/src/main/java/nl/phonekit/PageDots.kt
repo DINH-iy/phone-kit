@@ -33,8 +33,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * The dots that show which page is on the screen; the main page is a small house. The white one stretches and flows
- * to the next dot while [at] goes from page to page, so it follows the finger. Only then it is drawn again.
+ * The dots that show which page is on the screen. The white one stretches and flows to the next dot while [at] goes
+ * from page to page, so it follows the finger. Only then it is drawn again.
  * With [add] there is a plus after the last page.
  */
 @Composable
@@ -66,22 +66,19 @@ private class Glide(start: Float, private val scope: CoroutineScope) {
 }
 
 private class DotRow(desk: Desk, add: Boolean, private val scope: CoroutineScope) {
-    private inner class Dot(val id: String, there: Boolean, home: Boolean) {
+    private inner class Dot(val id: String, there: Boolean) {
         /** Its share of a place in the row: a new page makes room for itself, a deleted one gives it back. */
         val there = Glide(if (there) 1f else 0f, scope)
-        /** 1 is a house. */
-        val house = Glide(if (home) 1f else 0f, scope)
         /** How far it still is from its own place, after the pages changed order. */
         val away = Glide(0f, scope)
         /** The middle, counted in places from the middle of the row. */
         var x = 0f
         var going = false
-        var home = home
     }
 
     private var pages = desk.pages.map { it.id }
-    private val plus = if (add) Dot(PLUS, there = true, home = false) else null
-    private var dots by mutableStateOf(desk.pages.map { Dot(it.id, true, it.id == desk.home) } + listOfNotNull(plus))
+    private val plus = if (add) Dot(PLUS, there = true) else null
+    private var dots by mutableStateOf(desk.pages.map { Dot(it.id, true) } + listOfNotNull(plus))
     private val slip = Glide(0f, scope)
     private val bounce = Glide(0f, scope)
     private var last: Int? = null
@@ -92,17 +89,13 @@ private class DotRow(desk: Desk, add: Boolean, private val scope: CoroutineScope
         last = page
     }
 
-    /** Pages may have been added, deleted, moved or made the main page. */
+    /** Pages may have been added, deleted or moved. */
     fun show(desk: Desk, at: Float) {
-        for (d in dots) if (d.home != (d.id == desk.home)) {
-            d.home = !d.home
-            d.house.to(if (d.home) 1f else 0f)
-        }
         val now = desk.pages.map { it.id }
         if (now == pages) return
         pages = now
         val old = dots
-        val new = now.map { id -> old.find { it.id == id } ?: Dot(id, false, id == desk.home) }.toMutableList()
+        val new = now.map { id -> old.find { it.id == id } ?: Dot(id, false) }.toMutableList()
         for (d in new) if (d !in old || d.going) {
             d.going = false
             d.there.to(1f)
@@ -177,21 +170,7 @@ private class DotRow(desk: Desk, add: Boolean, private val scope: CoroutineScope
                 p.color = if (p === dark) SHADOW else light(.45f + .55f * near)
                 val big = d.there.value * (1 + bounce.value * near)
                 val x = d.x * STEP
-                if (d === plus) {
-                    c.drawShape(cross, x, (3f + .7f * near) * big, p)
-                    continue
-                }
-                // The house grows out of the dot. Together they are one shape, also when they are half see-through.
-                val house = d.house.value
-                val color = p.color
-                val both = house > 0f && house < 1f
-                if (both) {
-                    c.saveLayerAlpha(x - STEP / 2, -STEP / 2, x + STEP / 2, STEP / 2, color ushr 24)
-                    p.color = color or 0xFF000000.toInt()
-                }
-                if (house < 1f) c.drawCircle(x, 0f, (2.9f + .3f * near) * big, p)
-                if (house > 0f) c.drawShape(home, x, (3.4f + .3f * near) * (.5f + .5f * house) * big, p)
-                if (both) c.restore()
+                if (d === plus) c.drawCross(x, (3f + .7f * near) * big, p) else c.drawCircle(x, 0f, (2.9f + .3f * near) * big, p)
             }
             p.color = if (p === dark) SHADOW else light(1f)
             if (half > .1f) c.drawRoundRect(x1 * STEP - ends, -half, x2 * STEP + ends, half, half, half, p)
@@ -201,9 +180,9 @@ private class DotRow(desk: Desk, add: Boolean, private val scope: CoroutineScope
     }
 
     /** Not by making the canvas bigger: the shadow would grow along and become too thin to see. */
-    private fun Canvas.drawShape(shape: Path, x: Float, size: Float, p: Paint) {
+    private fun Canvas.drawCross(x: Float, size: Float, p: Paint) {
         val at = Matrix().apply { setScale(size, size); postTranslate(x, 0f) }
-        drawPath(Path(shape).apply { transform(at) }, p)
+        drawPath(Path(cross).apply { transform(at) }, p)
     }
 
     private fun ease(v: Float) = v.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
@@ -214,8 +193,6 @@ private class DotRow(desk: Desk, add: Boolean, private val scope: CoroutineScope
         const val STEP = 17f
         const val WHITE = 3.4f
         const val SHADOW = 0x80000000.toInt()
-        val home = shape("M-.25-1.020Q0-1.220 .25-1.020L.85-.5Q1-.36 1-.15V.7Q1 1 .7 1H-.7Q-1 1-1 .7V-.15Q-1-.36-.85-.5z")
-        val cross = shape("M-.25-.25V-.75a.25.25 0 0 1 .5 0V-.25H.75a.25.25 0 0 1 0 .5H.25V.75a.25.25 0 0 1-.5 0V.25H-.75a.25.25 0 0 1 0-.5z")
-        fun shape(d: String) = PathParser().parsePathString(d).toPath().asAndroidPath()
+        val cross = PathParser().parsePathString("M-.25-.25V-.75a.25.25 0 0 1 .5 0V-.25H.75a.25.25 0 0 1 0 .5H.25V.75a.25.25 0 0 1-.5 0V.25H-.75a.25.25 0 0 1 0-.5z").toPath().asAndroidPath()
     }
 }
