@@ -1,20 +1,27 @@
 # Phone Kit: open points
 
-Last updated: 31 December 2026, 17:30
+Last updated: 31 December 2026, 18:05
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
 
-## 1. Being worked on now
+## 1. Ready
 
-- [ ] **Picture widget** from 1x1 to 5x5 that shows one still picture. It is built on the branch `picture-widget` and is not on the Pixel yet.
-  Seen working on the test phone: adding, choosing another picture, 1x1, removing. Still to test: 5x5 and the limit of 3 rows on the main page, moving, removing a page, restarting, a broken file, the page editor, smooth swiping, dark, large text and TalkBack.
+Ready since 31 December 2026, 18:00. **Not on the Pixel yet**: that goes when it is connected again.
+
+- [x] **Side panel: contacts.** Your own list of people. Tap somebody to call, send a message or open their contact page. The first time you tap the plus, Android asks if Phone Kit may see your contacts and may call. They stay on the phone. People with a star in your contacts are in it to start with.
+- [x] **Side panel: Clear all**, at the bottom of the quick buttons. It opens recent apps, clears them and goes to the home screen.
+- [x] **Your own favourites** in the second row of all apps, 5 at most. Hold an app for "Add to favourites", or hold a favourite for "Choose favourites". Until you choose, the apps you use most are there.
+- [x] **Picture widget** from 1x1 to 5x5, on the main page 3 rows at most. Hold an empty place, Widgets, Phone Kit, Picture.
+- [x] **The Themes button is gone** from the page editor. It opened the same page as Wallpaper.
+- [x] **Display size**: after changing it, the lines and the side panel bar have the right size at once.
+- [x] **Folder colours with very large text** fit on the screen.
 
 On the Pixel since 31 December 2026, 17:00:
 
 - [x] **Weather screen** in the style of the S22: tap the weather on the home screen. Hours, rain, 7 days, air, wind, sun, moon, rain radar, pollen, and other places in the menu. Without the videos.
 - [x] **Side panel**: away in full screen, always on the same long side of the phone, and it only opens when you really pull it. A tap no longer opens it. Hold the bar for almost a second to move it.
-- [x] **All apps**: two rows on top, first the 5 apps you opened last, then the 5 you use most.
+- [x] **All apps**: two rows on top, first the apps you opened last, then your favourites.
 - [x] **Searching on the home screen**: the background stays blurred.
 - [x] **Clear all** fades in and out together with Google's own buttons.
 - [x] **Open on connect: "Open in the background"**, a switch for Android Auto and for each Bluetooth device. The apps start without you seeing them.
@@ -28,10 +35,7 @@ On the Pixel since 29 December 2026, 20:00:
 
 ## 2. To build later
 
-### Home screen
-- [ ] **"Wallpaper" and "Themes" open the same page of Google.** Give Themes its own use, or take it away.
-- [ ] **After changing the display size in Android's settings** the lines and the side panel bar keep their old size until Phone Kit starts again.
-- [ ] **Folder colours with very large text:** a small fix is ready on the branch `folders`, not tested yet.
+Nothing at the moment.
 
 ## 3. To check on the real phone
 
@@ -40,6 +44,8 @@ These were only tested on the test phone on the computer.
 - [ ] **The weather screen**: is everything readable and smooth, and does it open quickly?
 - [ ] **The side panel**: is the pull right now, or still too easy or too hard?
 - [ ] **Swiping between pages in Firefox** with an add-on. Phone Kit can't do this itself.
+- [ ] **Contacts in the side panel** with your own contacts and photos, and a real call.
+- [ ] **The picture widget** with your own photos.
 - [ ] **The compass**: next to another compass, away from magnets and with the case off. Before, the Pixel measured a field of about 90 while it should be about 49 here, so there was a magnet or metal close by.
 - [ ] **The torch levels and SOS** with the real light.
 - [ ] **The new home screen** in daily use: widgets, folders, moving apps.
@@ -53,7 +59,7 @@ These were only tested on the test phone on the computer.
 
 ## 4. Questions for you
 
-- [ ] Do you also want a Clear all button in the side panel, next to the one in recent apps?
+Nothing at the moment.
 
 ## 5. What Android doesn't allow
 
