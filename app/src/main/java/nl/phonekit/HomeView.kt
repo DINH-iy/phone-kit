@@ -22,7 +22,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class Pick { APPS, WIDGETS }
+enum class Pick { APPS, WIDGETS, FAVOURITES }
 
 /** Where you are on the home screen: which page, which folder is open, what is typed in the search field. */
 class HomeView(private val state: HomeState) {
