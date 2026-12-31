@@ -1153,7 +1153,7 @@ class PanelView(
         override fun move(v: Float) {
             for (one in listOf(old, new)) put(one, if (look.right) wide - one.layoutParams.width else 0f)
             old.transitionAlpha = (1 - v / .35f).coerceAtLeast(0f)
-            if (new is Chooser<*>) new.transitionAlpha = ((v - .2f) / .8f).coerceAtLeast(0f) else fan(new, min((v - .15f) / .85f, fanned))
+            if (new is Chooser<*>) new.transitionAlpha = ((v - .2f) / .8f).coerceIn(0f, 1f) else fan(new, min((v - .15f) / .85f, fanned))
         }
 
         override fun start() {
@@ -1216,9 +1216,9 @@ class PanelView(
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                over = onSheet(e)
                 // Next to the panel it closes, and then what was going on can just go on.
-                if (over) change?.hurry()
+                if (onSheet(e)) change?.hurry()
+                over = onSheet(e)
                 closing = false
                 turning = false
                 startX = e.x
