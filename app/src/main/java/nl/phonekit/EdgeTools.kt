@@ -10,7 +10,6 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.Surface
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
@@ -40,14 +39,6 @@ abstract class SensorStack(c: Context, gap: Float, private val type: Int) : Stac
     }
 
     override fun onAccuracyChanged(s: Sensor?, accuracy: Int) = Unit
-
-    /** From a value for each side of the phone to the one that points up on the screen. */
-    protected fun up(x: Float, y: Float) = when (display?.rotation) {
-        Surface.ROTATION_90 -> x
-        Surface.ROTATION_180 -> -y
-        Surface.ROTATION_270 -> -x
-        else -> y
-    }
 }
 
 /** How far the long side of the phone is from level. The bubble goes to the higher end. */
@@ -67,7 +58,7 @@ class LevelTool(c: Context, kit: Kit, room: Int) : SensorStack(c, 24f, Sensor.TY
         val (x, y, z) = e.values
         val size = sqrt(x * x + y * y + z * z)
         if (size == 0f) return
-        val now = Math.toDegrees(asin((up(x, y) / size).coerceIn(-1f, 1f)).toDouble()).toFloat()
+        val now = Math.toDegrees(asin((y / size).coerceIn(-1f, 1f)).toDouble()).toFloat()
         angle = if (angle.isNaN()) now else angle + (now - angle) * .15f
         tube.show(angle)
         if (written.isNaN() || abs(angle - written) > .07f) {

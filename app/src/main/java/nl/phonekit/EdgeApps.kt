@@ -4,7 +4,9 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.Rect
+import android.graphics.RectF
 import android.text.TextUtils
 import android.view.View
 import android.widget.ImageView
@@ -40,8 +42,9 @@ class AppCell(c: Context, kit: Kit, private val icon: ImageView = ImageView(c)) 
 
     /** Where the icon is on the screen, so the app can grow out of it. */
     fun place() = Rect().also { r ->
-        val at = IntArray(2).also(icon::getLocationOnScreen)
-        r.set(at[0], at[1], at[0] + icon.width, at[1] + icon.height)
+        val box = RectF(0f, 0f, icon.width.toFloat(), icon.height.toFloat())
+        Matrix().also(icon::transformMatrixToGlobal).mapRect(box)
+        box.roundOut(r)
     }
 }
 

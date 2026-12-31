@@ -405,7 +405,9 @@ class StripService : AccessibilityService() {
         val busy = now == Mode.SHOWN && finger && edge.visibility == View.VISIBLE
         edge.visibility = if (now == Mode.FULL_SCREEN || busy) View.VISIBLE else View.GONE
         // With several keyboards the lines need all of Android's blurs while they cover Google's buttons.
-        edgePanel?.visible(lit && !shut, google = bar && place != null, lines = now == Mode.SHOWN, blur = !(cover && keyboards))
+        edgePanel?.visible(
+            lit && !shut, full = !barVisible && !home, google = bar && place != null, lines = now == Mode.SHOWN, blur = !(cover && keyboards),
+        )
     }
 
     /**
