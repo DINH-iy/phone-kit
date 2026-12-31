@@ -1,6 +1,8 @@
 package nl.phonekit
 
 import android.accessibilityservice.AccessibilityService
+import android.animation.ArgbEvaluator
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
@@ -139,8 +141,13 @@ enum class Quick(val label: String, val drawing: String, val page: String? = nul
 class QuickCell(
     c: Context, private val kit: Kit, private val icon: DrawingView = DrawingView(c, "", 24f, 1.7f, kit.text),
 ) : Cell(c, kit, 4f, 7f, icon, 48f) {
+    private var back = kit.onPanel
+    private var front = kit.text
+    private var on: Boolean? = null
+    private var turning: ValueAnimator? = null
+
     init {
-        icon.shape(kit.onPanel, 24f)
+        icon.shape(back, 24f)
     }
 
     fun show(q: Quick, chosen: Boolean? = null) {
@@ -152,10 +159,32 @@ class QuickCell(
 
     /** For a button that switches something. It is not [free] when Android doesn't let it right now. */
     fun state(on: Boolean, free: Boolean = true) {
-        icon.shape(if (on) kit.accent else kit.onPanel, 24f)
-        icon.color(if (on) kit.onAccent else kit.text)
         isEnabled = free
         stateDescription = if (on) "On" else "Off"
+        if (on == this.on) return
+        val known = this.on != null
+        this.on = on
+        turning?.cancel()
+        // Only when it changes while you look at it, not when the panel opens.
+        if (known) turning = ValueAnimator.ofFloat(0f, 1f).apply {
+            val was = back to front
+            duration = 200
+            addUpdateListener {
+                val mix = ArgbEvaluator()
+                paint(mix.evaluate(animatedFraction, was.first, back(on)) as Int, mix.evaluate(animatedFraction, was.second, front(on)) as Int)
+            }
+            start()
+        } else paint(back(on), front(on))
+    }
+
+    private fun back(on: Boolean) = if (on) kit.accent else kit.onPanel
+    private fun front(on: Boolean) = if (on) kit.onAccent else kit.text
+
+    private fun paint(back: Int, front: Int) {
+        this.back = back
+        this.front = front
+        icon.setBackgroundColor(back)
+        icon.color(front)
     }
 }
 

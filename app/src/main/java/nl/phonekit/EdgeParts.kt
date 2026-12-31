@@ -1,5 +1,6 @@
 package nl.phonekit
 
+import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.animation.StateListAnimator
 import android.annotation.SuppressLint
@@ -22,11 +23,13 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewOutlineProvider
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.animation.OvershootInterpolator
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.PathParser
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 // Plain views for the Edge Panel: in a window that opens again and again they are there sooner than Compose.
@@ -76,8 +79,11 @@ open class Stack(c: Context, gap: Float) : LinearLayout(c) {
         addView(v, LayoutParams(width, height).apply { if (childCount > 0) topMargin = space })
 }
 
-/** Turns a view into a button, also for TalkBack. Without [spoken] it says the words that are on it. */
-fun <T : View> T.button(spoken: String? = null, press: () -> Unit): T {
+/**
+ * Turns a view into a button, also for TalkBack. Without [spoken] it says the words that are on it. When it is [soft] it
+ * also gets smaller under a finger.
+ */
+fun <T : View> T.button(spoken: String? = null, soft: Boolean = false, press: () -> Unit): T {
     if (spoken != null) contentDescription = spoken
     setOnClickListener { press() }
     // These windows never get keys. After using a keyboard Android would still draw a grey focus mark here.
@@ -91,10 +97,37 @@ fun <T : View> T.button(spoken: String? = null, press: () -> Unit): T {
     fun fade(to: Float, time: Long) = ObjectAnimator.ofFloat(null, View.ALPHA, to).setDuration(time)
     stateListAnimator = StateListAnimator().apply {
         addState(intArrayOf(-android.R.attr.state_enabled), fade(.4f, 0))
-        addState(intArrayOf(android.R.attr.state_pressed), fade(.6f, 0))
-        addState(intArrayOf(), fade(1f, 120))
+        addState(intArrayOf(android.R.attr.state_pressed), if (soft) AnimatorSet().apply { playTogether(fade(.6f, 0), smaller()) } else fade(.6f, 0))
+        addState(intArrayOf(), if (soft) AnimatorSet().apply { playTogether(fade(1f, 120), back()) } else fade(1f, 120))
     }
     return this
+}
+
+/** Makes a part of a button smaller while a finger is on the button. After that it springs back. */
+fun <T : View> T.soft(): T {
+    isDuplicateParentStateEnabled = true
+    stateListAnimator = StateListAnimator().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), smaller())
+        addState(intArrayOf(), back())
+    }
+    return this
+}
+
+private fun size(to: Float) = AnimatorSet().apply {
+    playTogether(ObjectAnimator.ofFloat(null, View.SCALE_X, to), ObjectAnimator.ofFloat(null, View.SCALE_Y, to))
+}
+
+private fun smaller() = size(.86f).setDuration(90)
+private fun back() = size(1f).setDuration(300).apply { interpolator = OvershootInterpolator(3f) }
+
+/**
+ * Comes in from the side, a bit later than the one before it. [open] goes from 0 to 1, [i] is its number and [way] how
+ * far it comes, in pixels. Pressing uses alpha, and moving by hand up and down and the size, so this leaves those alone.
+ */
+fun View.comeIn(open: Float, i: Int, way: Float) {
+    val left = 1 - ((open - min(i, 7) * .06f) / .58f).coerceIn(0f, 1f)
+    translationX = left * left * way
+    transitionAlpha = 1 - left * left
 }
 
 /** A touch next to a button stays here, instead of reaching the big close button behind it. */

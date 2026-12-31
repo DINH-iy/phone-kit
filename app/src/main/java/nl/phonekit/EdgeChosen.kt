@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.animation.OvershootInterpolator
 import android.widget.AbsListView
 import android.widget.BaseAdapter
 import android.widget.Button
@@ -44,7 +45,7 @@ abstract class Cell(c: Context, kit: Kit, gap: Float, around: Float, picture: Vi
     init {
         name.maxLines = 1
         name.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        val box = FrameLayout(c)
+        val box = FrameLayout(c).soft()
         box.addView(picture, FrameLayout.LayoutParams(px(size), px(size)))
         box.addView(check, FrameLayout.LayoutParams(px(22f), px(22f), Gravity.BOTTOM or Gravity.RIGHT))
         put(box)
@@ -54,6 +55,14 @@ abstract class Cell(c: Context, kit: Kit, gap: Float, around: Float, picture: Vi
 
     /** [chosen] is only for choosing: with a check, and TalkBack says it too. */
     protected fun show(key: String, label: String, chosen: Boolean?) {
+        // The check pops up when you just put it in, but not when this cell is used again for something else.
+        val new = chosen == true && check.visibility != VISIBLE && key == this.key
+        if (new || key != this.key) {
+            check.animate().cancel()
+            check.scaleX = if (new) .3f else 1f
+            check.scaleY = check.scaleX
+        }
+        if (new) check.animate().scaleX(1f).scaleY(1f).setInterpolator(OvershootInterpolator(2.5f)).duration = 250
         this.key = key
         name.text = label
         contentDescription = label
@@ -104,7 +113,7 @@ class Dots(c: Context, private val kit: Kit) : DrawingView(c, DOTS, 24f, 1.7f, k
 @SuppressLint("ViewConstructor")
 abstract class ChosenPane(c: Context, kit: Kit, private val dots: Dots, plus: String, change: () -> Unit) : ScrollView(c) {
     private val list = Stack(c, 0f).apply { setPadding(0, px(6f), 0, px(6f)) }
-    private val plus = DrawingView(c, "M12 4.5v15M4.5 12h15", 26f, 2f, kit.text).button(plus, change)
+    private val plus = DrawingView(c, "M12 4.5v15M4.5 12h15", 26f, 2f, kit.text).button(plus, soft = true, change)
     private val cells get() = list.children.filterIsInstance<Cell>()
 
     /** The keys of everything that is in this panel. */
@@ -131,6 +140,17 @@ abstract class ChosenPane(c: Context, kit: Kit, private val dots: Dots, plus: St
         }
         list.put(plus, px(48f), px(48f))
         shown = cells.map { it.key }.toSet()
+        fan(open, way)
+    }
+
+    private var open = 1f
+    private var way = 0f
+
+    /** They come in one after the other, also the ones that are only there later. See [comeIn]. */
+    fun fan(open: Float, way: Float) {
+        this.open = open
+        this.way = way
+        list.children.forEachIndexed { i, v -> v.comeIn(open, i, way) }
     }
 
     private fun save() {
@@ -199,6 +219,7 @@ abstract class ChosenPane(c: Context, kit: Kit, private val dots: Dots, plus: St
         parent.requestDisallowInterceptTouchEvent(true)
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
 
+        cell.comeIn(1f, 0, 0f)
         held = cell
         grabbed = y + scrollY - cell.top
         from = list.indexOfChild(cell)
@@ -357,7 +378,7 @@ abstract class Chooser<T>(c: Context, kit: Kit, saved: List<String>, private val
             adapter = this@Chooser.adapter
         }
         addView(grid, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = px(56f) })
-        val ready = DrawingView(c, TICK, 26f, 2f, kit.text).button("Done", done)
+        val ready = DrawingView(c, TICK, 26f, 2f, kit.text).button("Done", soft = true, done)
         addView(ready, LayoutParams(px(48f), px(48f), Gravity.RIGHT).apply { setMargins(px(6f), px(4f), px(6f), 0) })
     }
 

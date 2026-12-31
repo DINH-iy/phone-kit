@@ -43,6 +43,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
+import android.view.animation.AnimationUtils
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -304,7 +305,7 @@ class EdgePanel(private val service: AccessibilityService) {
      */
     fun letGo(far: Float = 0f, speed: Float = 0f) {
         val p = panel ?: return
-        val open = far > 0 && if (abs(speed) > dp(FLICK)) speed > 0 else far > p.wide() / 3
+        val open = far > 0 && if (abs(speed) > dp(FLICK)) speed > 0 else far > p.wide / 3
         p.slide(open, speed)
         if (open) showHandle()
     }
@@ -323,7 +324,7 @@ class EdgePanel(private val service: AccessibilityService) {
     /** Opens with everything that can be in it. */
     fun choose(pane: Pane) {
         open(pane)
-        panel?.choose(true)
+        panel?.choose(true, now = true)
     }
 
     /** Puts an open panel back after something changed. A finger that was pulling it out just goes on. */
@@ -331,7 +332,7 @@ class EdgePanel(private val service: AccessibilityService) {
         val shown = if (handle?.touched == true) p.shown else 1f
         close(now = true)
         make(p.pane, shown)
-        if (p.choosing) panel?.choose(true)
+        if (p.choosing) panel?.choose(true, now = true)
         showHandle()
     }
 
@@ -734,10 +735,18 @@ class PanelView(
     private val tall = min(px(780f), room * 780 / 867)
     private val below = (room - tall) * 15 / 87
 
+    /**
+     * The panel. It is always as wide as the widest one. The part that is too wide for what is in it now is outside the
+     * screen, so nothing has to be measured again when it grows or shrinks.
+     */
     private val sheet = FrameLayout(c)
-    private var inside = FrameLayout(c)
-    private var turn: Turn? = null
-    private var menu: View? = null
+    private val inside = FrameLayout(c)
+    private val widest = min(px(84f * Chooser.COLUMNS), across)
+    /** How much of it can be seen when it is open, in pixels. */
+    var wide = 0f
+        private set
+    private var change: Change? = null
+    private var menu: Card? = null
     /** It shows everything that can be in it. */
     var choosing = false
         private set
@@ -758,6 +767,20 @@ class PanelView(
             field = v
             place()
         }
+
+    /**
+     * How far the things in the panel came in. They go along with the panel, but after a quick pull they take a moment
+     * longer. Otherwise you would never see them come.
+     */
+    private var fanned = 1f
+    private var behind = false
+    private var last = 0L
+    private val coming = Runnable {
+        behind = false
+        val time = AnimationUtils.currentAnimationTimeMillis() - last
+        fanned = min(shown, fanned + time / (FAN * ValueAnimator.getDurationScale()))
+        place()
+    }
 
     /** On its way out. Touches then already go to the app behind it. */
     var leaving = false
@@ -783,14 +806,20 @@ class PanelView(
             bottomMargin = -this@PanelView.paddingBottom
         })
         sheet.accessibilityPaneTitle = "Edge Panel"
-        addView(sheet)
+        // Always the same height, so nothing jumps when you change to another panel.
+        addView(sheet, LayoutParams(widest, tall, Gravity.BOTTOM or side).apply { bottomMargin = below })
+        inside.shape(if (blur) kit.panel else kit.panel or (0xFF shl 24), CORNER, if (look.right) CORNER else -CORNER)
+        inside.keepTouches()
+        sheet.addView(inside)
         fill()
     }
 
     fun show(p: Pane, t: Tool = tool) {
-        if (p == pane && t == tool) return closeMenu()
+        closeMenu()
+        change?.hurry()
+        if (p == pane && t == tool) return
         now(p, t)
-        fill()
+        swap()
     }
 
     private fun now(p: Pane, t: Tool) {
@@ -809,30 +838,44 @@ class PanelView(
         return true
     }
 
-    /** Changes what is in this panel, or goes back to it. */
-    fun choose(on: Boolean) {
+    /** Changes what is in this panel, or goes back to it. Without an animation when it has to be there [now]. */
+    fun choose(on: Boolean, now: Boolean = false) {
         if (on && pane == Pane.PEOPLE && !People.allowed(context)) return host.ask(Ask.PEOPLE)
+        closeMenu()
+        change?.hurry()
         choosing = on
-        fill()
+        if (now) fill() else swap()
     }
 
     private fun width(of: Pane) =
         min(px(if (choosing) 84f * Chooser.COLUMNS else if (of == Pane.TOOLS) 158f else 84f), across)
 
     private fun fill() {
-        closeMenu()
-        turn?.stop()
-        turn = null
-        sheet.removeAllViews()
-        val out = if (look.right) CORNER else -CORNER
-        inside = FrameLayout(context).shape(if (blur) kit.panel else kit.panel or (0xFF shl 24), CORNER, out)
-        inside.keepTouches()
-        inside.addView(content(pane, tool), LayoutParams(width(pane), MATCH_PARENT, Gravity.LEFT))
-        sheet.addView(inside)
-
-        // Always the same height, so nothing jumps when you change to another panel.
-        sheet.layoutParams = LayoutParams(width(pane), tall, Gravity.BOTTOM or side).apply { bottomMargin = below }
+        inside.removeAllViews()
+        add(content(pane, tool), width(pane))
+        wide = width(pane).toFloat()
         place()
+    }
+
+    /** The same, but you see one go and the other come. */
+    private fun swap() {
+        if (shown > 0 && ValueAnimator.areAnimatorsEnabled()) Swap().start() else fill()
+    }
+
+    /** It lies against the side of the panel that is in the screen. */
+    private fun add(content: View, width: Int) =
+        inside.addView(content, LayoutParams(width, MATCH_PARENT, if (look.right) Gravity.LEFT else Gravity.RIGHT))
+
+    /** Puts something in the panel [x] pixels from the left of what can be seen of it. */
+    private fun put(content: View, x: Float) {
+        content.translationX = if (look.right) x else x - wide + content.layoutParams.width
+    }
+
+    /** What is in the panel comes in from the side, [way] pixels. [open] goes from 0 to 1. */
+    private fun fan(content: View, open: Float, way: Int = px(if (look.right) 56f else -56f)) {
+        if (content is Chooser<*>) return
+        val main = (content as FrameLayout).getChildAt(0)
+        if (main is ChosenPane) main.fan(open, way.toFloat()) else main.comeIn(open, 2, way.toFloat())
     }
 
     private fun content(pane: Pane, tool: Tool): View {
@@ -845,7 +888,7 @@ class PanelView(
             }
         }
         val all = FrameLayout(context)
-        val dots = Dots(context, kit).button("Choose tool or panel") { openMenu() }
+        val dots = Dots(context, kit).button("Choose tool or panel", soft = true) { openMenu() }
         val change = { choose(true) }
         val underDots = LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = px(52f) }
         when (pane) {
@@ -885,7 +928,8 @@ class PanelView(
         })
         for (p in Pane.entries) if (p != Pane.TOOLS) list.addView(row(p.label, p.drawing, on = p == pane) { show(p) })
 
-        pop(list, "Choose tool or panel", px(8f)) { 0 }
+        // Out of the dots themselves.
+        pop(list, "Choose tool or panel", px(8f), px(42f), room - tall - below + px(28f)) { 0 }
     }
 
     /** What you can do with somebody, next to their photo. */
@@ -908,31 +952,43 @@ class PanelView(
 
         val at = Rect(0, 0, cell.width, cell.height)
         offsetDescendantRectToMyCoords(cell, at)
-        pop(list, friend.person.name, min(wide(), across - px(CARD) - px(16f)) + px(8f)) { tall -> at.centerY() - tall / 2 }
+        val away = min(wide.toInt(), across - px(CARD) - px(16f)) + px(8f)
+        pop(list, friend.person.name, away, wide.toInt() / 2, at.centerY()) { tall -> at.centerY() - tall / 2 }
     }
 
-    /** A card with this [list], [away] from the side of the phone. [top] gets how tall it is. It always stays next to the panel. */
-    private fun pop(list: View, title: String, away: Int, top: (Int) -> Int) {
+    /** A card on top of the panel, or next to it. Once it is not the [menu] any more, nothing in it can be touched. */
+    private inner class Card(val card: View) : FrameLayout(context) {
+        override fun dispatchTouchEvent(e: MotionEvent) = menu === this && super.dispatchTouchEvent(e)
+    }
+
+    /**
+     * A card with this [list], [away] from the side of the phone. [top] gets how tall it is. It always stays next to the
+     * panel. It grows out of what you tapped, which is [x] from the side of the phone and [y] from the top.
+     */
+    private fun pop(list: View, title: String, away: Int, x: Int, y: Int, top: (Int) -> Int) {
         closeMenu()
         // With big letters there may be no room for all of them. Then it scrolls.
         val card = ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(list) }
         card.accessibilityPaneTitle = title
         card.shape(kit.tile, CORNER).elevation = px(8f).toFloat()
         card.keepTouches()
-        card.alpha = 0f
-        card.translationX = px(if (look.right) 24f else -24f).toFloat()
-        card.animate().alpha(1f).translationX(0f).duration = 150
 
         val high = room - tall - below + px(8f)
         val fits = room - high - px(8f)
         card.measure(MeasureSpec.makeMeasureSpec(px(CARD), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(fits, MeasureSpec.AT_MOST))
-        val all = FrameLayout(context)
+        val down = top(card.measuredHeight).coerceIn(high, high + fits - card.measuredHeight)
+        val all = Card(card)
         all.addView(View(context).button("Close menu") { closeMenu() })
-        all.addView(card, LayoutParams(px(CARD), card.measuredHeight, side).apply {
-            setMargins(away, top(card.measuredHeight).coerceIn(high, high + fits - card.measuredHeight), away, 0)
-        })
+        all.addView(card, LayoutParams(px(CARD), card.measuredHeight, side).apply { setMargins(away, down, away, 0) })
         addView(all)
         menu = all
+
+        card.pivotX = (if (look.right) px(CARD) + away - x else x - away).toFloat()
+        card.pivotY = (y - down).toFloat()
+        card.alpha = 0f
+        card.scaleX = .7f
+        card.scaleY = .7f
+        card.animate().alpha(1f).scaleX(1f).scaleY(1f).setInterpolator(DecelerateInterpolator(2f)).duration = 200
     }
 
     /** The one that is [on] now has a check instead of its [drawing]. */
@@ -948,12 +1004,15 @@ class PanelView(
         val picture = if (on) "M5 12.5l4.5 4.5L19 7.5" else drawing
         if (picture != null) row.addView(DrawingView(context, picture, 22f, if (on) 2f else 1.7f, color), px(22f), px(22f))
         row.isSelected = on
-        return row.button(label, press)
+        return row.button(label, press = press)
     }
 
+    /** From now on it is closed, also while you still see it go. */
     private fun closeMenu() {
-        menu?.let { removeView(it) }
+        val old = menu ?: return
         menu = null
+        old.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        old.card.animate().alpha(0f).scaleX(.85f).scaleY(.85f).setDuration(120).withEndAction { removeView(old) }
     }
 
     /** A short message. Android's own would be behind the panel. */
@@ -965,19 +1024,27 @@ class PanelView(
         addView(note, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             bottomMargin = room * 139 / 867
         })
-        note.postDelayed({ removeView(note) }, 1500)
+        val low = px(16f).toFloat()
+        note.alpha = 0f
+        note.translationY = low
+        note.animate().alpha(1f).translationY(0f).duration = 200
+        note.postDelayed({ note.animate().alpha(0f).translationY(low).setDuration(150).withEndAction { removeView(note) } }, 1500)
     }
 
     // ---- Sliding ----
 
-    fun wide() = sheet.layoutParams.width
-
     private fun place() {
-        // While it changes to another width, the part that is too wide is outside the screen.
-        val away = (1 - shown) * wide() + (turn?.spare ?: 0f)
+        val away = widest - shown * wide
         sheet.translationX = if (look.right) away else -away
-        val left = if (look.right) across - wide() + away else -away
-        glass?.follow(RectF(left, (room - below - tall).toFloat(), left + wide(), (room - below).toFloat()))
+        if (fanned >= shown || !ValueAnimator.areAnimatorsEnabled()) fanned = shown
+        else if (!behind) {
+            behind = true
+            last = AnimationUtils.currentAnimationTimeMillis()
+            postOnAnimation(coming)
+        }
+        fan(inside.getChildAt(0), fanned)
+        val left = if (look.right) across - widest + away else -away
+        glass?.follow(RectF(left, (room - below - tall).toFloat(), left + widest, (room - below).toFloat()))
     }
 
     /** A finger takes over. */
@@ -989,11 +1056,11 @@ class PanelView(
     fun pull(inward: Float) {
         hold()
         // With animations removed it is simply open or closed.
-        if (ValueAnimator.areAnimatorsEnabled()) shown = (inward / wide()).coerceIn(0f, 1f)
+        if (ValueAnimator.areAnimatorsEnabled()) shown = (inward / wide).coerceIn(0f, 1f)
     }
 
     fun slide(open: Boolean, speed: Float) {
-        stop()
+        halt()
         if (!open) closeMenu()
         leaving = !open
         val to = if (open) 1f else 0f
@@ -1003,7 +1070,7 @@ class PanelView(
             return
         }
         // Goes on at the speed of the finger, and never takes longer than the 300 ms from the design.
-        val left = abs(to - shown) * wide()
+        val left = abs(to - shown) * wide
         val towards = if (open) speed else -speed
         sliding = ValueAnimator.ofFloat(shown, to).apply {
             duration = if (towards > 0) (3000 * left / towards).toLong().coerceIn(120, 300) else 300
@@ -1017,10 +1084,83 @@ class PanelView(
     }
 
     fun stop() {
-        turn?.hurry()
+        change?.hurry()
+        halt()
+    }
+
+    private fun halt() {
         sliding?.removeAllListeners()
         sliding?.cancel()
         sliding = null
+    }
+
+    // ---- Something else in the panel ----
+
+    /** What is in the panel makes place for something [new], and the panel grows or shrinks along to how wide that is. */
+    private abstract inner class Change(protected val new: View, protected val next: Int) {
+        protected val old: View = inside.getChildAt(0)
+        protected val from = wide
+        private var going: ValueAnimator? = null
+
+        /** From 0 to 1. */
+        protected var part = 0f
+            set(v) {
+                field = v
+                wide = from + (next - from) * v
+                move(v)
+                place()
+            }
+
+        /** Puts both at their place. */
+        protected abstract fun move(v: Float)
+
+        /** The new one is there. */
+        protected open fun there() = Unit
+
+        open fun start() {
+            change = this
+            add(new, next)
+            part = 0f
+        }
+
+        /** To the new one when [goal] is 1, and back to the old one when it is 0. */
+        protected fun go(goal: Float, time: Long) {
+            if (part == goal || !ValueAnimator.areAnimatorsEnabled()) return end(goal)
+            going = ValueAnimator.ofFloat(part, goal).apply {
+                duration = time
+                interpolator = DecelerateInterpolator(1.5f)
+                addUpdateListener { part = it.animatedValue as Float }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(a: Animator) = end(goal)
+                })
+                start()
+            }
+        }
+
+        /** A finger came before it was there. */
+        fun hurry() = going?.end() ?: end(0f)
+
+        private fun end(goal: Float) {
+            change = null
+            inside.removeView(if (goal == 1f) old else new)
+            part = goal
+            if (goal == 1f) there()
+        }
+    }
+
+    /** Both stay where they are on the screen: one fades away and the other comes in, while the side of the panel moves. */
+    private inner class Swap : Change(content(pane, tool), width(pane)) {
+        override fun move(v: Float) {
+            for (one in listOf(old, new)) put(one, if (look.right) wide - one.layoutParams.width else 0f)
+            old.transitionAlpha = (1 - v / .35f).coerceAtLeast(0f)
+            if (new is Chooser<*>) new.transitionAlpha = ((v - .2f) / .8f).coerceIn(0f, 1f) else fan(new, min((v - .15f) / .85f, fanned))
+        }
+
+        override fun start() {
+            old.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            super.start()
+            go(1f, 300)
+        }
     }
 
     // ---- Swiping to the next one ----
@@ -1031,36 +1171,19 @@ class PanelView(
         return all[(all.indexOf(pane to tool) + step).mod(all.size)]
     }
 
-    /** From this one to the one beside it: like pages next to each other, in a panel that changes its width with them. */
-    private inner class Turn(val step: Int) {
-        private val to = beside(step)
-        private val from = width(pane)
-        private val next = width(to.first)
-        private val old = inside.getChildAt(0)
-        private val new = content(to.first, to.second)
-        private var going: ValueAnimator? = null
+    /** From this one to the one beside it, like pages next to each other. */
+    private inner class Turn(val step: Int, private val to: Pair<Pane, Tool> = beside(step)) :
+        Change(content(to.first, to.second), width(to.first)) {
         /** How far the finger has to go for all of it, so that what is under the finger stays there. */
-        private val path = if ((step > 0) == look.right) next else from
-        var spare = 0f
-            private set
+        private val path = if ((step > 0) == look.right) next else from.toInt()
 
-        /** From 0 to 1. */
-        private var part = 0f
-            set(v) {
-                field = v
-                val wide = from + (next - from) * v
-                spare = max(from, next) - wide
-                val left = if (look.right) 0f else spare
-                old.translationX = left + if (step > 0) -v * from else v * next
-                new.translationX = left + if (step > 0) (1 - v) * from else (v - 1) * next
-                place()
-            }
-
-        fun start() {
-            inside.addView(new, LayoutParams(next, MATCH_PARENT, Gravity.LEFT))
-            wide(max(from, next))
-            part = 0f
+        override fun move(v: Float) {
+            put(old, if (step > 0) -v * from else v * next)
+            put(new, if (step > 0) (1 - v) * from else (v - 1) * next)
+            fan(new, v, px(if (step > 0) 28f else -28f))
         }
+
+        override fun there() = now(to.first, to.second)
 
         fun pull(far: Float) {
             // With animations removed it only changes when you let go.
@@ -1071,50 +1194,19 @@ class PanelView(
         fun letGo(far: Float, speed: Float) {
             val on = if (abs(speed) > px(200f)) speed > 0 else far > path * .4f
             val goal = if (on) 1f else 0f
-            if (part == goal || !ValueAnimator.areAnimatorsEnabled()) return end(on)
             val towards = if (on) speed else -speed
-            going = ValueAnimator.ofFloat(part, goal).apply {
-                duration = if (towards > 0) (2500 * abs(goal - part) * path / towards).toLong().coerceIn(100, 250) else 250
-                interpolator = DecelerateInterpolator(1.5f)
-                addUpdateListener { part = it.animatedValue as Float }
-                addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(a: Animator) = end(on)
-                })
-                start()
-            }
-        }
-
-        /** Another finger came before it was there. */
-        fun hurry() = going?.end() ?: end(false)
-
-        fun stop() {
-            going?.removeAllListeners()
-            going?.cancel()
-        }
-
-        private fun end(on: Boolean) {
-            turn = null
-            inside.removeView(if (on) old else new)
-            (if (on) new else old).translationX = 0f
-            if (on) now(to.first, to.second)
-            wide(width(pane))
-            place()
-        }
-
-        private fun wide(w: Int) {
-            sheet.layoutParams.width = w
-            sheet.requestLayout()
+            go(goal, if (towards > 0) (2500 * abs(goal - part) * path / towards).toLong().coerceIn(100, 250) else 250)
         }
     }
 
     /** [along] is how far the finger went to the left. */
     private fun follow(along: Float) {
         val step = if (along > 0) 1 else -1
-        if (turn?.step != step) {
-            turn?.hurry()
-            turn = Turn(step).also { it.start() }
+        if ((change as? Turn)?.step != step) {
+            change?.hurry()
+            Turn(step).start()
         }
-        turn?.pull(abs(along))
+        (change as? Turn)?.pull(abs(along))
     }
 
     // Swiping over the panel goes to the next one. Pushing next to it, or over a list to choose from, closes it.
@@ -1124,12 +1216,13 @@ class PanelView(
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                turn?.hurry()
+                // Next to the panel it closes, and then what was going on can just go on.
+                if (onSheet(e)) change?.hurry()
+                over = onSheet(e)
                 closing = false
                 turning = false
                 startX = e.x
                 startY = e.y
-                over = onSheet(e)
                 speed?.recycle()
                 speed = VelocityTracker.obtain().apply { addMovement(e) }
             }
@@ -1153,7 +1246,7 @@ class PanelView(
         if (!closing) return false
         speed?.addMovement(e)
         when (e.actionMasked) {
-            MotionEvent.ACTION_MOVE -> pull(wide() - max(0f, outward(e) - slop))
+            MotionEvent.ACTION_MOVE -> pull(wide - max(0f, outward(e) - slop))
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val v = speed?.run { computeCurrentVelocity(1000); if (look.right) -xVelocity else xVelocity } ?: 0f
                 slide(open = if (abs(v) > px(200f)) v > 0 else shown > .5f, speed = v)
@@ -1172,11 +1265,11 @@ class PanelView(
             MotionEvent.ACTION_MOVE -> if (along != 0f) follow(along)
             MotionEvent.ACTION_UP -> {
                 val v = speed?.run { computeCurrentVelocity(1000); -xVelocity } ?: 0f
-                turn?.run { letGo(along * step, v * step) }
+                (change as? Turn)?.run { letGo(along * step, v * step) }
                 turning = false
             }
             MotionEvent.ACTION_CANCEL -> {
-                turn?.letGo(0f, 0f)
+                (change as? Turn)?.letGo(0f, 0f)
                 turning = false
             }
         }
@@ -1187,6 +1280,9 @@ class PanelView(
 
     private companion object {
         const val CORNER = 28f
+
+        /** Milliseconds. A bit less than the panel itself takes at most. */
+        const val FAN = 240f
 
         /** How wide the lists on top of the panel are. */
         const val CARD = 212f
