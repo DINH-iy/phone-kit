@@ -203,8 +203,11 @@ private fun Hours(view: CalendarView, first: LocalDate, days: Int, hour: Mutable
                     for (b in bars) EventBlock(b.event, days == 1, Modifier.offset(day * b.from + 1.dp, (line + 2.dp) * b.lane).size(day * (b.to - b.from + 1) - 2.dp, line), one = true) { view.open(b.event) }
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(kit.hair))
-                val start = with(density) { HOUR.toPx() } * if (today in first..last) (LocalTime.now().hour - 2).coerceIn(0, 14) else 7
+                val low = this@BoxWithConstraints.maxHeight < 400.dp
+                val start = with(density) { HOUR.toPx() } * if (today in first..last) (LocalTime.now().hour - if (low) 1 else 2).coerceAtLeast(0) else 7
                 val scroll = rememberScrollState(if (hour.intValue < 0) start.toInt() else hour.intValue)
+                // Turned sideways there is much less to see, so it goes to now again.
+                LaunchedEffect(low) { if (hour.intValue < 0) scroll.scrollTo(start.toInt()) }
                 LaunchedEffect(scroll) { snapshotFlow { scroll.value to scroll.isScrollInProgress }.collect { (v, moving) -> if (moving) hour.intValue = v } }
                 LaunchedEffect(scroll) { snapshotFlow { hour.intValue }.collect { if (it >= 0 && !scroll.isScrollInProgress) scroll.scrollTo(it) } }
                 var spot by remember { mutableStateOf<LocalDateTime?>(null) }
@@ -224,9 +227,11 @@ private fun Hours(view: CalendarView, first: LocalDate, days: Int, hour: Mutable
                             if (days > 1) for (i in 0..days) (CLOCK + day * i).toPx().let { drawLine(kit.hair, Offset(it, 0f), Offset(it, 24 * HOUR.toPx()), density.density, alpha = .35f) }
                         },
                 ) {
-                    for (h in 1..23) Line(
-                        LocalDateTime.of(first, LocalTime.of(h, 0)).clock(CalendarBox.clock24), 11, 500, Modifier.width(CLOCK - 6.dp).offset(y = HOUR * h - 7.dp).clearAndSetSemantics { }, Color(kit.quiet), TextAlign.End,
-                    )
+                    CompositionLocalProvider(LocalDensity provides Density(real.density, real.fontScale.coerceAtMost(1.2f))) {
+                        for (h in 1..23) Line(
+                            LocalDateTime.of(first, LocalTime.of(h, 0)).clock(CalendarBox.clock24), 11, 500, Modifier.width(CLOCK - 6.dp).offset(y = HOUR * h - 7.dp).clearAndSetSemantics { }, Color(kit.quiet), TextAlign.End,
+                        )
+                    }
                     for (i in 0 until days) {
                         val d = first.plusDays(i.toLong())
                         for (s in remember(all, d) { spots(d, all) }) key(s.event.key) {
