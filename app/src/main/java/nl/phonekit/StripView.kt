@@ -27,8 +27,8 @@ class StripView(
     context: Context, private val overflow: GlowView, private val press: (Key) -> Unit,
     private val swipe: (Boolean) -> Unit, private val touched: (Boolean) -> Unit, private val outside: () -> Unit,
 ) : ViewGroup(context) {
-    private val dp = resources.displayMetrics.density
-    private val painter = KeyPainter(dp)
+    private val dp get() = resources.displayMetrics.density // You can change the display size at any time.
+    private var painter = KeyPainter(dp)
     private val covers = List(CoverView.LAYERS) { CoverView(context, it) }
     private val inside = GlowView(context)
     private val slots = List(3) { Slot(it) }
@@ -79,6 +79,7 @@ class StripView(
         this.clear = clear
         this.googleMargin = googleMargin
         this.keyboards = keyboards
+        painter = KeyPainter(dp)
         covers.forEach { it.visibility = if (clear) VISIBLE else GONE }
         slots.forEach { it.refresh() }
         requestLayout()
@@ -371,7 +372,7 @@ class EdgeView(context: Context, private val strip: StripView) : View(context) {
  * above it, for the part that sticks out. It never receives touch and is gone when there is no glow.
  */
 class GlowView(context: Context) : View(context) {
-    private val painter = GlowPainter(resources.displayMetrics.density)
+    private val painter = GlowPainter()
     private var at = 0f
     private var strength = 0f
     private var color = 0
@@ -397,10 +398,11 @@ class GlowView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         if (strength <= 0f) return
+        val dp = resources.displayMetrics.density
         when (edge) {
-            Edge.BOTTOM -> painter.draw(canvas, at, height + beyond, color, strength, false)
-            Edge.LEFT -> painter.draw(canvas, -beyond, at, color, strength, true)
-            Edge.RIGHT -> painter.draw(canvas, width + beyond, at, color, strength, true)
+            Edge.BOTTOM -> painter.draw(canvas, dp, at, height + beyond, color, strength, false)
+            Edge.LEFT -> painter.draw(canvas, dp, -beyond, at, color, strength, true)
+            Edge.RIGHT -> painter.draw(canvas, dp, width + beyond, at, color, strength, true)
         }
     }
 

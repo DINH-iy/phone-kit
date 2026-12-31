@@ -91,11 +91,11 @@ class KeyPainter(private val dp: Float) {
 }
 
 /** The soft light under the finger: an oval of 180 x 132 dp. */
-class GlowPainter(private val dp: Float) {
+class GlowPainter {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var color = 0
 
-    fun draw(canvas: Canvas, cx: Float, cy: Float, glow: Int, strength: Float, upright: Boolean) {
+    fun draw(canvas: Canvas, dp: Float, cx: Float, cy: Float, glow: Int, strength: Float, upright: Boolean) {
         if (paint.shader == null || color != glow) {
             color = glow
             paint.shader = RadialGradient(0f, 0f, 1f, glow, Kit.fade(glow, 0f), Shader.TileMode.CLAMP)

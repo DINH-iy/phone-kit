@@ -56,7 +56,8 @@ class StripService : AccessibilityService() {
     private var googleMargin = 0
     private var keyboards = false
 
-    private data class Place(val edge: Edge, val size: Int)
+    /** [density] is here because all windows need another size when that changes. */
+    private data class Place(val edge: Edge, val size: Int, val density: Float)
     private var place: Place? = null
 
     override fun onServiceConnected() {
@@ -68,7 +69,7 @@ class StripService : AccessibilityService() {
         googleMargin = findGoogleMargin()
         blurOn = windows.isCrossWindowBlurEnabled
         place = findBar()
-        val p = place ?: Place(Edge.BOTTOM, dp(48f))
+        val p = place ?: Place(Edge.BOTTOM, dp(48f), resources.displayMetrics.density)
         try {
             windows.addView(strip, stripParams(p))
             windows.addView(glow, glowParams(p))
@@ -463,10 +464,11 @@ class StripService : AccessibilityService() {
     private fun findBar(): Place? {
         val i = windows.maximumWindowMetrics.windowInsets
             .getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars())
+        val density = resources.displayMetrics.density
         return when {
-            i.bottom > 0 -> Place(Edge.BOTTOM, i.bottom)
-            i.right > 0 -> Place(Edge.RIGHT, i.right)
-            i.left > 0 -> Place(Edge.LEFT, i.left)
+            i.bottom > 0 -> Place(Edge.BOTTOM, i.bottom, density)
+            i.right > 0 -> Place(Edge.RIGHT, i.right, density)
+            i.left > 0 -> Place(Edge.LEFT, i.left, density)
             else -> null
         }
     }

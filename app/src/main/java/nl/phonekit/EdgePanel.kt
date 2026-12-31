@@ -548,8 +548,9 @@ data class Upright(val turn: Int, val width: Int, val height: Int) {
  */
 @SuppressLint("ViewConstructor")
 class HandleView(c: Context, private val host: EdgePanel) : View(c) {
-    private val dp = resources.displayMetrics.density
-    private val slop = ViewConfiguration.get(c).scaledTouchSlop
+    // You can change the display size at any time.
+    private val dp get() = resources.displayMetrics.density
+    private val slop get() = ViewConfiguration.get(context).scaledTouchSlop
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shadow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bar = Path()
