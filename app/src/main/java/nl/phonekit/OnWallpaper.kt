@@ -116,7 +116,7 @@ fun SkyDrawing(sky: Sky, light: Boolean, cloud: Color, theme: Color, size: Dp, s
 private val pin = listOf(Stroke("M7 15.5C3.2 11.6 1.5 9 1.5 6.3a5.5 5.5 0 0 1 11 0C12.5 9 10.8 11.6 7 15.5zM7 4.2a2 2 0 1 0 0 4a2 2 0 0 0 0-4z"))
 
 @Composable
-fun Pin(modifier: Modifier) = Shapes(pin, 14f, Color.White, Color.White, true, modifier.size(14.dp, 16.dp))
+fun Pin(modifier: Modifier, shadow: Boolean = true) = Shapes(pin, 14f, Color.White, Color.White, shadow, modifier.size(14.dp, 16.dp))
 
 @Composable
 private fun Shapes(parts: List<Stroke>, grid: Float, plain: Color, theme: Color, shadow: Boolean, modifier: Modifier) =
@@ -225,7 +225,7 @@ private fun DayRow(d: Day) {
     Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
         Words(d.date.long(), 14, 24, 600, Modifier.weight(1f))
         if (d.rain != null) {
-            Drawing("M12 3.500c3.500 4.200 6 7.400 6 10.500a6 6 0 0 1-12 0c0-3.100 2.500-6.300 6-10.500z", quiet, 2f, Modifier.size(13.dp))
+            Drawing(Marks.DROP, quiet, 2f, Modifier.size(13.dp))
             Words("${d.rain}%", 13, 18, 400, Modifier.widthIn(min = 38.dp).padding(start = 3.dp), quiet)
         }
         SkyDrawing(d.sky, true, kit.cloud, Color(kit.theme), 24.dp, false, Modifier.padding(start = 14.dp))
