@@ -32,6 +32,7 @@ object Apps {
     fun start(c: Context, app: App, from: Rect? = null) {
         c.getSystemService(LauncherApps::class.java).startMainActivity(app.component, app.user, from, null)
         AppUse.started(c, app)
+        ConnectWatcher.yours(app)
     }
 }
 

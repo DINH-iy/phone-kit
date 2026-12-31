@@ -86,9 +86,16 @@ fun ConnectScreen(back: () -> Unit) {
         )
     }
 
+    val hush = { id: String, quiet: Boolean ->
+        change(
+            if (id == AUTO) set.copy(autoQuiet = quiet)
+            else set.copy(devices = set.devices.map { if (it.address == id) it.copy(quiet = quiet) else it })
+        )
+    }
+
     when (at) {
         LIST -> ListPage(
-            set, apps, allowed, sees, back, add = { at = it }, choose, remove = { change(set.copy(devices = set.devices - it)) },
+            set, apps, allowed, sees, back, add = { at = it }, choose, hush, remove = { change(set.copy(devices = set.devices - it)) },
         ) {
             allowed = mayUseBluetooth(context)
             ConnectWatcher.refresh()
@@ -111,7 +118,7 @@ private fun mayUseBluetooth(c: Context) =
 @Composable
 private fun ListPage(
     set: Connections, apps: List<App>?, allowed: Boolean, sees: Boolean, back: () -> Unit,
-    add: (String) -> Unit, choose: (String, List<String>) -> Unit, remove: (Paired) -> Unit, asked: () -> Unit,
+    add: (String) -> Unit, choose: (String, List<String>) -> Unit, hush: (String, Boolean) -> Unit, remove: (Paired) -> Unit, asked: () -> Unit,
 ) {
     val kit = LocalKit.current
     val activity = LocalActivity.current
@@ -136,9 +143,11 @@ private fun ListPage(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp),
             Arrangement.spacedBy(8.dp),
         ) {
-            Connection("Android Auto", set.auto, apps, { add(AUTO) }, { choose(AUTO, it) })
+            Connection("Android Auto", set.auto, set.autoQuiet, apps, { add(AUTO) }, { choose(AUTO, it) }, { hush(AUTO, it) })
             set.devices.forEach { d ->
-                key(d.address) { Connection(d.name, d.apps, apps, { add(d.address) }, { choose(d.address, it) }) { remove(d) } }
+                key(d.address) {
+                    Connection(d.name, d.apps, d.quiet, apps, { add(d.address) }, { choose(d.address, it) }, { hush(d.address, it) }) { remove(d) }
+                }
             }
             val blocked = !allowed && (refused || set.devices.isNotEmpty())
             if (blocked) Words(
@@ -166,7 +175,8 @@ private fun ListPage(
 /** What connects and the apps that open then. */
 @Composable
 private fun Connection(
-    name: String, keys: List<String>, apps: List<App>?, add: () -> Unit, choose: (List<String>) -> Unit, remove: (() -> Unit)? = null,
+    name: String, keys: List<String>, quiet: Boolean, apps: List<App>?, add: () -> Unit, choose: (List<String>) -> Unit,
+    hush: (Boolean) -> Unit, remove: (() -> Unit)? = null,
 ) {
     val kit = LocalKit.current
     // An app that was removed from the phone isn't shown. While the apps are being looked up, its place is kept.
@@ -176,7 +186,8 @@ private fun Connection(
             Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                 Words(name, 17, 22, 600, Modifier.semantics { heading() })
                 if (rows.size != 1) Words(
-                    if (rows.isEmpty()) "Opens nothing" else "All of them open. You see the top one.", 14, 19, 400, color = Color(kit.quiet),
+                    if (rows.isEmpty()) "Opens nothing" else if (quiet) "All of them open." else "All of them open. You see the top one.",
+                    14, 19, 400, color = Color(kit.quiet),
                 )
             }
             if (remove != null) Small("Remove $name", CROSS, remove)
@@ -188,7 +199,7 @@ private fun Connection(
                 Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (app != null) Icon(app) else Spacer(Modifier.size(44.dp))
                     Words(label, 16, 22, 500, Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 6.dp))
-                    if (i > 0) Small("Move $label up", "M12 19V5.5M6 11.5l6-6 6 6") {
+                    if (i > 0 && !quiet) Small("Move $label up", "M12 19V5.5M6 11.5l6-6 6 6") {
                         choose(order.take(i - 1) + id + order[i - 1] + order.drop(i + 1))
                     }
                     Small("Remove $label", CROSS) { choose(order - id) }
@@ -206,6 +217,7 @@ private fun Connection(
             }
             Words("Add app", 16, 22, 500, Modifier.clearAndSetSemantics { })
         }
+        if (rows.isNotEmpty()) Box(Modifier.padding(start = 8.dp, end = 8.dp)) { SwitchRow("Open in the background", quiet, hush) }
     }
 }
 

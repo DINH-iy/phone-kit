@@ -106,9 +106,10 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    /** Home was pressed or swiped. */
+    /** Home was pressed or swiped, or Phone Kit puts it back as it was. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.hasExtra(STAY)) return
         hand.letGo()
         view.goHome(animate = !gone)
     }
@@ -269,6 +270,11 @@ class HomeActivity : ComponentActivity() {
 
     fun openSettings() = open(Intent(this, MainActivity::class.java))
     private fun open(i: Intent) = runCatching { startActivity(i) }.isSuccess
+
+    companion object {
+        /** With this it comes back exactly as you left it, also when that was another page. */
+        const val STAY = "stay"
+    }
 }
 
 private val BAR = WindowInsets.Type.navigationBars()

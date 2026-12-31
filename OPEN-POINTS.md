@@ -1,6 +1,6 @@
 # Phone Kit: open points
 
-Last updated: 31 December 2026, 17:05
+Last updated: 31 December 2026, 17:30
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -17,6 +17,7 @@ On the Pixel since 31 December 2026, 17:00:
 - [x] **All apps**: two rows on top, first the 5 apps you opened last, then the 5 you use most.
 - [x] **Searching on the home screen**: the background stays blurred.
 - [x] **Clear all** fades in and out together with Google's own buttons.
+- [x] **Open on connect: "Open in the background"**, a switch for Android Auto and for each Bluetooth device. The apps start without you seeing them.
 
 On the Pixel since 29 December 2026, 20:00:
 
@@ -45,7 +46,7 @@ These were only tested on the test phone on the computer.
 - [ ] **Clear all** next to Google's two buttons: does it look the same, and does it come and go with them?
 - [ ] **A picture in WhatsApp** to full screen and back.
 - [ ] **The camera from the lock screen.**
-- [ ] **Open on connect** with a real car and a real Bluetooth device.
+- [ ] **Open on connect** with a real car and a real Bluetooth device, also with "Open in the background" on.
 - [ ] **Restarting the phone** with everything switched on.
 - [ ] **Battery use** after a full day.
 - [ ] **TalkBack** (the screen reader): only the texts were checked, not how it works in daily use.
@@ -59,6 +60,7 @@ These were only tested on the test phone on the computer.
 These can't be solved, only made less visible.
 
 - **Swiping to the next page in Firefox.** Android lets an app go back in another app, but not forward. An add-on inside Firefox can do both.
+- **Opening an app in the background** isn't always completely unseen. An app with its own loading screen can show for a moment, and then Phone Kit puts you back where you were.
 - **Faint spots where Google's buttons are.** An app may not remove those buttons, only cover them.
 - **Swiping down from the top in a full screen app** shows Google's own buttons for about 2 seconds.
 - **Recent apps with the phone sideways** show Google's buttons as long as Google's home screen is the home app. With Phone Kit as the home app they stay hidden.

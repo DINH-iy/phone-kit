@@ -13,6 +13,7 @@ import android.bluetooth.BluetoothLeAudio
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -42,7 +43,8 @@ import kotlinx.coroutines.withContext
  * It only listens for what is set, and Android wakes it when something connects. No app set, nothing running.
  *
  * A car often connects with Bluetooth and Android Auto, in any order. It ends the same: every app of both had one turn,
- * and you see the first app of Android Auto. An app that is open already isn't touched.
+ * and you see the first app of Android Auto. An app that is open already isn't touched. The apps of a quiet connection
+ * open without being seen.
  */
 object ConnectWatcher {
     /** Lost and back within this time counts as the same connection, so its apps don't open again. */
@@ -59,6 +61,9 @@ object ConnectWatcher {
 
     /** Some need even longer. After this time, one look whether that happened. */
     private const val LATE = 3_000L
+
+    /** How long to look if an app that opened unseen comes to the front after all. */
+    private const val STAY = 10_000L
 
     private const val AUTO = "auto"
 
@@ -306,11 +311,20 @@ object ConnectWatcher {
         sound.removeAll { it.first == id }
     }
 
+    private fun quiet(id: String) = if (id == AUTO) set.autoQuiet else set.devices.find { it.address == id }?.quiet == true
+
     /** The apps of everything that is connected, the one to see last. Without apps that were removed from the phone. */
     private fun wanted(): List<App> {
         val c = context ?: return emptyList()
-        val keys = (on - settling.keys).sortedBy { it == AUTO }.flatMap { apps(it).asReversed() }
+        val keys = (on - settling.keys).filterNot(::quiet).sortedBy { it == AUTO }.flatMap { apps(it).asReversed() }
         return keys.filterIndexed { i, key -> keys.lastIndexOf(key) == i }.mapNotNull { ConnectStore.app(c, it) }
+    }
+
+    /** The apps that have to open unseen and didn't have their turn yet. Not the ones that another connection shows. */
+    private fun unseen(): List<App> {
+        val c = context ?: return emptyList()
+        val keys = (on - settling.keys).filter(::quiet).flatMap { apps(it) }.distinct() - done
+        return if (keys.isEmpty()) emptyList() else keys.mapNotNull { ConnectStore.app(c, it) } - wanted().toSet()
     }
 
     /**
@@ -335,6 +349,7 @@ object ConnectWatcher {
         // An app that had its turn and that you closed since then stays closed.
         fun row() = wanted().filter { it.key !in done || it in new || open == null || it.component.packageName in open }
         while (free(c)) {
+            openUnseen(c, open)
             val app = row().find { it.key !in done } ?: break
             done += app.key
             if (open != null && app.component.packageName in open) continue
@@ -360,6 +375,62 @@ object ConnectWatcher {
         }
     }
 
+    /** What you see stays. [open] are the apps that are open already. */
+    private suspend fun openUnseen(c: Context, open: Set<String>?) {
+        val apps = unseen()
+        done += apps.map { it.key }
+        val new = apps.filter { open == null || it.component.packageName !in open }
+        if (new.isEmpty()) return
+        val watch = if (open == null) null else OpenApps.Watch(c).also { withContext(Dispatchers.IO) { it.look() } }
+        // Something left of the last time would keep an app from starting. When it can't be known if it is open, that stays.
+        for (app in new) Unseen.open(c, app, fresh = open != null)
+        Unseen.nudge(c)
+        staying?.cancel()
+        behind += new.map { it.component.packageName }
+        if (watch != null) staying = scope?.launch { stay(c, watch) }
+    }
+
+    /** The apps that just opened unseen. */
+    private val behind = mutableSetOf<String>()
+    private var staying: Job? = null
+
+    /** You open this app yourself, so now it may be seen. */
+    fun yours(app: App) {
+        behind -= app.component.packageName
+    }
+
+    /**
+     * An app with a loading screen opens another one after that, and Android puts that in front. Then you go back to what
+     * you saw.
+     */
+    private suspend fun stay(c: Context, watch: OpenApps.Watch) {
+        val until = SystemClock.elapsedRealtime() + STAY
+        var saw: ComponentName? = null
+        while (SystemClock.elapsedRealtime() < until) {
+            val now = withContext(Dispatchers.IO) { watch.look() }
+            if (now?.packageName !in behind) saw = now
+            else if (saw != null && free(c)) {
+                goBack(c, saw)
+                delay(1_000)
+            }
+            delay(250)
+        }
+        behind.clear()
+    }
+
+    /** To a screen that you just saw. */
+    private fun goBack(c: Context, to: ComponentName) {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val ours = to.packageName == c.packageName && to.className != HomeActivity::class.java.name
+        val i = when {
+            ours -> Intent().setComponent(to)
+            to.packageName == home.resolveActivity(c.packageManager)?.packageName -> home.putExtra(HomeActivity.STAY, true)
+            else -> null
+        }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (i != null) runCatching { c.startActivity(i, ActivityOptions.makeCustomAnimation(c, 0, 0).toBundle()) }
+        else ConnectStore.apps(c, to.packageName).run { find { it.component == to } ?: firstOrNull() }?.let { start(c, it, quiet = true) }
+    }
+
     /** The same as tapping its icon. A [quiet] one goes behind another, so it comes without moving pictures. */
     private fun start(c: Context, app: App, quiet: Boolean = false) {
         val how = if (quiet) ActivityOptions.makeCustomAnimation(c, 0, 0).setSplashScreenStyle(SplashScreen.SPLASH_SCREEN_STYLE_SOLID_COLOR)
@@ -376,7 +447,7 @@ object ConnectWatcher {
     /** Only listens for the screen while something waits for it. */
     private fun hearScreen() {
         val c = context ?: return
-        val need = AUTO !in settling && (covered || wanted().any { it.key !in done })
+        val need = AUTO !in settling && (covered || wanted().any { it.key !in done } || unseen().isNotEmpty())
         if (need == hearsScreen) return
         hearsScreen = need
         if (need) c.registerReceiver(screen, IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_ON) })
