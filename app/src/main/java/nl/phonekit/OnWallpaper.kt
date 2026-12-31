@@ -234,41 +234,41 @@ fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier, renew: Renewing
         val long = maxWidth >= 128.dp + 110.dp * big
         val chance = maxWidth >= 134.dp + 65.dp * big
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
-        val spoken = "${r.place}, ${now.degrees} degrees, ${now.sky.label}" + today?.let { ", high ${it.high}, low ${it.low}" }.orEmpty()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
-            SkyDrawing(now.sky, now.light, kit.cloud, moon, 38.dp, false)
-            Words("${now.degrees}°", 32, 38, 400, Modifier.padding(start = 10.dp))
-            Spacer(Modifier.weight(1f))
-            if (names) Column(horizontalAlignment = Alignment.End) {
-                BasicText(
-                    r.place, Modifier.padding(start = 4.dp), TextStyle(Color(kit.text), 14.sp, FontWeight(600), fontFamily = figtree, lineHeight = 18.sp),
-                    overflow = TextOverflow.Ellipsis, maxLines = 1,
-                )
-                today?.let { Words("${it.high}° / ${it.low}°", 13, 18, 400, color = quiet) }
+            val spoken = "${r.place}, ${now.degrees} degrees, ${now.sky.label}" + today?.let { ", high ${it.high}, low ${it.low}" }.orEmpty()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
+                    SkyDrawing(now.sky, now.light, kit.cloud, moon, 38.dp, false)
+                    Words("${now.degrees}°", 32, 38, 400, Modifier.padding(start = 10.dp))
+                    Spacer(Modifier.weight(1f))
+                    if (names) Column(horizontalAlignment = Alignment.End) {
+                        BasicText(
+                            r.place, Modifier.padding(start = 4.dp), TextStyle(Color(kit.text), 14.sp, FontWeight(600), fontFamily = figtree, lineHeight = 18.sp),
+                            overflow = TextOverflow.Ellipsis, maxLines = 1,
+                        )
+                        today?.let { Words("${it.high}° / ${it.low}°", 13, 18, 400, color = quiet) }
+                    }
+                }
+                if (renew != null) RenewButton(renew, quiet, false, Modifier.padding(start = 6.dp).size(24.dp, 38.dp))
             }
-        }
-        if (renew != null) RenewButton(renew, quiet, false, Modifier.padding(start = 6.dp).size(24.dp, 38.dp))
-        }
-        if (left >= HOURS * text) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            r.nextHours(hours).forEach { h ->
-                val time = h.time.clock(clock24)
-                Column(
-                    Modifier.widthIn(min = 44.dp).clearAndSetSemantics { contentDescription = "$time, ${h.degrees} degrees, ${h.sky.label}" },
-                    Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally,
-                ) {
-                    Words(time, 13, 16, 400, color = quiet)
-                    SkyDrawing(h.sky, h.light, kit.cloud, moon, 22.dp, false)
-                    Words("${h.degrees}°", 14, 16, 600)
+            if (left >= HOURS * text) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                r.nextHours(hours).forEach { h ->
+                    val time = h.time.clock(clock24)
+                    Column(
+                        Modifier.widthIn(min = 44.dp).clearAndSetSemantics { contentDescription = "$time, ${h.degrees} degrees, ${h.sky.label}" },
+                        Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally,
+                    ) {
+                        Words(time, 13, 16, 400, color = quiet)
+                        SkyDrawing(h.sky, h.light, kit.cloud, moon, 22.dp, false)
+                        Words("${h.degrees}°", 14, 16, 600)
+                    }
                 }
             }
-        }
-        if (days > 0) Column(Modifier.weight(1f)) {
-            r.nextDays(days).forEach { d ->
-                val known = remember(r, d) { r.hoursOf(d.date).isNotEmpty() }
-                DayRow(d, Modifier.weight(1f), long, chance, if (known && open != null) ({ open(d.date) }) else null)
+            if (days > 0) Column(Modifier.weight(1f)) {
+                r.nextDays(days).forEach { d ->
+                    val known = remember(r, d) { r.hoursOf(d.date).isNotEmpty() }
+                    DayRow(d, Modifier.weight(1f), long, chance, if (known && open != null) ({ open(d.date) }) else null)
+                }
             }
-        }
         }
     }
 }
@@ -283,15 +283,15 @@ private fun DayRow(d: Day, modifier: Modifier, long: Boolean, chance: Boolean, p
     val spoken = "${d.date.long()}, ${d.sky.label}, high ${d.high}, low ${d.low}" + d.rain?.let { ", $it percent chance of rain" }.orEmpty()
     val tap = if (press == null) Modifier else Modifier.clickable(null, null, onClickLabel = "Open this day", role = Role.Button, onClick = press)
     Box(modifier.fillMaxWidth().then(tap).semantics { contentDescription = spoken }, Alignment.Center) {
-    Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
-        Words(if (long) d.date.long() else d.date.short(), 14, 24, 600, Modifier.weight(1f))
-        if (d.rain != null && chance) {
-            Drawing(Marks.DROP, quiet, 2f, Modifier.size(13.dp))
-            Words("${d.rain}%", 13, 18, 400, Modifier.widthIn(min = 38.dp).padding(start = 3.dp), quiet)
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
+            Words(if (long) d.date.long() else d.date.short(), 14, 24, 600, Modifier.weight(1f))
+            if (d.rain != null && chance) {
+                Drawing(Marks.DROP, quiet, 2f, Modifier.size(13.dp))
+                Words("${d.rain}%", 13, 18, 400, Modifier.widthIn(min = 38.dp).padding(start = 3.dp), quiet)
+            }
+            SkyDrawing(d.sky, true, kit.cloud, Color(kit.theme), 24.dp, false, Modifier.padding(start = 14.dp))
+            Words("${d.high}°", 14, 18, 600, Modifier.widthIn(min = 42.dp), align = TextAlign.End)
+            Words("${d.low}°", 14, 18, 400, Modifier.widthIn(min = 38.dp), quiet, TextAlign.End)
         }
-        SkyDrawing(d.sky, true, kit.cloud, Color(kit.theme), 24.dp, false, Modifier.padding(start = 14.dp))
-        Words("${d.high}°", 14, 18, 600, Modifier.widthIn(min = 42.dp), align = TextAlign.End)
-        Words("${d.low}°", 14, 18, 400, Modifier.widthIn(min = 38.dp), quiet, TextAlign.End)
-    }
     }
 }

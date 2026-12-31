@@ -159,40 +159,40 @@ private fun HoursCard(
 ) {
     val draws = rememberEntrance(1300)
     Block(Modifier.watch(draws)) {
-    val big = bigger()
-    val wide = 54.dp * big
-    val slots = remember(hours, sun) {
-        val end = hours.lastOrNull()?.time
-        (hours.map { Slot(it.time, it) } + sun.filter { end != null && it.time < end }).sortedBy { it.time }
-    }
-    val scroll = startAt(slots.indexOfFirst { from != null && it.time >= from }, wide)
-    Say(words, 14.5f, 600, Modifier.padding(29.dp, 18.dp, 24.dp, 12.dp))
-    Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(1.dp).background(LINE))
-    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().softEnd().horizontalScroll(scroll).padding(top = 15.dp, bottom = 16.dp)) {
-        Row {
-            for (s in slots) {
-                val h = s.hour
-                val time = if (h == null) s.time.exact(clock24) else if (s.time == now) "Now" else s.time.clock(clock24)
-                val what = if (s.up) "Sunrise" else "Sunset"
-                val spoken = if (h == null) "$time, $what"
-                else "$time, ${h.degrees} degrees, ${WeatherTalk.words(h)}" + h.chance?.let { ", $it percent chance of rain" }.orEmpty()
-                Column(Modifier.width(wide).clearAndSetSemantics { contentDescription = spoken }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (h != null && s.time == now) Say(time, 12f, 600, lines = 1) else Say(time, 12f, 400, quiet = true, lines = 1)
-                    Spacer(Modifier.height(8.dp))
-                    if (h != null) h.sky.Small(h.light, 25.dp) else SunEdge(s.up, 25.dp)
-                    Spacer(Modifier.height(8.dp))
-                    Box(Modifier.height(22.dp * big), Alignment.Center) { Say(if (h != null) "${h.degrees}°" else what, if (h != null) 15.5f else 12f, 600, lines = 1) }
+        val big = bigger()
+        val wide = 54.dp * big
+        val slots = remember(hours, sun) {
+            val end = hours.lastOrNull()?.time
+            (hours.map { Slot(it.time, it) } + sun.filter { end != null && it.time < end }).sortedBy { it.time }
+        }
+        val scroll = startAt(slots.indexOfFirst { from != null && it.time >= from }, wide)
+        Say(words, 14.5f, 600, Modifier.padding(29.dp, 18.dp, 24.dp, 12.dp))
+        Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(1.dp).background(LINE))
+        Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().softEnd().horizontalScroll(scroll).padding(top = 15.dp, bottom = 16.dp)) {
+            Row {
+                for (s in slots) {
+                    val h = s.hour
+                    val time = if (h == null) s.time.exact(clock24) else if (s.time == now) "Now" else s.time.clock(clock24)
+                    val what = if (s.up) "Sunrise" else "Sunset"
+                    val spoken = if (h == null) "$time, $what"
+                    else "$time, ${h.degrees} degrees, ${WeatherTalk.words(h)}" + h.chance?.let { ", $it percent chance of rain" }.orEmpty()
+                    Column(Modifier.width(wide).clearAndSetSemantics { contentDescription = spoken }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (h != null && s.time == now) Say(time, 12f, 600, lines = 1) else Say(time, 12f, 400, quiet = true, lines = 1)
+                        Spacer(Modifier.height(8.dp))
+                        if (h != null) h.sky.Small(h.light, 25.dp) else SunEdge(s.up, 25.dp)
+                        Spacer(Modifier.height(8.dp))
+                        Box(Modifier.height(22.dp * big), Alignment.Center) { Say(if (h != null) "${h.degrees}°" else what, if (h != null) 15.5f else 12f, 600, lines = 1) }
+                    }
+                }
+            }
+            // First the part that you see, and then all of it.
+            Degrees(slots, wide) { if (draws.part < 1) scroll.value + draws.part * scroll.viewportSize else Float.MAX_VALUE }
+            Row(Modifier.padding(top = 14.dp).clearAndSetSemantics { }) {
+                for (s in slots) Row(Modifier.width(wide), Arrangement.Center, Alignment.CenterVertically) {
+                    s.hour?.chance?.let { Drop(it, 11.5.dp); Say("$it%", 12f, 400, Modifier.padding(start = 2.dp), quiet = true, lines = 1) }
                 }
             }
         }
-        // First the part that you see, and then all of it.
-        Degrees(slots, wide) { if (draws.part < 1) scroll.value + draws.part * scroll.viewportSize else Float.MAX_VALUE }
-        Row(Modifier.padding(top = 14.dp).clearAndSetSemantics { }) {
-            for (s in slots) Row(Modifier.width(wide), Arrangement.Center, Alignment.CenterVertically) {
-                s.hour?.chance?.let { Drop(it, 11.5.dp); Say("$it%", 12f, 400, Modifier.padding(start = 2.dp), quiet = true, lines = 1) }
-            }
-        }
-    }
     }
 }
 
@@ -228,42 +228,42 @@ private fun Degrees(slots: List<Slot>, wide: Dp, end: () -> Float) = Canvas(Modi
 private fun RainCard(hours: List<Hour>, clock24: Boolean, from: LocalDateTime? = null, now: LocalDateTime? = null) {
     val grows = rememberEntrance(1000)
     Block(Modifier.watch(grows)) {
-    val big = bigger()
-    val high = 80.dp
-    val first = hours.indexOfFirst { from != null && it.time >= from }.coerceAtLeast(0)
-    Row(Modifier.padding(top = 21.dp, bottom = 20.dp)) {
-        Column(Modifier.width(34.dp * big.coerceAtMost(1.4f)).clearAndSetSemantics { }, horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(16.dp * big + 8.dp))
-            Column(Modifier.height(high), horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(Modifier.height(6.dp))
-                Row { Drop(80, 9.dp); Drop(80, 11.dp) }
-                Spacer(Modifier.weight(1f))
-                Drop(80, 9.dp)
-                Spacer(Modifier.height(8.dp))
+        val big = bigger()
+        val high = 80.dp
+        val first = hours.indexOfFirst { from != null && it.time >= from }.coerceAtLeast(0)
+        Row(Modifier.padding(top = 21.dp, bottom = 20.dp)) {
+            Column(Modifier.width(34.dp * big.coerceAtMost(1.4f)).clearAndSetSemantics { }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(16.dp * big + 8.dp))
+                Column(Modifier.height(high), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.height(6.dp))
+                    Row { Drop(80, 9.dp); Drop(80, 11.dp) }
+                    Spacer(Modifier.weight(1f))
+                    Drop(80, 9.dp)
+                    Spacer(Modifier.height(8.dp))
+                }
+                Say("mm", 11.5f, 600, Modifier.padding(top = 2.dp), lines = 1)
             }
-            Say("mm", 11.5f, 600, Modifier.padding(top = 2.dp), lines = 1)
-        }
-        Row(Modifier.weight(1f).padding(end = 12.dp).horizontalScroll(startAt(first, 57.dp * big))) {
-            hours.forEachIndexed { i, h ->
-                val rain = h.rain ?: 0.0
-                val time = if (h.time == now) "Now" else h.time.clock(clock24)
-                // One after the other, from the left of what you see.
-                val turn = (i - first).coerceIn(0, 6) * .08f
-                Column(
-                    Modifier.width(57.dp * big).clearAndSetSemantics { contentDescription = "$time, ${WeatherTalk.millimetres(rain)} millimetres of rain" },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(Modifier.height(16.dp * big + 8.dp)) { if (h.time == now) Say(time, 11.5f, 600, lines = 1) else Say(time, 11.5f, 400, quiet = true, lines = 1) }
-                    Canvas(Modifier.fillMaxWidth().height(high)) {
-                        for (i in 0..3) drawRect(LINE, Offset(0f, (size.height - density) * i / 3), Size(size.width, density * .7f))
-                        val grown = ((grows.part - turn) / .52f).coerceIn(0f, 1f)
-                        if (rain > 0 && grown > 0) bar(rain, grown)
+            Row(Modifier.weight(1f).padding(end = 12.dp).horizontalScroll(startAt(first, 57.dp * big))) {
+                hours.forEachIndexed { i, h ->
+                    val rain = h.rain ?: 0.0
+                    val time = if (h.time == now) "Now" else h.time.clock(clock24)
+                    // One after the other, from the left of what you see.
+                    val turn = (i - first).coerceIn(0, 6) * .08f
+                    Column(
+                        Modifier.width(57.dp * big).clearAndSetSemantics { contentDescription = "$time, ${WeatherTalk.millimetres(rain)} millimetres of rain" },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(Modifier.height(16.dp * big + 8.dp)) { if (h.time == now) Say(time, 11.5f, 600, lines = 1) else Say(time, 11.5f, 400, quiet = true, lines = 1) }
+                        Canvas(Modifier.fillMaxWidth().height(high)) {
+                            for (i in 0..3) drawRect(LINE, Offset(0f, (size.height - density) * i / 3), Size(size.width, density * .7f))
+                            val grown = ((grows.part - turn) / .52f).coerceIn(0f, 1f)
+                            if (rain > 0 && grown > 0) bar(rain, grown)
+                        }
+                        Say(WeatherTalk.millimetres(rain), 11.5f, 600, Modifier.padding(top = 2.dp), lines = 1)
                     }
-                    Say(WeatherTalk.millimetres(rain), 11.5f, 600, Modifier.padding(top = 2.dp), lines = 1)
                 }
             }
         }
-    }
     }
 }
 
@@ -345,18 +345,18 @@ private fun DayLine(d: Day, name: String, day: Sky, night: Sky, past: Boolean, b
         d.rain?.takeIf { !past }?.let { ", $it percent chance of rain" }.orEmpty()
     val tap = if (press == null) Modifier else Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = "Open this day", role = Role.Button, onClick = press)
     Box(Modifier.fillMaxWidth().then(tap).semantics { contentDescription = spoken }) {
-    Row(Modifier.fillMaxWidth().heightIn(min = if (past) 38.dp else 48.dp).clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
-        Say(name, 15.5f, 600, Modifier.weight(1f), quiet = past, lines = 1)
-        if (!past) {
-            Row(Modifier.width(47.dp * big), verticalAlignment = Alignment.CenterVertically) {
-                d.rain?.let { Drop(it, 11.5.dp); Say("$it%", 12f, 400, Modifier.padding(start = 2.dp), quiet = true, lines = 1) }
+        Row(Modifier.fillMaxWidth().heightIn(min = if (past) 38.dp else 48.dp).clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
+            Say(name, 15.5f, 600, Modifier.weight(1f), quiet = past, lines = 1)
+            if (!past) {
+                Row(Modifier.width(47.dp * big), verticalAlignment = Alignment.CenterVertically) {
+                    d.rain?.let { Drop(it, 11.5.dp); Say("$it%", 12f, 400, Modifier.padding(start = 2.dp), quiet = true, lines = 1) }
+                }
+                day.Small(true, 26.dp, Modifier.padding(start = if (big > 1.3f) 0.dp else 9.dp))
+                night.Small(false, 26.dp, Modifier.padding(start = if (big > 1.3f) 6.dp else 14.dp, end = 4.dp))
             }
-            day.Small(true, 26.dp, Modifier.padding(start = if (big > 1.3f) 0.dp else 9.dp))
-            night.Small(false, 26.dp, Modifier.padding(start = if (big > 1.3f) 6.dp else 14.dp, end = 4.dp))
+            Say("${d.high}°", 15.5f, 600, Modifier.widthIn(min = 34.dp * big), past, TextAlign.End, 1)
+            Say("${d.low}°", 15.5f, 600, Modifier.widthIn(min = 25.dp * big).padding(start = 5.dp), past, TextAlign.End, 1)
         }
-        Say("${d.high}°", 15.5f, 600, Modifier.widthIn(min = 34.dp * big), past, TextAlign.End, 1)
-        Say("${d.low}°", 15.5f, 600, Modifier.widthIn(min = 25.dp * big).padding(start = 5.dp), past, TextAlign.End, 1)
-    }
     }
 }
 
@@ -366,26 +366,26 @@ private fun DayLine(d: Day, name: String, day: Sky, night: Sky, past: Boolean, b
 private fun AirCard(quality: Int) {
     val grows = rememberEntrance()
     Block(Modifier.watch(grows)) {
-    val words = WeatherTalk.air(quality)
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 17.dp).clearAndSetSemantics { contentDescription = "Air quality, $words, $quality" },
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Say("Air quality", 12.5f, 400, quiet = true)
-        Say("$words ($quality)", 18.5f, 600, Modifier.padding(top = 1.dp, bottom = 6.dp))
-        Canvas(Modifier.size(205.dp, 11.dp)) {
-            val round = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
-            drawRoundRect(Color(0x4DFFFFFF), cornerRadius = round)
-            val colour = when {
-                quality <= 50 -> Color(0xFF1FDB2B)
-                quality <= 100 -> Color(0xFFFFD93B)
-                quality <= 150 -> Color(0xFFFF9A3C)
-                quality <= 200 -> Color(0xFFF0483E)
-                else -> Color(0xFFA04BC8)
+        val words = WeatherTalk.air(quality)
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 17.dp).clearAndSetSemantics { contentDescription = "Air quality, $words, $quality" },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Say("Air quality", 12.5f, 400, quiet = true)
+            Say("$words ($quality)", 18.5f, 600, Modifier.padding(top = 1.dp, bottom = 6.dp))
+            Canvas(Modifier.size(205.dp, 11.dp)) {
+                val round = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+                drawRoundRect(Color(0x4DFFFFFF), cornerRadius = round)
+                val colour = when {
+                    quality <= 50 -> Color(0xFF1FDB2B)
+                    quality <= 100 -> Color(0xFFFFD93B)
+                    quality <= 150 -> Color(0xFFFF9A3C)
+                    quality <= 200 -> Color(0xFFF0483E)
+                    else -> Color(0xFFA04BC8)
+                }
+                drawRoundRect(colour, size = Size(size.width * ((quality / 200f).coerceAtMost(1f) * grows.part).coerceAtLeast(.08f), size.height), cornerRadius = round)
             }
-            drawRoundRect(colour, size = Size(size.width * ((quality / 200f).coerceAtMost(1f) * grows.part).coerceAtLeast(.08f), size.height), cornerRadius = round)
         }
-    }
     }
 }
 
@@ -485,43 +485,43 @@ private fun way(r: Report, date: LocalDate, t: LocalDateTime): SunWay? {
 private fun SunCard(r: Report, date: LocalDate, t: LocalDateTime, clock24: Boolean) {
     val travels = rememberEntrance(1400)
     Block(Modifier.watch(travels)) {
-    val today = date == t.toLocalDate()
-    val way = remember(r, date, t) { way(r, date, t) }
-    if (way == null) {
-        val still = if (today) r.current().light else r.hoursOf(date).any { it.light }
-        return@Block Say(
-            "The sun ${if (still) "doesn't go down" else "doesn't come up"} ${if (today) "today" else "on this day"}", 14.5f, 600,
-            Modifier.fillMaxWidth().padding(24.dp, 34.dp), align = TextAlign.Center,
-        )
-    }
-    val done = way.part(t)
-    val phase = remember(r, t) { Moon.phase(t, r.offset) }
-    Canvas(Modifier.fillMaxWidth().padding(top = 28.dp).height(86.dp).clearAndSetSemantics { }) {
-        val wide = 114.dp.toPx()
-        val high = size.height - density
-        val at = Offset(center.x - wide, 0f)
-        val all = Size(2 * wide, 2 * high)
-        drawLine(Color(0x8CFFFFFF), Offset(center.x - 143.dp.toPx(), high), Offset(center.x + 143.dp.toPx(), high), density)
-        // It comes from the start of its way.
-        val here = done.coerceIn(0f, 1f) * travels.part
-        val part = if (today) here * 180 else 0f
-        drawArc(Color(0x80FFFFFF), 180 + part, 180 - part, false, at, all, style = Stroke(1.2f * density))
-        drawArc(if (way.night) MOONLIGHT else SUN, 180f, part, false, at, all, style = Stroke(1.6f * density))
-        if (!today) return@Canvas
-        val place = Offset(center.x - wide * cos(PI * here).toFloat(), high - high * sin(PI * here).toFloat())
-        if (way.night) {
-            drawCircle(MOONLIGHT.copy(alpha = .16f), 15.dp.toPx(), place)
-            drawCircle(Color(0xFF37476B), 11.dp.toPx(), place) // So the line doesn't show through the dark side.
-            moon(phase, r.lat < 0, place, 11.dp.toPx())
-        } else {
-            drawCircle(SUN.copy(alpha = .45f), 12.dp.toPx(), place)
-            drawCircle(SUN, 9.5f.dp.toPx(), place)
+        val today = date == t.toLocalDate()
+        val way = remember(r, date, t) { way(r, date, t) }
+        if (way == null) {
+            val still = if (today) r.current().light else r.hoursOf(date).any { it.light }
+            return@Block Say(
+                "The sun ${if (still) "doesn't go down" else "doesn't come up"} ${if (today) "today" else "on this day"}", 14.5f, 600,
+                Modifier.fillMaxWidth().padding(24.dp, 34.dp), align = TextAlign.Center,
+            )
         }
-    }
-    Row(Modifier.align(Alignment.CenterHorizontally).padding(4.dp, 7.dp, 4.dp, 18.dp).widthIn(max = SPREAD).fillMaxWidth(), Arrangement.SpaceBetween) {
-        Moment(if (way.night) "Sunset" else "Sunrise", way.from.exact(clock24))
-        Moment(if (way.night) "Sunrise" else "Sunset", way.to.exact(clock24))
-    }
+        val done = way.part(t)
+        val phase = remember(r, t) { Moon.phase(t, r.offset) }
+        Canvas(Modifier.fillMaxWidth().padding(top = 28.dp).height(86.dp).clearAndSetSemantics { }) {
+            val wide = 114.dp.toPx()
+            val high = size.height - density
+            val at = Offset(center.x - wide, 0f)
+            val all = Size(2 * wide, 2 * high)
+            drawLine(Color(0x8CFFFFFF), Offset(center.x - 143.dp.toPx(), high), Offset(center.x + 143.dp.toPx(), high), density)
+            // It comes from the start of its way.
+            val here = done.coerceIn(0f, 1f) * travels.part
+            val part = if (today) here * 180 else 0f
+            drawArc(Color(0x80FFFFFF), 180 + part, 180 - part, false, at, all, style = Stroke(1.2f * density))
+            drawArc(if (way.night) MOONLIGHT else SUN, 180f, part, false, at, all, style = Stroke(1.6f * density))
+            if (!today) return@Canvas
+            val place = Offset(center.x - wide * cos(PI * here).toFloat(), high - high * sin(PI * here).toFloat())
+            if (way.night) {
+                drawCircle(MOONLIGHT.copy(alpha = .16f), 15.dp.toPx(), place)
+                drawCircle(Color(0xFF37476B), 11.dp.toPx(), place) // So the line doesn't show through the dark side.
+                moon(phase, r.lat < 0, place, 11.dp.toPx())
+            } else {
+                drawCircle(SUN.copy(alpha = .45f), 12.dp.toPx(), place)
+                drawCircle(SUN, 9.5f.dp.toPx(), place)
+            }
+        }
+        Row(Modifier.align(Alignment.CenterHorizontally).padding(4.dp, 7.dp, 4.dp, 18.dp).widthIn(max = SPREAD).fillMaxWidth(), Arrangement.SpaceBetween) {
+            Moment(if (way.night) "Sunset" else "Sunrise", way.from.exact(clock24))
+            Moment(if (way.night) "Sunrise" else "Sunset", way.to.exact(clock24))
+        }
     }
 }
 
