@@ -140,12 +140,6 @@ private fun Shapes(parts: List<Stroke>, grid: Float, plain: Color, theme: Color,
         onDrawBehind { drawIntoCanvas { c -> ready.forEach { (path, paint) -> c.nativeCanvas.drawPath(path, paint) } } }
     })
 
-/** One page under the pages. */
-@Composable
-fun PageDot(here: Boolean) = Shapes(dot, 12f, Color.White.copy(alpha = if (here) 1f else .45f), Color.White, true, Modifier.size(12.dp))
-
-private val dot = listOf(Stroke("M2.500 6a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0 -7 0z"))
-
 /** The small weather, with this many of the coming [days]. */
 @Composable
 fun WeatherNow(r: Report, days: Int) {

@@ -256,10 +256,7 @@ fun SearchField(view: HomeView, modifier: Modifier, focus: FocusRequester) {
 @Composable
 private fun Dots(desk: Desk, view: HomeView, modifier: Modifier) {
     val now by remember { derivedStateOf { view.at.roundToInt() } }
-    Row(
-        modifier.semantics { contentDescription = "Page ${now + 1} of ${desk.pages.size}" },
-        Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
-    ) { for (i in desk.pages.indices) PageDot(i == now) }
+    PageDots(desk, modifier.semantics { contentDescription = "Page ${now + 1} of ${desk.pages.size}" }) { view.at }
 }
 
 /** A short message above the dock. */

@@ -45,7 +45,7 @@ object AppIcons {
     fun draw(c: Context, app: App, size: Int, kit: Kit, small: Boolean = false): Bitmap {
         watch(c)
         val before = updates.get()
-        val key = "${app.key} $size $small ${kit.tile} ${kit.icon} ${IconChoices.saved(c, app)}"
+        val key = "${app.key} $size $small ${kit.dark} ${kit.tile} ${kit.icon} ${IconChoices.saved(c, app)}"
         kept[key]?.let { return it }
         val made = make(c, app, IconPainter(size, small), kit)
         // An app that was updated in the meantime is drawn again next time.
@@ -58,6 +58,7 @@ object AppIcons {
             is IconChoice.Drawn -> return painter.sketch(choice.sketch, choice.hue.tile(kit), choice.hue.ink(kit))
             is IconChoice.Picture -> BitmapFactory.decodeFile(IconChoices.picture(c, choice).path)
                 ?.let { return painter.imported(it, if (choice.pack == null) kit.tile else Color.TRANSPARENT) }
+            is IconChoice.Galaxy -> return painter.galaxy(choice.icon, kit.dark)
             IconChoice.Theme -> runCatching { return painter.theme(picture(c, app)!!, kit, suit(c, app)) }
             null -> {}
         }
