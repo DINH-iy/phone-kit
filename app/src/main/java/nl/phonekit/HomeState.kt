@@ -48,6 +48,10 @@ class HomeState private constructor(private val c: Context) {
     var apps by mutableStateOf(emptyMap<String, HomeApp>())
         private set
 
+    /** The keys of the apps above the list of all apps: a row that you started last and a row that you start most. */
+    var top by mutableStateOf(emptyList<String>())
+        private set
+
     /** What the pages would look like if you let go now of what you are moving. */
     var trial by mutableStateOf<Desk?>(null)
     val shown get() = trial ?: desk
@@ -79,13 +83,19 @@ class HomeState private constructor(private val c: Context) {
 
     fun minis(folder: String): Kept? = minis[folder]
 
-    /** Call when the home screen comes back. Does nothing when no colour, size or icon changed. */
+    /** Call when the home screen comes back. Only draws when a colour, size or icon changed. */
     fun check() {
         kit = Kit(c)
         drawIcons()
+        scope.launch { rank() }
     }
 
     // ---- Apps ----
+
+    private suspend fun rank() {
+        val here = apps.values.map { it.app }
+        if (here.isNotEmpty()) top = withContext(Dispatchers.IO) { AppUse.top(c, here, Desk.COLUMNS) }
+    }
 
     private fun loadApps() {
         loading?.cancel()
@@ -96,6 +106,7 @@ class HomeState private constructor(private val c: Context) {
             val now = desk ?: withContext(Dispatchers.IO) { FirstFill.make(c, found) }
             val fresh = withContext(Dispatchers.IO) { match(now, found) }
             if (fresh != desk) change(fresh) else drawIcons()
+            rank()
         }
     }
 

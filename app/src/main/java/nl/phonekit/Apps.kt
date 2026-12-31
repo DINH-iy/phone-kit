@@ -29,8 +29,10 @@ object Apps {
         .sortedBy { it.label.lowercase() }
 
     /** [from] is where the icon is on the screen, so the app can grow out of it. */
-    fun start(c: Context, app: App, from: Rect? = null) =
+    fun start(c: Context, app: App, from: Rect? = null) {
         c.getSystemService(LauncherApps::class.java).startMainActivity(app.component, app.user, from, null)
+        AppUse.started(c, app)
+    }
 }
 
 /**

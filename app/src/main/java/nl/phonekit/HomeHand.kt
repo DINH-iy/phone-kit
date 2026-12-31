@@ -111,7 +111,7 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
         val desk = state.desk ?: return
         val i = desk.item(id)
         val box = i?.let(::box) ?: marks[id]?.takeIf { it.isAttached }?.boundsInRoot() ?: return
-        options(Held(i ?: Item(id, "", 0, 0), if (i == null) view.folder else null, box.size, Offset.Zero, null), box.topLeft)
+        options(Held(i ?: Item(id.removePrefix(TOP), "", 0, 0), if (i == null) view.folder else null, box.size, Offset.Zero, null), box.topLeft)
     }
 
     private fun find(desk: Desk, p: Offset): Held? {
@@ -119,7 +119,7 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
         if (view.folder != null || view.all.value > 0f) {
             val (key, box) = marks.entries.firstNotNullOfOrNull { (k, c) -> c.takeIf { it.isAttached }?.boundsInRoot()?.takeIf { p in it }?.let { k to it } } ?: return null
             val icon = iconIn(box)
-            return Held(Item(key, "", 0, 0), view.folder, icon.size, p - icon.topLeft, null)
+            return Held(Item(key.removePrefix(TOP), "", 0, 0), view.folder, icon.size, p - icon.topLeft, null)
         }
         val page = if (p.y > places.dock.px) Desk.DOCK else desk.pages.getOrNull(view.at.roundToInt())?.id ?: return null
         val i = desk.on(page).find { p in box(it) } ?: return null
@@ -426,14 +426,17 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
         if (held != null && !landing) drop(cancelled = true)
     }
 
-    private companion object {
-        const val PLUS = "M12 4.5v15M4.5 12h15"
-        const val PEN = "M4.5 19.5l1-4.500L16 5a2.100 2.100 0 0 1 3 3L8.500 18.500zM14 7l3 3"
-        const val INFO = "M12 3.500a8.500 8.500 0 1 0 0 17a8.500 8.500 0 0 0 0-17zM12 11v5.500M12 7.700h.01"
-        const val CROSS = "M6 6l12 12M18 6L6 18"
-        const val BIN = "M4.500 6.500h15M9.500 6.500v-2h5v2M6.500 6.500l.8 13h9.400l.8-13M10.500 10.500v5.500M13.500 10.500v5.500"
-        const val RESIZE = "M14 4.500h5.500V10M19.500 4.500L13 11M10 19.500H4.500V14M4.500 19.500L11 13"
-        const val APART = "M4.500 4.500h5.500v5.500h-5.500zM14 4.500h5.500v5.500H14zM4.500 14h5.500v5.500h-5.500zM14 14h5.500v5.500H14z"
+    companion object {
+        /** Goes before the key of an app in the rows above the list of all apps, because the app is in that list too. */
+        const val TOP = "*"
+
+        private const val PLUS = "M12 4.5v15M4.5 12h15"
+        private const val PEN = "M4.5 19.5l1-4.500L16 5a2.100 2.100 0 0 1 3 3L8.500 18.500zM14 7l3 3"
+        private const val INFO = "M12 3.500a8.500 8.500 0 1 0 0 17a8.500 8.500 0 0 0 0-17zM12 11v5.500M12 7.700h.01"
+        private const val CROSS = "M6 6l12 12M18 6L6 18"
+        private const val BIN = "M4.500 6.500h15M9.500 6.500v-2h5v2M6.500 6.500l.8 13h9.400l.8-13M10.500 10.500v5.500M13.500 10.500v5.500"
+        private const val RESIZE = "M14 4.500h5.500V10M19.500 4.500L13 11M10 19.500H4.500V14M4.500 19.500L11 13"
+        private const val APART = "M4.500 4.500h5.500v5.500h-5.500zM14 4.500h5.500v5.500H14zM4.500 14h5.500v5.500h-5.500zM14 14h5.500v5.500H14z"
     }
 }
 
