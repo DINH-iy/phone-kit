@@ -87,6 +87,9 @@ data class Report(
 
     fun nextHours(n: Int) = localTime().let { t -> hours.filter { it.time > t }.take(n) }
     fun today() = localTime().toLocalDate().let { d -> days.find { it.date == d } }
+    /** Yesterday, today and the six days after it. */
+    fun week(today: LocalDate) = days.filter { it.date >= today.minusDays(1) && it.date < today.plusDays(7) }
+    fun hoursOf(date: LocalDate) = hours.filter { it.time.toLocalDate() == date }
     fun nextDays(n: Int) = localTime().toLocalDate().let { d -> days.filter { it.date > d }.take(n) }
 }
 
@@ -136,7 +139,7 @@ object WeatherBox {
         if (askedAt == 0L || SystemClock.elapsedRealtime() - askedAt >= RETRY) renew(c, HOUR)
     }
 
-    /** Asks again when the last answer is older than this. The job is there while it is being asked. */
+    /** Asks again when the last answer is older than this. The job is there while it is being asked. 0 is for when you ask it yourself. */
     fun renew(c: Context, older: Long): Job? {
         val app = c.applicationContext
         if (!Switches.on(app, Part.WEATHER) || !allowed(app)) return null
@@ -145,7 +148,7 @@ object WeatherBox {
         if (old != null && System.currentTimeMillis() - old.optLong("asked") in 0..<older) return null
         askedAt = SystemClock.elapsedRealtime()
         return MainScope().launch {
-            val new = withContext(Dispatchers.IO) { runCatching { ask(app, old) }.getOrNull() }
+            val new = withContext(Dispatchers.IO) { runCatching { ask(app, old, if (older == 0L) RETRY else HOUR) }.getOrNull() }
             failed = new == null
             if (new == null) return@launch
             last = new
@@ -163,8 +166,9 @@ object WeatherBox {
         WeatherKept.forget(c)
     }
 
-    private suspend fun ask(c: Context, old: JSONObject?): JSONObject {
-        val here = where(c)
+    /** The place may be [ago] milliseconds old. */
+    private suspend fun ask(c: Context, old: JSONObject?, ago: Long): JSONObject {
+        val here = where(c, ago)
         val lat = here?.latitude?.let(::rounded) ?: old!!.getDouble("lat")
         val lon = here?.longitude?.let(::rounded) ?: old!!.getDouble("lon")
         val same = old != null && old.optDouble("lat") == lat && old.optDouble("lon") == lon
@@ -207,17 +211,19 @@ object WeatherBox {
         }
     }
 
-    /** About where the phone is. First what Android already knows; it only looks again when that is old. */
+    /** About where the phone is. First what Android already knows; it only looks again when that is more than [ago] milliseconds old. */
     @SuppressLint("MissingPermission")
-    private suspend fun where(c: Context): Location? {
+    private suspend fun where(c: Context, ago: Long): Location? {
         val places = c.getSystemService(LocationManager::class.java)
         if (!places.isLocationEnabled) return null
         val by = listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER).find { places.hasProvider(it) } ?: return null
         val last = places.getLastKnownLocation(by)
-        if (last != null && SystemClock.elapsedRealtimeNanos() - last.elapsedRealtimeNanos < HOUR * 1_000_000) return last
-        val ask = LocationRequest.Builder(0).setQuality(LocationRequest.QUALITY_LOW_POWER).setDurationMillis(15_000).build()
-        return suspendCancellableCoroutine { wait ->
-            places.getCurrentLocation(by, ask, null, c.mainExecutor) { if (wait.isActive) wait.resume(it) }
+        if (last != null && SystemClock.elapsedRealtimeNanos() - last.elapsedRealtimeNanos < ago * 1_000_000) return last
+        // Somebody who asks for new weather is waiting for it.
+        val wait = if (last != null && ago < HOUR) 6_000L else 15_000L
+        val ask = LocationRequest.Builder(0).setQuality(LocationRequest.QUALITY_LOW_POWER).setDurationMillis(wait).build()
+        return suspendCancellableCoroutine { answer ->
+            places.getCurrentLocation(by, ask, null, c.mainExecutor) { if (answer.isActive) answer.resume(it) }
         } ?: last
     }
 

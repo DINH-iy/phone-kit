@@ -246,6 +246,27 @@ class HomeView(private val state: HomeState) {
         editing = false
     }
 
+    // ---- The weather ----
+
+    /** New weather is on its way, because you asked for it. */
+    var asking by mutableStateOf(false)
+        private set
+
+    fun newWeather(c: Context) {
+        if (asking) return
+        asking = true
+        scope.launch {
+            try {
+                val least = launch { delay(700) } // Shorter, and you wouldn't see that it did something.
+                WeatherBox.renew(c, 0)?.join()
+                least.join()
+                if (WeatherBox.failed) say("No new weather. Is there internet?")
+            } finally {
+                asking = false
+            }
+        }
+    }
+
     // ---- Short messages ----
 
     fun say(text: String, undo: (() -> Unit)? = null) {

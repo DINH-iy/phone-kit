@@ -46,22 +46,41 @@ object WeatherTalk {
         val end = if (evening) t.toLocalDate().plusDays(1).atTime(7, 0) else t.toLocalDate().plusDays(1).atStartOfDay()
         val rest = r.hours.filter { it.time > t.minusHours(1) && it.time < end }
         if (rest.isEmpty()) return ""
+        // The warmest or the coldest, whichever is still to come.
+        val edge = if (t.hour < 14) r.today()?.let { "High ${it.high}°." }
+        else r.hours.filter { it.time > t && it.time < t.toLocalDate().plusDays(1).atTime(9, 0) }.minOfOrNull { it.degrees }?.let { "Low $it°." }
+        return line(rest, if (evening) "night" else if (t.hour >= 15) "evening" else "day", clock24) + " " + edge.orEmpty()
+    }
+
+    /** A whole day in one line, from the morning on. */
+    fun day(hours: List<Hour>, clock24: Boolean) = line(hours.filter { it.time.hour >= 6 }.ifEmpty { hours }, "day", clock24)
+
+    /** One hour that stands for a whole day: the weather there mostly is while it is light. It is only dark when the sun doesn't come up. */
+    fun typical(d: Day, hours: List<Hour>): Hour {
+        val sun = hours.filter { it.light }
+        val light = sun.ifEmpty { hours }
+        val sky = mostly(sun) ?: d.sky
+        val like = light.filter { it.sky == sky }.ifEmpty { light }
+        val code = like.groupingBy { it.code }.eachCount().maxBy { it.value }.key
+        return like.first { it.code == code }.copy(degrees = d.high, light = sun.isNotEmpty(), feels = light.mapNotNull { it.feels }.maxOrNull())
+    }
+
+    /** What happens in these hours, which are the [rest] of this [part] of the day. */
+    private fun line(rest: List<Hour>, part: String, clock24: Boolean): String {
         val wet = rest.filter(::isWet)
         val dry = mostly(rest - wet.toSet())?.takeIf { it !in WET } ?: Sky.CLOUDY
+        val calm = if (dry == Sky.CLEAR && part == "day" && rest.any { it.light }) "sunny" else dry.label
         val what = if (isSnow(wet)) "snow" else "rain"
         val from = rest.indexOfFirst(::isWet)
         val until = rest.indexOfLast(::isWet) + 1
         val text = when {
-            wet.isEmpty() -> if (rest.maxOf { it.chance ?: 0 } >= MAYBE) "${dry.label} with a chance of rain" else dry.label
-            wet.size * 4 >= rest.size * 3 -> "$what most of the ${if (evening) "night" else if (t.hour >= 15) "evening" else "day"}"
-            wet.size * 2 <= until - from || from == 0 && until == rest.size -> "${dry.label} with $what now and then"
-            from == 0 -> "$what until about ${rest[until].time.clock(clock24)}, then ${dry.label}"
-            else -> "${dry.label}, $what from about ${rest[from].time.clock(clock24)}"
+            wet.isEmpty() -> if (rest.maxOf { it.chance ?: 0 } >= MAYBE) "$calm with a chance of rain" else calm
+            wet.size * 4 >= rest.size * 3 -> "$what most of the $part"
+            wet.size * 2 <= until - from || from == 0 && until == rest.size -> "$calm with $what now and then"
+            from == 0 -> "$what until about ${rest[until].time.clock(clock24)}, then $calm"
+            else -> "$calm, $what from about ${rest[from].time.clock(clock24)}"
         }
-        // The warmest or the coldest, whichever is still to come.
-        val edge = if (t.hour < 14) r.today()?.let { "High ${it.high}°." }
-        else r.hours.filter { it.time > t && it.time < t.toLocalDate().plusDays(1).atTime(9, 0) }.minOfOrNull { it.degrees }?.let { "Low $it°." }
-        return text.replaceFirstChar { it.uppercase() } + ". " + edge.orEmpty()
+        return text.replaceFirstChar { it.uppercase() } + "."
     }
 
     /** About the next twelve hours, the most important first. */
