@@ -60,6 +60,7 @@ object SoundStart {
     private var scope: CoroutineScope? = null
     private var unlocked = false
     private var listens = false
+    private val networks = mutableSetOf<Network>()
     private var job: Job? = null
 
     /** When it was started lately. A helper that keeps stopping isn't started again and again. */
@@ -71,6 +72,9 @@ object SoundStart {
             field = v
             Sound.changed()
         }
+
+    /** False when it can't start because there is no Wi-Fi. */
+    val online get() = !listens || networks.isNotEmpty()
 
     /** False when the service of Phone Kit is off. */
     val runs get() = service != null
@@ -107,6 +111,7 @@ object SoundStart {
         service = null
         job = null
         step = Step.WAITS
+        Sound.changed()
     }
 
     private val unlock = object : BroadcastReceiver() {
@@ -144,6 +149,7 @@ object SoundStart {
         } else {
             s.contentResolver.unregisterContentObserver(switched)
             net.unregisterNetworkCallback(wifi)
+            networks.clear()
         }
     }
 
@@ -154,7 +160,16 @@ object SoundStart {
         }
     }
     private val wifi = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = go(PATIENCE)
+        override fun onAvailable(network: Network) {
+            networks += network
+            Sound.changed()
+            go(PATIENCE)
+        }
+
+        override fun onLost(network: Network) {
+            networks -= network
+            Sound.changed()
+        }
     }
 
     // ---- Starting ----
@@ -177,9 +192,9 @@ object SoundStart {
                 step = Step.FAILED
                 return@launch
             }
-            starts += now
             step = Step.BUSY
             val port = withTimeoutOrNull(25_000) { ports(s, CONNECT).filterNotNull().first() }
+            if (port != null) starts += now
             val said = if (port == null) null else withContext(Dispatchers.IO) {
                 runCatching { Adb.run(s, port, "CLASSPATH=${s.applicationInfo.sourceDir} app_process / ${SoundHelper::class.java.name} start") }
                     .onFailure { Log.w("PhoneKit", "The sound helper doesn't start", it) }

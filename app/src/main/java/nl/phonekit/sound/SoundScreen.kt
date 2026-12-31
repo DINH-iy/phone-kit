@@ -52,8 +52,9 @@ private fun <T> live(read: () -> T): T {
 fun SoundRow(open: () -> Unit) {
     val c = LocalContext.current
     val (set, state) = live { Sound.load(c) to Sound.state(c) }
+    val paired = live { Adb.paired(c) }
     PartRow(
-        "Separate app sound", Quick.APART.drawing, set.on, !set.on || state != SoundState.NO_HELPER, open, open, "Needs a start",
+        "Separate app sound", Quick.APART.drawing, set.on, !set.on || state != SoundState.NO_HELPER, open, open, if (paired) "Not started yet" else "Not set up yet",
     ) { Sound.save(c, set.copy(on = it)) }
 }
 
@@ -62,9 +63,11 @@ fun SoundRow(open: () -> Unit) {
 private fun StartCard() {
     val c = LocalContext.current
     val kit = LocalKit.current
+    val runs = live { SoundStart.runs }
     val step = live { SoundStart.step }
     val paired = live { Adb.paired(c) }
     val wireless = live { SoundStart.wireless(c) }
+    val wifi = live { SoundStart.online }
     val allowed = live { SoundStart.allowed(c) }
     val activity = LocalActivity.current
     var refused by rememberSaveable { mutableStateOf(false) }
@@ -88,27 +91,29 @@ private fun StartCard() {
     val button = Modifier.padding(top = 12.dp).fillMaxWidth().height(52.dp)
     Card(inside = PaddingValues(16.dp, 14.dp)) {
         val (title, text) = when {
-            !SoundStart.runs -> "Needs permission" to "Switch on Phone Kit on Android's Accessibility page first."
+            !runs -> "Needs permission" to "Switch on Phone Kit on Android's Accessibility page first."
             blocked -> "Needs permission" to "Allow Nearby devices. Phone Kit only uses it to find your own phone."
             !paired -> "Set up once" to "This uses a setting of Android: Wireless debugging. You need Wi-Fi for it."
-            !wireless -> "Wireless debugging is off" to "Switch it on in Android's settings. Then this starts by itself."
-            step == SoundStart.Step.FAILED -> "It didn't start" to "Is Wi-Fi on? Try again. If it keeps going wrong, connect again."
+            !wireless -> "Wireless debugging is off" to "Switch it on in Android's settings and tick \"Always allow on this network\". Then this starts by itself."
+            step == SoundStart.Step.BUSY -> "Starting" to "This takes a few seconds."
+            !wifi -> "Waits for Wi-Fi" to "It starts by itself on a Wi-Fi network where you allowed Wireless debugging."
+            step == SoundStart.Step.FAILED -> "It didn't start" to "Does this Wi-Fi network allow Wireless debugging? Then try again, or connect again."
             else -> "Starting" to "This takes a few seconds."
         }
         Words(title, 17, 22, 600, Modifier.semantics { heading() })
         Words(text, 15, 21, 400, Modifier.padding(top = 4.dp), Color(kit.quiet))
-        if (SoundStart.runs && !paired && !blocked) STEPS.forEachIndexed { i, step ->
+        if (runs && !paired && !blocked) STEPS.forEachIndexed { i, step ->
             Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(24.dp).clip(CircleShape).background(Color(kit.tile)), Alignment.Center) { Words("${i + 1}", 13, 17, 600, color = Color(kit.icon)) }
                 Words(step, 15, 21, 400, Modifier.weight(1f).padding(top = 1.dp))
             }
         }
         when {
-            !SoundStart.runs -> RoundButton("Open Accessibility", { c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, button, kit.accent, kit.onAccent, 16)
+            !runs -> RoundButton("Open Accessibility", { c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, button, kit.accent, kit.onAccent, 16)
             blocked -> RoundButton("Allow", allow, button, kit.accent, kit.onAccent, 16)
             !paired -> RoundButton("Open Android's settings", { if (allowed) SoundStart.setUp(c) else allow() }, button, kit.accent, kit.onAccent, 16)
             !wireless -> RoundButton("Open Android's settings", { SoundStart.settings(c) }, button, kit.accent, kit.onAccent, 16)
-            step == SoundStart.Step.FAILED -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            wifi && step == SoundStart.Step.FAILED -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RoundButton("Connect again", { Adb.forget(c); Sound.changed() }, button.weight(1f), kit.control, kit.text, 16)
                 RoundButton("Try again", SoundStart::again, button.weight(1f), kit.accent, kit.onAccent, 16)
             }
