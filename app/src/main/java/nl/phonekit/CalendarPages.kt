@@ -299,7 +299,7 @@ private fun Repeat(view: CalendarView, p: CalendarPage.Edit) {
             }, r?.often?.let { it.ordinal + 1 } ?: 0)
         }
         if (r == null) return@Card
-        if (r.rest.isNotEmpty()) Words("On the same special days as before.", 14, 20, 400, Modifier.padding(bottom = 8.dp), Color(kit.quiet))
+        if (r.special) Words("On the same special days as before.", 14, 20, 400, Modifier.padding(bottom = 8.dp), Color(kit.quiet))
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             Words("Every", 16, 22, 500, Modifier.weight(1f))
             Count(r.every, "${r.often.word}s", 1..99) { set(r.copy(every = it)) }

@@ -153,7 +153,7 @@ fun MonthGrid(month: YearMonth, thin: Dp, high: Dp, chosen: LocalDate?, open: ()
         Layout({
             for (i in 0 until weeks * 7) {
                 val d = first.plusDays(i.toLong())
-                val spoken = remember(d, version, today) { spoken(d, today) }
+                val spoken = remember(d, version, today) { spoken(d, month, today) }
                 Box(
                     Modifier.clickable(null, null, role = Role.Button) { press(d) }.semantics { contentDescription = spoken; selected = d == chosen },
                     Alignment.TopCenter,
@@ -271,8 +271,8 @@ private class Ink(private val density: Density, kit: Kit, private val measure: T
 }
 
 /** For TalkBack: the day and what is on it. */
-private fun spoken(d: LocalDate, today: LocalDate): String {
-    val all = CalendarBox.month(YearMonth.from(d)).filter { d in it.first..it.last }
+private fun spoken(d: LocalDate, month: YearMonth, today: LocalDate): String {
+    val all = CalendarBox.on(d, month)
     val names = all.take(4).joinToString { it.title }
     return d.whole() + (if (d == today) ", today" else "") + when (all.size) {
         0 -> ""

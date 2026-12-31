@@ -150,6 +150,7 @@ object CalendarWrite {
                 if (d.reminders != old.reminders) remind(c, old.id, d.reminders)
             }
             reach == Reach.ONE -> {
+                named(c, old)
                 val made = r.insert(ContentUris.withAppendedId(Events.CONTENT_EXCEPTION_URI, old.id), texts(d).apply {
                     putAll(times(d, d.start.atZone(ZoneId.systemDefault()), null, one = true))
                     put(Events.ORIGINAL_INSTANCE_TIME, at.begin)
@@ -172,8 +173,9 @@ object CalendarWrite {
                     val first = Instant.ofEpochMilli(old.start).atZone(zone).toLocalDateTime()
                     val by = Duration.between(before.start, d.start)
                     val now = first.plus(by).atZone(if (old.allDay || d.allDay) ZoneId.systemDefault() else old.zone)
-                    if (r.update(uri, texts(d).apply { putAll(times(d, now, rule)) }, null, null) == 0) return@runCatching false
+                    // First these: changing the event itself makes Android work out all its days again.
                     changedDays(c, old, d, before)
+                    if (r.update(uri, texts(d).apply { putAll(times(d, now, rule)) }, null, null) == 0) return@runCatching false
                 }
                 if (d.reminders != old.reminders) remind(c, old.id, d.reminders)
             }
@@ -191,6 +193,20 @@ object CalendarWrite {
         return seen + changed + old.skipped.split(',').count { it.isNotBlank() }
     }
 
+    /** The name of the account when this calendar is only on this phone. */
+    private fun phoneAccount(c: Context, calendar: Long): String? =
+        c.contentResolver.query(ContentUris.withAppendedId(Calendars.CONTENT_URI, calendar), arrayOf(Calendars.ACCOUNT_NAME, Calendars.ACCOUNT_TYPE), null, null, null)
+            ?.use { if (it.moveToFirst() && it.getString(1) == CalendarContract.ACCOUNT_TYPE_LOCAL) it.getString(0) else null }
+
+    /**
+     * Android knows which changed day belongs to which event by the name that the server of an account gave it. Events
+     * that are only on this phone have none, and then all other days would go away. So they get one here.
+     */
+    private fun named(c: Context, old: Detail) {
+        val events = adapter(Events.CONTENT_URI, phoneAccount(c, old.calendar) ?: return)
+        c.contentResolver.update(events, ContentValues().apply { put(Events._SYNC_ID, "phone-kit-${old.id}") }, "${Events._ID}=? AND ${Events._SYNC_ID} IS NULL", arrayOf("${old.id}"))
+    }
+
     /** Ends a repeating event before [at]. */
     private fun stop(c: Context, old: Detail, at: Long): Boolean {
         val r = c.contentResolver
@@ -204,11 +220,8 @@ object CalendarWrite {
      * or they come back. For an account its own server does that, so this is only for the calendars of this phone.
      */
     private fun changedDays(c: Context, old: Detail, d: Draft, before: Draft) {
-        val cal = c.contentResolver.query(ContentUris.withAppendedId(Calendars.CONTENT_URI, old.calendar), arrayOf(Calendars.ACCOUNT_NAME, Calendars.ACCOUNT_TYPE), null, null, null)
-            ?.use { if (it.moveToFirst()) it.getString(0) to it.getString(1) else null } ?: return
-        if (cal.second != CalendarContract.ACCOUNT_TYPE_LOCAL) return
         val r = c.contentResolver
-        val events = adapter(Events.CONTENT_URI, cal.first)
+        val events = adapter(Events.CONTENT_URI, phoneAccount(c, old.calendar) ?: return)
         val mine = "${Events.ORIGINAL_ID}=?"
         val id = arrayOf("${old.id}")
         fun shape(rule: Rule?) = rule?.copy(until = null, times = null)
@@ -236,10 +249,13 @@ object CalendarWrite {
         when {
             // A changed day of a repeating event. Without this the old one would come back.
             old.of != null -> r.update(uri, ContentValues().apply { put(Events.STATUS, Events.STATUS_CANCELED) }, null, null) > 0
-            old.repeats && reach == Reach.ONE -> r.insert(ContentUris.withAppendedId(Events.CONTENT_EXCEPTION_URI, old.id), ContentValues().apply {
-                put(Events.ORIGINAL_INSTANCE_TIME, at.begin)
-                put(Events.STATUS, Events.STATUS_CANCELED)
-            }) != null
+            old.repeats && reach == Reach.ONE -> {
+                named(c, old)
+                r.insert(ContentUris.withAppendedId(Events.CONTENT_EXCEPTION_URI, old.id), ContentValues().apply {
+                    put(Events.ORIGINAL_INSTANCE_TIME, at.begin)
+                    put(Events.STATUS, Events.STATUS_CANCELED)
+                }) != null
+            }
             old.repeats && reach == Reach.NEXT && at.begin > old.start -> stop(c, old, at.begin)
             else -> {
                 r.delete(Events.CONTENT_URI, "${Events.ORIGINAL_ID}=?", arrayOf("${old.id}"))

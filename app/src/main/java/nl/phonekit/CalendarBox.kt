@@ -282,7 +282,8 @@ object CalendarBox {
     /** The events of a month, with the days around it that are in the same weeks. */
     fun month(m: YearMonth): List<Happening> = shown.let { s -> months[m].orEmpty().filter { it.calendar in s } }
 
-    fun on(d: LocalDate) = month(YearMonth.from(d)).filter { d in it.first..it.last }.sortedWith(IN_DAY)
+    /** [m] is a month that was read and that has this day in one of its weeks. */
+    fun on(d: LocalDate, m: YearMonth = YearMonth.from(d)) = month(m).filter { d in it.first..it.last }.sortedWith(IN_DAY)
 
     fun between(a: LocalDate, b: LocalDate) = (month(YearMonth.from(a)) + month(YearMonth.from(b))).distinctBy { it.key }
         .filter { it.first <= b && it.last >= a }

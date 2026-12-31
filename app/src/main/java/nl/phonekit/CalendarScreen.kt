@@ -78,6 +78,8 @@ import kotlin.math.roundToInt
 @Composable
 fun CalendarScreen(view: CalendarView) {
     val kit = LocalKit.current
+    val scope = rememberCoroutineScope()
+    SideEffect { view.moves = scope }
     val slide = remember { Animatable(0f) }
     LaunchedEffect(view.menu) { slide.animateTo(if (view.menu) 1f else 0f, tween(300)) }
     val menuThere by remember { derivedStateOf { view.menu || slide.value > 0f } }
@@ -125,11 +127,11 @@ fun CalendarScreen(view: CalendarView) {
 
 // ---- Small parts ----
 
-/** One line, and as long as it fits. */
+/** One line, and as long as it fits. In a very narrow place it is just [cut] off, without the dots. */
 @Composable
-fun Line(text: String, size: Int, weight: Int, modifier: Modifier = Modifier, color: Color = Color(LocalKit.current.text), align: TextAlign = TextAlign.Start, lines: Int = 1) = BasicText(
+fun Line(text: String, size: Int, weight: Int, modifier: Modifier = Modifier, color: Color = Color(LocalKit.current.text), align: TextAlign = TextAlign.Start, lines: Int = 1, cut: Boolean = false) = BasicText(
     text, modifier, TextStyle(color, size.sp, FontWeight(weight), fontFamily = figtree, lineHeight = (size * 1.3f).sp, textAlign = align),
-    overflow = TextOverflow.Ellipsis, maxLines = lines,
+    overflow = if (cut) TextOverflow.Clip else TextOverflow.Ellipsis, maxLines = lines,
 )
 
 /** A small drawing to tap. */

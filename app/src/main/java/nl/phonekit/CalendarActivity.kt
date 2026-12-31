@@ -171,6 +171,9 @@ class CalendarView(private val c: Context, private val scope: CoroutineScope) {
     /** 0 is a small month with the list of a day, 1 is the whole month with the names. */
     val whole = Animatable(if (choices.whole) 1f else 0f)
 
+    /** Set by the screen. Animations started in here follow the "remove animations" setting. */
+    lateinit var moves: CoroutineScope
+
     /** After midnight it doesn't stay on yesterday. */
     fun seen(was: LocalDate) {
         if (day == was) day = CalendarBox.today
@@ -229,7 +232,7 @@ class CalendarView(private val c: Context, private val scope: CoroutineScope) {
     /** Down is more than 0. [by] is a part of the whole way. */
     fun pull(by: Float) {
         sliding?.cancel()
-        sliding = scope.launch { whole.snapTo((whole.value + by).coerceIn(0f, 1f)) }
+        sliding = moves.launch { whole.snapTo((whole.value + by).coerceIn(0f, 1f)) }
     }
 
     fun letGo(speed: Float) = slide(if (abs(speed) > .8f) speed > 0 else whole.value > if (choices.whole) .7f else .3f, speed)
@@ -237,7 +240,7 @@ class CalendarView(private val c: Context, private val scope: CoroutineScope) {
     fun slide(open: Boolean, speed: Float = 0f) {
         choices.whole = open
         sliding?.cancel()
-        sliding = scope.launch { whole.animateTo(if (open) 1f else 0f, spring(Spring.DampingRatioNoBouncy, 420f, .001f), speed) }
+        sliding = moves.launch { whole.animateTo(if (open) 1f else 0f, spring(Spring.DampingRatioNoBouncy, 420f, .001f), speed) }
     }
 
     // ---- Events ----

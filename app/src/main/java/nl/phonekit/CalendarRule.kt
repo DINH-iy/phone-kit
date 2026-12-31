@@ -21,11 +21,13 @@ data class Rule(
     val often: Often, val every: Int = 1, /** Only for weeks. */ val days: Set<DayOfWeek> = emptySet(),
     val until: LocalDate? = null, val times: Int? = null, val rest: String = "",
 ) {
+    /** It has something that Phone Kit can't show. */
+    val special get() = rest.split(';').any { it.isNotEmpty() && !it.startsWith("WKST") }
+
     fun words(): String {
         val on = if (days.isEmpty()) "" else " on " + days.sorted().joinToString { it.getDisplayName(TextStyle.SHORT, Locale.ENGLISH) }
         val ends = until?.let { ", until ${it.dayMonth()}" } ?: times?.let { if (it == 1) ", once" else ", $it times" }.orEmpty()
-        val special = if (rest.isEmpty()) "" else " on special days"
-        return (if (every == 1) often.label else "Every $every ${often.word}s") + on + special + ends
+        return (if (every == 1) often.label else "Every $every ${often.word}s") + on + (if (special) " on special days" else "") + ends
     }
 
     /** As the calendar storage wants it. */

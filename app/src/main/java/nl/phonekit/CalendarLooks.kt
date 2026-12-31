@@ -301,7 +301,7 @@ private fun EventBlock(h: Happening, big: Boolean, modifier: Modifier, one: Bool
     val size = if (big) 14 else 10
     val lines = if (one) 1 else (maxHeight / (size * 1.3f * LocalDensity.current.fontScale).dp).toInt().coerceAtLeast(1)
     Column {
-        Line(h.title, size, 500, color = Color.White, lines = if (big) min(lines, 2) else lines)
+        Line(h.title, size, 500, color = Color.White, lines = if (big) min(lines, 2) else lines, cut = !big)
         if (big && lines > 2) Line(h.time(CalendarBox.clock24) + if (h.place.isEmpty()) "" else "  " + h.place, 12, 400, color = Color(0xD9FFFFFF), lines = lines - 2)
     }
 }
