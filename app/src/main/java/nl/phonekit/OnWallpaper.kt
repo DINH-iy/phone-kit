@@ -116,7 +116,7 @@ fun SkyDrawing(sky: Sky, light: Boolean, cloud: Color, theme: Color, size: Dp, s
 private val pin = listOf(Stroke("M7 15.5C3.2 11.6 1.5 9 1.5 6.3a5.5 5.5 0 0 1 11 0C12.5 9 10.8 11.6 7 15.5zM7 4.2a2 2 0 1 0 0 4a2 2 0 0 0 0-4z"))
 
 @Composable
-fun Pin(modifier: Modifier) = Shapes(pin, 14f, Color.White, Color.White, true, modifier.size(14.dp, 16.dp))
+fun Pin(modifier: Modifier, shadow: Boolean = true) = Shapes(pin, 14f, Color.White, Color.White, shadow, modifier.size(14.dp, 16.dp))
 
 @Composable
 private fun Shapes(parts: List<Stroke>, grid: Float, plain: Color, theme: Color, shadow: Boolean, modifier: Modifier) =

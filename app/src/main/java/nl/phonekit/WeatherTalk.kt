@@ -70,10 +70,10 @@ object WeatherTalk {
         val now = r.current()
         val soon = r.hours.filter { it.time > t.minusHours(1) && it.time <= t.plusHours(12) }
         if (soon.isEmpty()) return emptyList()
-        fun at(h: Hour) = "around ${h.time.coerceAtLeast(t.withMinute(0)).clock(clock24)}"
+        fun at(h: Hour) = if (h.time <= t) "right now" else "around ${h.time.clock(clock24)}"
         fun most(of: (Hour) -> Double?) = soon.filter { of(it) != null }.maxByOrNull { of(it)!! }
         return listOfNotNull(
-            umbrella(soon, clock24),
+            umbrella(soon, ::at, clock24),
             most { it.gusts?.toDouble() }?.takeIf { it.gusts!! >= 50 }?.let { Tip(Marks.WIND, "Strong wind", "Strongest gusts ${at(it)}", "${it.gusts} km/h") },
             soon.minBy { it.degrees }.takeIf { it.degrees <= 0 }?.let { Tip(Marks.WARMTH, "Frost", "Coldest ${at(it)}", "${it.degrees}°") },
             soon.maxBy { it.degrees }.takeIf { it.degrees >= 27 }?.let { Tip(Marks.WARMTH, "Drink enough water", "Warmest ${at(it)}", "${it.degrees}°") },
@@ -83,11 +83,11 @@ object WeatherTalk {
         )
     }
 
-    private fun umbrella(soon: List<Hour>, clock24: Boolean): Tip {
+    private fun umbrella(soon: List<Hour>, at: (Hour) -> String, clock24: Boolean): Tip {
         val wet = soon.filter(::isWet)
         if (wet.isEmpty()) {
             val maybe = soon.maxBy { it.chance ?: 0 }
-            return if ((maybe.chance ?: 0) >= MAYBE) Tip(Marks.UMBRELLA, "Umbrella, just in case", "Chance of rain around ${maybe.time.clock(clock24)}", "${maybe.chance}%")
+            return if ((maybe.chance ?: 0) >= MAYBE) Tip(Marks.UMBRELLA, "Umbrella, just in case", "Chance of rain ${at(maybe)}", "${maybe.chance}%")
             else Tip(Marks.UMBRELLA, "No umbrella needed", "Dry for the next 12 hours", "0 mm")
         }
         val snow = wet.count { it.sky == Sky.SNOW } * 2 > wet.size
@@ -97,7 +97,7 @@ object WeatherTalk {
             Marks.UMBRELLA, if (snow) "Snow is coming" else "Take an umbrella",
             when (dry) {
                 -1 -> "$what for the next 12 hours"
-                0 -> "$what likely around ${wet[0].time.clock(clock24)}"
+                0 -> "$what likely ${at(wet[0])}"
                 else -> "$what until about ${soon[dry].time.clock(clock24)}"
             },
             wet.sumOf { it.rain ?: 0.0 }.let { if (it < 1) "${millimetres(it)} mm" else "${it.roundToInt()} mm" },

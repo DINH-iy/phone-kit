@@ -221,8 +221,8 @@ class WeatherView(private val c: Context, private val scope: CoroutineScope) {
 
 /** At the top and at the bottom. White stays readable on all of them. */
 private fun sky(h: Hour?): Pair<Color, Color> = if (h == null || h.light) when (h?.sky) {
-    Sky.RAIN -> Color(0xFF5386BF) to Color(0xFF7799B4)
-    Sky.CLOUDY -> Color(0xFF558FD0) to Color(0xFF7CA3C2)
+    Sky.RAIN -> Color(0xFF4F88CB) to Color(0xFF769EC0)
+    Sky.CLOUDY -> Color(0xFF5494DB) to Color(0xFF7CABCF)
     Sky.SNOW -> Color(0xFF6794C4) to Color(0xFF8FA9BE)
     Sky.FOG -> Color(0xFF6488AC) to Color(0xFF8A9EAF)
     Sky.THUNDER -> Color(0xFF465C82) to Color(0xFF667A94)
@@ -253,14 +253,18 @@ private fun WeatherScreen(view: WeatherView) {
         if (view.over == Over.MANAGE) return@BoxWithConstraints ManagePlaces(view)
         val menu = min(353f, maxWidth.value * .86f).dp
         val hidden = if (view.over == Over.MENU) Modifier.clearAndSetSemantics { } else Modifier
+        // Our own lines at the bottom are thin, so the weather goes on until just above them.
+        val lines = HomeFront.changed != null
+        val under = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().let { if (lines) it.coerceAtMost(20.dp) else it }
         Column(
             Modifier.widthIn(max = 600.dp).fillMaxSize().graphicsLayer { translationX = slide.value * menu.toPx() }
-                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).then(hidden),
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(bottom = under).then(hidden),
         ) {
             Row(Modifier.fillMaxWidth().padding(13.dp, 22.dp, 18.dp, 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Press(Marks.MENU, "Places") { view.openMenu() }
                 Say(r?.place ?: view.spot?.name.orEmpty(), 22f, 600, Modifier.weight(1f).padding(start = 12.dp, end = 8.dp).semantics { heading() }, lines = 1)
-                if (view.spot == null) Pin(Modifier.semantics { contentDescription = "Where you are" })
+                if (view.spot == null) Pin(shadow = false, modifier = Modifier.semantics { contentDescription = "Where you are" })
             }
             if (r != null && now != null) key(view.spot?.id) { Weather(view, r, now) } else NoWeatherYet(view)
         }
@@ -355,7 +359,7 @@ private fun Now(r: Report, now: Hour, modifier: Modifier) = Box(modifier.fillMax
     Box(Modifier.align(Alignment.TopEnd).padding(end = 88.dp).size(56.dp), Alignment.Center) {
         if (now.light && now.sky == Sky.CLEAR) Sun(Modifier.size(54.dp)) else now.sky.Small(now.light, 44.dp)
     }
-    Dressed(now, 162.dp, Modifier.align(Alignment.TopEnd).padding(top = 61.dp, end = 16.dp))
+    Dressed(now, 186.dp, Modifier.align(Alignment.TopEnd).padding(top = 37.dp, end = 13.dp))
 }
 
 /** Turns as long as it is there. */

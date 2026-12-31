@@ -22,16 +22,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -69,7 +72,7 @@ fun Say(
 private val QUIET = Color(0xC2FFFFFF)
 private val LINE = Color(0x2EFFFFFF)
 /** A bit darker than what is behind it. */
-private val SHADE = Color(0x241C3F7A)
+private val SHADE = Color(0x1C00102E)
 
 @Composable
 private fun Block(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
@@ -116,7 +119,7 @@ private fun HoursCard(r: Report, t: LocalDateTime, clock24: Boolean) = Block {
     }
     Say(remember(r, t, clock24) { WeatherTalk.soon(r, clock24) }, 14.5f, 600, Modifier.padding(29.dp, 18.dp, 24.dp, 12.dp))
     Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(1.dp).background(LINE))
-    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 15.dp, bottom = 16.dp)) {
+    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().softEnd().horizontalScroll(rememberScrollState()).padding(top = 15.dp, bottom = 16.dp)) {
         Row {
             for (s in slots) {
                 val h = s.hour
@@ -136,21 +139,28 @@ private fun HoursCard(r: Report, t: LocalDateTime, clock24: Boolean) = Block {
         Degrees(slots, wide)
         Row(Modifier.padding(top = 14.dp).clearAndSetSemantics { }) {
             for (s in slots) Row(Modifier.width(wide), Arrangement.Center, Alignment.CenterVertically) {
-                s.hour?.chance?.let { Drop(it, 13.dp); Say("$it%", 12f, 400, Modifier.padding(start = 1.dp), quiet = true, lines = 1) }
+                s.hour?.chance?.let { Drop(it, 11.5.dp); Say("$it%", 12f, 400, Modifier.padding(start = 2.dp), quiet = true, lines = 1) }
             }
         }
     }
 }
 
+/** What goes on at the right fades away there. */
+private fun Modifier.softEnd() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val from = 1 - 20.dp.toPx() / size.width
+    drawRect(Brush.horizontalGradient(from to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+}
+
 /** A line through all degrees, yellow as long as it is light. */
 @Composable
-private fun Degrees(slots: List<Slot>, wide: Dp) = Canvas(Modifier.width(wide * slots.size).padding(top = 6.dp).height(36.dp)) {
+private fun Degrees(slots: List<Slot>, wide: Dp) = Canvas(Modifier.width(wide * slots.size).padding(top = 5.dp).height(38.dp)) {
     val all = slots.mapNotNull { it.hour?.degrees }
-    val low = all.minOrNull() ?: return@Canvas
+    val high = all.maxOrNull() ?: return@Canvas
     // Small changes stay small.
-    val step = (size.height - 8.dp.toPx()) / (all.max() - low).coerceAtLeast(4)
+    val step = (size.height - 8.dp.toPx()) / (high - all.min()).coerceAtLeast(4)
     val points = slots.mapIndexedNotNull { i, s ->
-        s.hour?.let { Offset((i + .5f) * wide.toPx(), size.height - 4.dp.toPx() - (it.degrees - low) * step) to it.light }
+        s.hour?.let { Offset((i + .5f) * wide.toPx(), 4.dp.toPx() + (high - it.degrees) * step) to it.light }
     }
     points.zipWithNext { (a, light), (b, _) ->
         val middle = (a.x + b.x) / 2
@@ -169,9 +179,9 @@ private fun RainCard(r: Report, t: LocalDateTime, clock24: Boolean) = Block {
             Spacer(Modifier.height(16.dp * big + 8.dp))
             Column(Modifier.height(high), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(6.dp))
-                Row { Drop(100, 9.dp); Drop(100, 9.dp) }
+                Row { Drop(80, 9.dp); Drop(80, 11.dp) }
                 Spacer(Modifier.weight(1f))
-                Drop(100, 9.dp)
+                Drop(80, 9.dp)
                 Spacer(Modifier.height(8.dp))
             }
             Say("mm", 11.5f, 600, Modifier.padding(top = 2.dp), lines = 1)
@@ -275,7 +285,7 @@ private fun DayLine(d: Day, name: String, day: Sky, night: Sky, past: Boolean, b
         Say(name, 15.5f, 600, Modifier.weight(1f), quiet = past, lines = 1)
         if (!past) {
             Row(Modifier.width(50.dp * big), verticalAlignment = Alignment.CenterVertically) {
-                d.rain?.let { Drop(it, 13.dp); Say("$it%", 12f, 400, Modifier.padding(start = 1.dp), quiet = true, lines = 1) }
+                d.rain?.let { Drop(it, 11.5.dp); Say("$it%", 12f, 400, Modifier.padding(start = 2.dp), quiet = true, lines = 1) }
             }
             day.Small(true, 26.dp, Modifier.padding(start = 6.dp))
             night.Small(false, 26.dp, Modifier.padding(start = 14.dp, end = 4.dp))
@@ -320,7 +330,7 @@ private fun Tiles(h: Hour) {
             {
                 Tile(Marks.WIND, "Wind", "$v km/h", it, h.from?.let { from -> ", from the ${SIDES[(from / 45f).roundToInt() % 8]}" }.orEmpty()) {
                     // It points to where the wind goes.
-                    h.from?.let { from -> Drawing(Marks.ARROW, Color.White, 2.2f, Modifier.padding(end = 5.dp).size(20.dp).rotate(from + 180f)) }
+                    h.from?.let { from -> Drawing(Marks.ARROW, Color.White, 2.2f, Modifier.padding(start = 3.dp, end = 5.dp).size(23.dp).rotate(from + 180f)) }
                 }
             }
         },
@@ -372,15 +382,18 @@ private fun SunCard(r: Report, t: LocalDateTime, clock24: Boolean) = Block {
         drawCircle(SUN.copy(alpha = .45f), 12.dp.toPx(), sun)
         drawCircle(SUN, 9.5f.dp.toPx(), sun)
     }
-    Row(Modifier.fillMaxWidth().padding(24.dp, 7.dp, 24.dp, 18.dp)) {
-        Moment("Sunrise", up.exact(clock24), Modifier.weight(1f))
-        Moment("Sunset", down.exact(clock24), Modifier.weight(1f))
+    Row(Modifier.align(Alignment.CenterHorizontally).padding(4.dp, 7.dp, 4.dp, 18.dp).widthIn(max = SPREAD).fillMaxWidth(), Arrangement.SpaceBetween) {
+        Moment("Sunrise", up.exact(clock24))
+        Moment("Sunset", down.exact(clock24))
     }
 }
 
+/** From the left of the sunrise to the right of the sunset. */
+private val SPREAD = 333.dp
+
 @Composable
-private fun Moment(label: String, time: String, modifier: Modifier) =
-    Column(modifier.clearAndSetSemantics { contentDescription = "$label, $time" }, horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Moment(label: String, time: String) =
+    Column(Modifier.widthIn(min = 100.dp).clearAndSetSemantics { contentDescription = "$label, $time" }, horizontalAlignment = Alignment.CenterHorizontally) {
         Say(label, 12.5f, 400, quiet = true, align = TextAlign.Center)
         Say(time, 19f, 600, Modifier.padding(top = 2.dp), lines = 1)
     }
@@ -392,12 +405,13 @@ private fun MoonCard(r: Report, t: LocalDateTime, clock24: Boolean) = Block {
         Triple(Moon.next(today, r.offset, r.lat, r.lon, true), Moon.next(today, r.offset, r.lat, r.lon, false), Moon.phase(t, r.offset))
     }
     @Composable
-    fun one(label: String, at: LocalDateTime?, modifier: Modifier) =
-        Moment(if (at != null && at.toLocalDate() > today) "$label tomorrow" else label, at?.exact(clock24) ?: "None", modifier)
-    Row(Modifier.fillMaxWidth().padding(16.dp, 22.dp, 16.dp, 0.dp), verticalAlignment = Alignment.CenterVertically) {
-        one("Moonrise", rise, Modifier.weight(1f))
+    fun one(label: String, at: LocalDateTime?) = Moment(if (at != null && at.toLocalDate() > today) "$label\ntomorrow" else label, at?.exact(clock24) ?: "None")
+    Row(
+        Modifier.align(Alignment.CenterHorizontally).padding(4.dp, 32.dp, 4.dp, 0.dp).widthIn(max = SPREAD).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically,
+    ) {
+        one("Moonrise", rise)
         MoonDrawing(phase, r.lat < 0, Modifier.size(70.dp))
-        one("Moonset", set, Modifier.weight(1f))
+        one("Moonset", set)
     }
     Say(Moon.name(phase), 12.5f, 500, Modifier.fillMaxWidth().padding(16.dp, 10.dp, 16.dp, 17.dp), align = TextAlign.Center)
 }
@@ -436,7 +450,7 @@ private fun OutsideCard(r: Report, t: LocalDateTime, pollen: Double?) = Block {
     Column(Modifier.padding(27.dp, 17.dp, 29.dp, 17.dp)) {
         if (pollen != null) Outside(Marks.POLLEN, "Pollen", WeatherTalk.pollen(pollen))
         Outside(Marks.RUNNING, "Running", remember(r, t) { WeatherTalk.running(r) })
-        Outside(Marks.CAR, "Driving", remember(r, t) { WeatherTalk.driving(r) })
+        Outside(Marks.CAR, "Driving difficulty", remember(r, t) { WeatherTalk.driving(r) })
     }
 }
 

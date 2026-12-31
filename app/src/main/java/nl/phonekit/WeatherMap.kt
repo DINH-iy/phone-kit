@@ -117,15 +117,10 @@ object WeatherMap {
         on.drawColor(WATER)
         on.drawPath(land, fill.apply { color = LAND })
         on.drawPath(lakes, fill.apply { color = WATER })
-        line.strokeWidth = .8f * dp
-        on.drawPath(land, line.apply { color = 0xFF8FA9C4.toInt() })
-        on.drawPath(lakes, line)
         on.drawBitmap(rain, null, RectF(0f, 0f, W * by, H * by).apply { offset((w - W * by) / 2, (h - H * by) / 2) }, Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 215 })
         on.drawPath(borders, line.apply { color = 0xFF6F6F6F.toInt(); strokeWidth = dp })
 
-        // Where it is about.
-        val middle = RectF(w / 2f, h / 2f, w / 2f, h / 2f).apply { inset(-5 * dp, -5 * dp) }
-        on.drawOval(middle, fill.apply { color = Color.WHITE })
+        on.drawCircle(w / 2f, h / 2f, 5 * dp, fill.apply { color = Color.WHITE })
         on.drawCircle(w / 2f, h / 2f, 3.5f * dp, fill.apply { color = 0xFF1F6FE0.toInt() })
 
         val words = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -136,15 +131,16 @@ object WeatherMap {
             strokeWidth = 2.5f * dp
             textSize = 11 * dp
         }
-        // The biggest towns, where there is room for the name. The bottom is for the name of the radar.
-        val taken = mutableListOf(middle, RectF(0f, h - 24 * dp, w.toFloat(), h.toFloat()))
-        for ((name, lat, lon) in towns(c, r)) {
+        // First where it is about, above the dot. Then the biggest towns, where there is room for the name. The bottom is for the name of the radar.
+        val taken = mutableListOf(RectF(0f, h - 24 * dp, w.toFloat(), h.toFloat()))
+        for ((name, lat, lon) in listOf(Triple(r.place, r.lat, r.lon)) + towns(c, r).filter { it.first != r.place }) {
             val x = px(lon)
-            val y = py(lat)
+            val y = py(lat) - if (taken.size == 1) 12 * dp else 0f
             val half = words.measureText(name) / 2 + 3 * dp
             val room = RectF(x - half, y - 9 * dp, x + half, y + 9 * dp)
             if (room.left < 0 || room.right > w || room.top < 0 || taken.any { RectF.intersects(it, room) }) continue
-            taken += RectF(room).apply { inset(-12 * dp, -9 * dp) }
+            // The dot is under the first name.
+            taken += RectF(room).apply { inset(-7 * dp, -4 * dp); if (taken.size == 1) bottom += 14 * dp }
             on.drawText(name, x, y + 4 * dp, words.apply { style = Paint.Style.STROKE; color = 0xD9FFFFFF.toInt() })
             on.drawText(name, x, y + 4 * dp, words.apply { style = Paint.Style.FILL; color = 0xFF3A3A3A.toInt() })
         }

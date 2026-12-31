@@ -54,10 +54,13 @@ fun Sky.Small(light: Boolean, size: Dp, modifier: Modifier = Modifier) =
 
 /** The drop is as full as the [chance] of rain in percent. */
 @Composable
-fun Drop(chance: Int, size: Dp) = Canvas(Modifier.size(size)) {
-    scale(this.size.width / 24, Offset.Zero) {
-        drawPath(DROP, Color.White.copy(alpha = .4f))
-        clipRect(top = 20 - 16.5f * chance / 100, bottom = 24f) { drawPath(DROP, Color.White.copy(alpha = .75f)) }
+fun Drop(chance: Int, tall: Dp) = Canvas(Modifier.size(tall * (12 / 16.5f), tall)) {
+    // Only the part of the grid where the drop is.
+    scale(size.width / 12, Offset.Zero) {
+        translate(-6f, -3.5f) {
+            drawPath(DROP, Color.White.copy(alpha = .4f))
+            clipRect(0f, 20 - 16.5f * chance / 100, 24f, 24f) { drawPath(DROP, Color.White.copy(alpha = .75f)) }
+        }
     }
 }
 

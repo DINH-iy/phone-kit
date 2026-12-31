@@ -88,7 +88,7 @@ private fun PlaceRow(name: String, degrees: Int?, sky: Sky?, light: Boolean, cho
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = press).semantics(true) { contentDescription = spoken }.heightIn(min = 59.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(37.dp).padding(start = 9.dp)) { if (here) Pin(Modifier) }
+        Box(Modifier.width(37.dp).padding(start = 9.dp)) { if (here) Pin(Modifier, shadow = false) }
         Say(name, 14.5f, if (chosen) 600 else 400, Modifier.weight(1f).padding(end = 10.dp), lines = 1)
         if (degrees != null && sky != null) {
             sky.Small(light, 24.dp)
@@ -161,7 +161,7 @@ fun ManagePlaces(view: WeatherView) = Page("Manage locations", { view.over = Ove
         for (s in view.spots) key(s.id) {
             Row(
                 Modifier.zIndex(if (held == s.id) 1f else 0f).graphicsLayer { translationY = if (held == s.id) away else 0f }
-                    .fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(if (held == s.id) 0x4DFFFFFF else 0x241C3F7A)).heightIn(min = 64.dp).padding(8.dp, 4.dp),
+                    .fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(if (held == s.id) 0x4DFFFFFF else 0x1C00102E)).heightIn(min = 64.dp).padding(8.dp, 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 fun moves() = view.spots.indexOfFirst { it.id == s.id }.let { i ->
