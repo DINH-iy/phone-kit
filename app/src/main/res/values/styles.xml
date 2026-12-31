@@ -11,6 +11,12 @@
         <item name="android:windowLayoutInDisplayCutoutMode">always</item>
         <item name="android:enforceNavigationBarContrast">false</item>
     </style>
+    <!-- Blue from the first moment, while the screen still has to be made. -->
+    <style name="Weather" parent="PhoneKit">
+        <item name="android:windowBackground">#5F9BD8</item>
+        <item name="android:windowSplashScreenBackground">#5F9BD8</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
     <color name="screen">#F8F8F8</color>
     <color name="card">#E9E9E9</color>
     <color name="quiet">#555555</color>

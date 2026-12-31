@@ -1,0 +1,192 @@
+package nl.phonekit
+
+import java.time.LocalDateTime
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/** Something useful to know now. [mark] is its small drawing. */
+class Tip(val mark: String, val title: String, val text: String, val value: String)
+
+/** How the weather screen puts the weather into words. The advice is our own simple rules on the forecast. */
+object WeatherTalk {
+    fun words(h: Hour) = when (h.code) {
+        0 -> if (h.light) "Sunny" else "Clear"
+        1 -> if (h.light) "Mostly sunny" else "Mostly clear"
+        2 -> "Partly cloudy"
+        3 -> "Cloudy"
+        48 -> "Freezing fog"
+        51 -> "Light drizzle"
+        53 -> "Drizzle"
+        55 -> "Heavy drizzle"
+        56, 57 -> "Freezing drizzle"
+        61 -> "Light rain"
+        65 -> "Heavy rain"
+        66, 67 -> "Freezing rain"
+        71 -> "Light snow"
+        75 -> "Heavy snow"
+        80 -> "Light showers"
+        81 -> "Showers"
+        82 -> "Heavy showers"
+        85, 86 -> "Snow showers"
+        95 -> "Thunderstorm"
+        in 96..99 -> "Thunderstorm with hail"
+        else -> h.sky.label.replaceFirstChar { it.uppercase() }
+    }
+
+    /** One kind of weather for a part of a day. Rain counts when it is there for at least a quarter of the time. */
+    fun mostly(hours: List<Hour>): Sky? {
+        val (wet, dry) = hours.partition { it.sky in WET }
+        return (if (wet.size * 4 >= hours.size) wet else dry).groupingBy { it.sky }.eachCount().maxByOrNull { it.value }?.key
+    }
+
+    /** The rest of the day, or the night when it is evening, in one line. */
+    fun soon(r: Report, clock24: Boolean): String {
+        val t = r.localTime()
+        val evening = t.hour >= 18
+        val end = if (evening) t.toLocalDate().plusDays(1).atTime(7, 0) else t.toLocalDate().plusDays(1).atStartOfDay()
+        val rest = r.hours.filter { it.time > t.minusHours(1) && it.time < end }
+        if (rest.isEmpty()) return ""
+        val wet = rest.filter(::isWet)
+        val dry = mostly(rest - wet.toSet())?.takeIf { it !in WET } ?: Sky.CLOUDY
+        val what = if (wet.count { it.sky == Sky.SNOW } * 2 > wet.size) "snow" else "rain"
+        val from = rest.indexOfFirst(::isWet)
+        val until = rest.indexOfLast(::isWet) + 1
+        val text = when {
+            wet.isEmpty() -> if (rest.maxOf { it.chance ?: 0 } >= MAYBE) "${dry.label} with a chance of rain" else dry.label
+            wet.size * 4 >= rest.size * 3 -> "$what most of the ${if (evening) "night" else "day"}"
+            wet.size * 2 <= until - from || from == 0 && until == rest.size -> "${dry.label} with $what now and then"
+            from == 0 -> "$what until about ${rest[until].time.clock(clock24)}, then ${dry.label}"
+            else -> "${dry.label}, $what from about ${rest[from].time.clock(clock24)}"
+        }
+        // The warmest or the coldest, whichever is still to come.
+        val edge = if (t.hour < 14) r.today()?.let { "High ${it.high}°." }
+        else r.hours.filter { it.time > t && it.time < t.toLocalDate().plusDays(1).atTime(9, 0) }.minOfOrNull { it.degrees }?.let { "Low $it°." }
+        return text.replaceFirstChar { it.uppercase() } + ". " + edge.orEmpty()
+    }
+
+    /** About the next twelve hours, the most important first. */
+    fun tips(r: Report, clock24: Boolean): List<Tip> {
+        val t = r.localTime()
+        val now = r.current()
+        val soon = r.hours.filter { it.time > t.minusHours(1) && it.time <= t.plusHours(12) }
+        if (soon.isEmpty()) return emptyList()
+        fun at(h: Hour) = "around ${h.time.coerceAtLeast(t.withMinute(0)).clock(clock24)}"
+        fun most(of: (Hour) -> Double?) = soon.filter { of(it) != null }.maxByOrNull { of(it)!! }
+        return listOfNotNull(
+            umbrella(soon, clock24),
+            most { it.gusts?.toDouble() }?.takeIf { it.gusts!! >= 50 }?.let { Tip(Marks.WIND, "Strong wind", "Strongest gusts ${at(it)}", "${it.gusts} km/h") },
+            soon.minBy { it.degrees }.takeIf { it.degrees <= 0 }?.let { Tip(Marks.WARMTH, "Frost", "Coldest ${at(it)}", "${it.degrees}°") },
+            soon.maxBy { it.degrees }.takeIf { it.degrees >= 27 }?.let { Tip(Marks.WARMTH, "Drink enough water", "Warmest ${at(it)}", "${it.degrees}°") },
+            most { it.uv }?.takeIf { it.uv!! >= 3 }?.let { Tip(Marks.SUN, "Put on sunscreen", "Sun is strongest ${at(it)}", "UV ${it.uv!!.roundToInt()}") },
+            now.feels?.takeIf { it <= now.degrees - 4 && it < 10 }?.let { Tip(Marks.WIND, "Dress warmly", "The wind makes it feel colder", "$it°") },
+            tomorrow(r),
+        )
+    }
+
+    private fun umbrella(soon: List<Hour>, clock24: Boolean): Tip {
+        val wet = soon.filter(::isWet)
+        if (wet.isEmpty()) {
+            val maybe = soon.maxBy { it.chance ?: 0 }
+            return if ((maybe.chance ?: 0) >= MAYBE) Tip(Marks.UMBRELLA, "Umbrella, just in case", "Chance of rain around ${maybe.time.clock(clock24)}", "${maybe.chance}%")
+            else Tip(Marks.UMBRELLA, "No umbrella needed", "Dry for the next 12 hours", "0 mm")
+        }
+        val snow = wet.count { it.sky == Sky.SNOW } * 2 > wet.size
+        val what = if (snow) "Snow" else "Rain"
+        val dry = soon.indexOfFirst { !isWet(it) }
+        return Tip(
+            Marks.UMBRELLA, if (snow) "Snow is coming" else "Take an umbrella",
+            when (dry) {
+                -1 -> "$what for the next 12 hours"
+                0 -> "$what likely around ${wet[0].time.clock(clock24)}"
+                else -> "$what until about ${soon[dry].time.clock(clock24)}"
+            },
+            wet.sumOf { it.rain ?: 0.0 }.let { if (it < 1) "${millimetres(it)} mm" else "${it.roundToInt()} mm" },
+        )
+    }
+
+    private fun tomorrow(r: Report): Tip? {
+        val today = r.today() ?: return null
+        val next = r.nextDays(1).firstOrNull() ?: return null
+        val text = when (next.high - today.high) {
+            in 5..99 -> "Much warmer than today"
+            in 2..4 -> "A bit warmer than today"
+            in -1..1 -> "About the same as today"
+            in -4..-2 -> "A bit colder than today"
+            else -> "Much colder than today"
+        }
+        return Tip(Marks.WARMTH, "Tomorrow", text, "${next.high}°")
+    }
+
+    /** How it is to go running in the next hours. */
+    fun running(r: Report): String {
+        val h = hours(r, 0, 3)
+        val rain = h.sumOf { it.rain ?: 0.0 }
+        fun any(what: (Hour) -> Boolean) = h.any(what)
+        return when {
+            any { it.sky == Sky.THUNDER || it.code in ICE || (it.gusts ?: 0) >= 70 || (it.feels ?: 15) !in -9..31 } || rain >= 3 -> "Poor"
+            any { it.sky == Sky.SNOW || it.degrees <= 0 || (it.gusts ?: 0) >= 45 || (it.feels ?: 15) !in 1..26 } || rain >= .3 -> "Fair"
+            else -> "Good"
+        }
+    }
+
+    /** What to look out for on the road. Rain of the last hours still counts, as the road doesn't dry at once. */
+    fun driving(r: Report): String {
+        val h = hours(r, 0, 2)
+        val before = hours(r, 3, 2)
+        return when {
+            h.any { it.code in ICE || it.sky == Sky.SNOW } || h.any { it.degrees <= 1 } && before.any(::isWet) -> "Slippery"
+            h.any { (it.visibility ?: 9999) < 1000 } -> "Foggy"
+            h.any { (it.gusts ?: 0) >= 75 } -> "Windy"
+            h.any { (it.rain ?: 0.0) >= 4 } -> "Heavy rain"
+            hours(r, 1, 1).any(::isWet) -> "Wet"
+            else -> "Easy"
+        }
+    }
+
+    fun pollen(grains: Double) = when {
+        grains < 1 -> "None"
+        grains <= 10 -> "Low"
+        grains <= 50 -> "Moderate"
+        else -> "High"
+    }
+
+    fun air(quality: Int) = when {
+        quality <= 50 -> "Good"
+        quality <= 100 -> "Moderate"
+        quality <= 150 -> "Poor"
+        quality <= 200 -> "Unhealthy"
+        quality <= 300 -> "Very unhealthy"
+        else -> "Dangerous"
+    }
+
+    fun uv(index: Double) = when (index.roundToInt()) {
+        in 0..2 -> "Low"
+        in 3..5 -> "Moderate"
+        in 6..7 -> "High"
+        in 8..10 -> "Very high"
+        else -> "Extreme"
+    }
+
+    fun distance(metres: Int) = when {
+        metres < 1000 -> "${metres / 100 * 100} m"
+        metres < 10_000 -> String.format(Locale.ENGLISH, "%.1f km", metres / 1000.0)
+        metres < 20_000 -> "${metres / 1000} km"
+        else -> "Over 20 km"
+    }
+
+    fun millimetres(rain: Double): String = String.format(Locale.ENGLISH, if (rain > 0 && rain < .1) "%.2f" else "%.1f", rain)
+
+    fun isWet(h: Hour) = if (h.rain != null) h.rain >= .1 else (h.chance ?: 0) >= 50
+
+    /** From this many hours [ago] until this many [ahead]. */
+    private fun hours(r: Report, ago: Long, ahead: Long): List<Hour> {
+        val t: LocalDateTime = r.localTime()
+        return r.hours.filter { it.time > t.minusHours(ago + 1) && it.time < t.plusHours(ahead) }
+    }
+
+    private val WET = setOf(Sky.RAIN, Sky.SNOW, Sky.THUNDER)
+    /** Rain that freezes on the ground. */
+    private val ICE = setOf(56, 57, 66, 67)
+    /** From this chance in percent we say it can rain, also when the forecast itself is dry. */
+    private const val MAYBE = 40
+}

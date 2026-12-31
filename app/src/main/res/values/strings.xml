@@ -3,5 +3,6 @@
     <string name="access_why">Lets the bottom lines go back, home and to recent apps.</string>
     <string name="clear_all_name">Phone Kit: Clear all</string>
     <string name="clear_all_why">Puts a Clear all button at the bottom of Google\'s recent apps. It reads only that screen, and only at the moment you tap the button, to find and press Google\'s own Clear all.</string>
+    <string name="weather">Weather</string>
     <string name="widget_gone">Widget not available</string>
 </resources>

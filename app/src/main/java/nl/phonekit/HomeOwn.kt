@@ -1,13 +1,11 @@
 package nl.phonekit
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,11 +14,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
@@ -44,7 +47,7 @@ enum class Own(val what: String, val label: String, val w: Int, val h: Int, val 
 
 /** One of our own widgets on a page. [id] is its [Item.id]; without one it is only there to look at. */
 @Composable
-fun OwnWidget(own: Own, act: HomeActivity, desk: Desk, view: HomeView, places: Places, modifier: Modifier, id: String? = null) {
+fun OwnWidget(own: Own, act: HomeActivity, view: HomeView, places: Places, modifier: Modifier, id: String? = null) {
     val hand = LocalHand.current
     val hold = if (id == null) Modifier else Modifier.semantics { onLongClick("Options") { hand.options(id); true } }
     val at = modifier.then(hold).padding(horizontal = Widgets.side(places))
@@ -52,12 +55,14 @@ fun OwnWidget(own: Own, act: HomeActivity, desk: Desk, view: HomeView, places: P
     else {
         val report = WeatherBox.report
         if (report == null || !view.weatherOn) return NoWeather(own, act, view, at)
+        val screen = LocalView.current
+        val here = remember { arrayOf(Rect.Zero) }
+        val tap = at.onGloballyPositioned { here[0] = it.boundsInWindow() }
+            .clickable(null, null, onClickLabel = "Open the weather", role = Role.Button) { WeatherActivity.open(screen, here[0]) }
         key(view.quarter) {
-            if (own == Own.FORECAST) WeatherCard(report, view.clock24, at.clip(CARD).background(LocalKit.current.field))
+            if (own == Own.FORECAST) WeatherCard(report, view.clock24, tap.clip(CARD).background(LocalKit.current.field))
             else BoxWithConstraints(
-                at.clickable(null, null, role = Role.Button) { view.showForecast(desk) }
-                    .semantics { contentDescription = "Weather, ${report.place}, ${report.current().degrees} degrees" },
-                Alignment.Center,
+                tap.semantics { contentDescription = "Weather, ${report.place}, ${report.current().degrees} degrees" }, Alignment.Center,
             ) {
                 // With more room everything gets bigger, with less there are fewer days.
                 val by = min(maxWidth / 290.dp, maxHeight / Places.CELL).coerceIn(1f, 1.8f)
@@ -98,21 +103,3 @@ fun SearchPill(modifier: Modifier, press: () -> Unit) = Row(
 ) { Drawing(GLASS, Color(LocalKit.current.text), 2f, Modifier.size(22.dp)) }
 
 const val GLASS = "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.3 15.3L20 20"
-
-/** The forecast over the home screen, for when it isn't on a page of its own. */
-@Composable
-fun ForecastOver(view: HomeView, places: Places) {
-    val report = WeatherBox.report
-    if (!view.forecast || report == null) return
-    BackHandler { view.forecast = false }
-    Box(
-        Modifier.fillMaxSize().background(LocalKit.current.veil).clickable(null, null, role = Role.Button) { view.forecast = false }
-            .semantics { contentDescription = "Close the forecast" },
-        Alignment.Center,
-    ) {
-        WeatherCard(
-            report, view.clock24,
-            Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(Widgets.height(places, 3)).clip(CARD).background(LocalKit.current.field),
-        )
-    }
-}

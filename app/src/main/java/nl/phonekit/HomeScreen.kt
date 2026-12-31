@@ -171,7 +171,6 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView, hand: HomeHa
             WidgetPicker(act, places, { view.picking = null }, { put(it.item()) }) { id, w, h -> put(Item("@$id", "", 0, 0, w, h)) }
         }
         Sizing(state, hand, view, places)
-        ForecastOver(view, places)
         Dragged(act, state, desk, view, places, hand)
         HoldMenu(hand, places)
         view.message?.let { Message(it, places) }
@@ -205,7 +204,7 @@ private fun Items(
             i.isFolder -> desk.folder(i.folder)?.let { FolderButton(it, state, view, at, label, i.id) }
             i.isWidget -> WidgetBox(i.widget, at)
             i.isApp -> state.apps[i.what]?.let { AppButton(it, at, label, i.id, start) }
-            else -> i.own?.let { OwnWidget(it, act, desk, view, places, at, i.id) }
+            else -> i.own?.let { OwnWidget(it, act, view, places, at, i.id) }
         }
     }
 }
@@ -219,7 +218,7 @@ fun StillPage(page: DeskPage, act: HomeActivity, state: HomeState, desk: Desk, v
             i.isFolder -> desk.folder(i.folder)?.let { FolderButton(it, state, view, at, Label.WALL) }
             i.isWidget -> Widgets.picture(i.widget)?.let { Image(it, null, at) }
             i.isApp -> state.apps[i.what]?.let { AppButton(it, at, Label.WALL) { _, _ -> } }
-            else -> i.own?.let { OwnWidget(it, act, desk, view, places, at) }
+            else -> i.own?.let { OwnWidget(it, act, view, places, at) }
         }
     }
 }

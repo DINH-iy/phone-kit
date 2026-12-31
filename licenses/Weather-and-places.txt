@@ -6,3 +6,10 @@ and ECMWF, https://www.ecmwf.int/
 
 Place names (app/src/main/res/raw/places.txt) are from GeoNames, https://www.geonames.org/
 Licence: CC BY 4.0. Shortened to name, rounded position and size.
+
+The rain on the map is from RainViewer, https://www.rainviewer.com/
+Free for personal use without an account, as long as "Weather data by RainViewer" with a link is on the screen.
+Terms: https://www.rainviewer.com/api.html
+
+The outlines of land, lakes and borders (app/src/main/res/raw/map.bin) are from Natural Earth, https://www.naturalearthdata.com/
+Public domain. Simplified.

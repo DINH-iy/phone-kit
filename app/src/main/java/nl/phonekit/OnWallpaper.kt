@@ -225,7 +225,7 @@ private fun DayRow(d: Day) {
     Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
         Words(d.date.long(), 14, 24, 600, Modifier.weight(1f))
         if (d.rain != null) {
-            Drawing("M12 3.500c3.500 4.200 6 7.400 6 10.500a6 6 0 0 1-12 0c0-3.100 2.500-6.300 6-10.500z", quiet, 2f, Modifier.size(13.dp))
+            Drawing(Marks.DROP, quiet, 2f, Modifier.size(13.dp))
             Words("${d.rain}%", 13, 18, 400, Modifier.widthIn(min = 38.dp).padding(start = 3.dp), quiet)
         }
         SkyDrawing(d.sky, true, kit.cloud, Color(kit.theme), 24.dp, false, Modifier.padding(start = 14.dp))

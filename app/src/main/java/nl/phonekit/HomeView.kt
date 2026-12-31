@@ -72,16 +72,7 @@ class HomeView(private val state: HomeState) {
     val isMoving get() = moving?.isActive == true && abs(at - from) > .03f
     private val last get() = (state.shown?.pages?.size ?: 1) - 1
     /** Something covers the pages. */
-    val covered get() = folder != null || allOpen || picking != null || forecast
-
-    /** The forecast is over the home screen. */
-    var forecast by mutableStateOf(false)
-
-    /** Goes to the page with the forecast. When you took it off the home screen, it comes over it for a moment. */
-    fun showForecast(desk: Desk) {
-        val page = desk.items.find { it.own == Own.FORECAST }?.page
-        if (page != null) go(desk.pages.indexOfFirst { it.id == page }) else forecast = true
-    }
+    val covered get() = folder != null || allOpen || picking != null
 
     fun seen(c: Context) {
         clock24 = DateFormat.is24HourFormat(c)
@@ -97,7 +88,6 @@ class HomeView(private val state: HomeState) {
         closeAll(animate = false)
         editing = false
         picking = null
-        forecast = false
     }
 
     // ---- Pages ----
@@ -158,7 +148,6 @@ class HomeView(private val state: HomeState) {
         closeAll(animate)
         editing = false
         picking = null
-        forecast = false
         if (animate) go(home) else jump(home)
     }
 

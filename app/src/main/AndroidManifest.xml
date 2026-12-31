@@ -95,6 +95,18 @@
             android:autoRemoveFromRecents="true"
             android:exported="false"
             android:taskAffinity="nl.phonekit.icon" />
+        <!-- Opens from the weather on the home screen. -->
+        <activity
+            android:name=".WeatherActivity"
+            android:autoRemoveFromRecents="true"
+            android:configChanges="assetsPaths|colorMode|density|fontScale|fontWeightAdjustment|grammaticalGender|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:exported="false"
+            android:label="@string/weather"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:taskAffinity="nl.phonekit.weather"
+            android:theme="@style/Weather"
+            android:windowSoftInputMode="adjustResize" />
         <!-- Invisible. Asks for your location, for the compass in the side panel. -->
         <activity
             android:name=".PlaceActivity"
