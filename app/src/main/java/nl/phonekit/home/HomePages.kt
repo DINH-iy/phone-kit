@@ -1,10 +1,13 @@
 package nl.phonekit
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -144,7 +147,7 @@ fun PageCards(act: HomeActivity, state: HomeState, view: HomeView, places: Place
 
     fun delete(p: DeskPage) {
         val old = now
-        if (p.id == old.home) return view.say("This is your main page")
+        if (p.id == old.home) return // It has no bin.
         val i = old.pages.indexOf(p)
         val gone = old.on(p.id)
         state.change(gone.fold(old) { d, i -> d.remove(i) }.let { it.copy(pages = it.pages - p) })
@@ -282,11 +285,16 @@ private fun Card(
         ) { StillPage(p, act, state, desk, view, places) }
         // A tap on a widget is a tap on the page.
         Box(Modifier.matchParentSize().clickable(null, null, onClick = open).clearAndSetSemantics { })
-        Box(Modifier.offset(20.dp, 60.dp).size(wide - 40.dp, 1.dp).background(Color(0x59FFFFFF)))
-        Box(
-            Modifier.align(Alignment.TopCenter).offset(y = 6.dp).size(48.dp).clickable(role = Role.Button, onClick = delete).semantics { contentDescription = "Delete this page" },
-            Alignment.Center,
-        ) { Drawing(BIN, Color.White, 1.8f, Modifier.size(28.dp)) }
+        // The main page can't be deleted, so it has no bin.
+        AnimatedVisibility(p.id != desk.home, Modifier.fillMaxWidth(), fadeIn(tween(200)), fadeOut(tween(200))) {
+            Box(Modifier.fillMaxWidth()) {
+                Box(Modifier.offset(20.dp, 60.dp).size(wide - 40.dp, 1.dp).background(Color(0x59FFFFFF)))
+                Box(
+                    Modifier.align(Alignment.TopCenter).offset(y = 6.dp).size(48.dp).clickable(role = Role.Button, onClick = delete).semantics { contentDescription = "Delete this page" },
+                    Alignment.Center,
+                ) { Drawing(BIN, Color.White, 1.8f, Modifier.size(28.dp)) }
+            }
+        }
     }
 }
 
