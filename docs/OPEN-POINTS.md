@@ -1,6 +1,6 @@
 # Phone Kit: open points
 
-Last updated: 31 December 2026, 23:10
+Last updated: 31 December 2026, 23:40
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -11,7 +11,7 @@ Nothing at the moment.
 
 ## 2. Ready
 
-In `main`, not on the Pixel yet (it was unplugged):
+On the Pixel since 31 December 2026, 23:36:
 
 - [x] **No bin on the main page**, because that one can't be deleted.
 - [x] **Separate app sound**, as on the S22: the apps you choose play on the Bluetooth speaker, everything else on the phone, at the same time. Or the other way around. Button "App sound" in the quick buttons of the side panel; you choose the apps on the Phone Kit page, Separate app sound. It is off until you switch it on. After every restart of the phone: connect it to the PC and open `tools/Start separate app sound`.
