@@ -180,10 +180,17 @@ private class DotRow(desk: Desk, add: Boolean, private val scope: CoroutineScope
                     c.drawShape(cross, x, (3f + .7f * near) * big, p)
                     continue
                 }
-                // The house grows out of the dot.
+                // The house grows out of the dot. Together they are one shape, also when they are half see-through.
                 val house = d.house.value
+                val color = p.color
+                val both = house > 0f && house < 1f
+                if (both) {
+                    c.saveLayerAlpha(x - STEP / 2, -STEP / 2, x + STEP / 2, STEP / 2, color ushr 24)
+                    p.color = color or 0xFF000000.toInt()
+                }
                 if (house < 1f) c.drawCircle(x, 0f, (2.9f + .3f * near) * big, p)
                 if (house > 0f) c.drawShape(home, x, (3.4f + .3f * near) * (.5f + .5f * house) * big, p)
+                if (both) c.restore()
             }
             p.color = if (p === dark) SHADOW else light(1f)
             if (half > .1f) c.drawRoundRect(x1 * STEP - ends, -half, x2 * STEP + ends, half, half, half, p)

@@ -24,6 +24,9 @@ sealed interface IconChoice {
 
     data class Drawn(val sketch: Sketch, val hue: Hue) : IconChoice
 
+    /** As on a Galaxy phone, in its own colours. */
+    data class Galaxy(val icon: GalaxyIcon) : IconChoice
+
     /** A picture in its own colours. From an icon pack it also says which one; a cut out picture has no [pack]. */
     data class Picture(val file: String, val pack: String? = null, val name: String? = null) : IconChoice
 }
@@ -63,6 +66,7 @@ object IconChoices {
                 Sketches.named(saved.getOrElse(1) { "" }) ?: return null,
                 Hue.entries.find { it.name == saved.getOrNull(2) } ?: Hue.AUTO,
             )
+            "galaxy" -> IconChoice.Galaxy(GalaxyIcon.entries.find { it.name == saved.getOrNull(1) } ?: return null)
             "file" -> IconChoice.Picture(saved.getOrNull(1) ?: return null, saved.getOrNull(2), saved.getOrNull(3))
             else -> null
         }
@@ -70,9 +74,10 @@ object IconChoices {
 
     fun picture(c: Context, p: IconChoice.Picture) = File(folder(c), p.file)
 
-    fun original(c: Context, app: App) = save(c, app, null)
+    fun original(c: Context, vararg apps: App) = save(c, apps.associateWith { null })
     fun theme(c: Context, app: App) = save(c, app, "theme")
     fun draw(c: Context, app: App, sketch: Sketch, hue: Hue) = save(c, app, "kit|${sketch.name}|${hue.name}")
+    fun galaxy(c: Context, icons: Map<App, GalaxyIcon>) = save(c, icons.mapValues { "galaxy|${it.value.name}" })
 
     /** Slow: writes the picture first, so a choice never points at half a file. */
     fun import(c: Context, app: App, picture: Bitmap, pack: String? = null, name: String? = null) {
@@ -81,11 +86,14 @@ object IconChoices {
         save(c, app, listOfNotNull("file", file.name, pack, name).joinToString("|"))
     }
 
+    private fun save(c: Context, app: App, choice: String?) = save(c, mapOf(app to choice))
+
+    /** All at once, so the screens are drawn again only once. */
     @Synchronized
-    private fun save(c: Context, app: App, choice: String?) {
-        val old = of(c, app)
-        prefs(c).edit().putString(app.key, choice).apply()
+    private fun save(c: Context, choices: Map<App, String?>) {
+        val old = choices.keys.map { of(c, it) }
+        prefs(c).edit().apply { choices.forEach { (app, choice) -> putString(app.key, choice) } }.apply()
         changed(c)
-        if (old is IconChoice.Picture) picture(c, old).delete()
+        for (o in old) if (o is IconChoice.Picture) picture(c, o).delete()
     }
 }

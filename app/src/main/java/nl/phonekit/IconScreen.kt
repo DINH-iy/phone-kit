@@ -120,6 +120,7 @@ class IconActivity : ComponentActivity() {
 private enum class Source(val label: String, val drawing: String) {
     ORIGINAL("Original", "M8 4.5h8A3.5 3.5 0 0 1 19.500 8v8A3.5 3.5 0 0 1 16 19.500H8A3.5 3.5 0 0 1 4.500 16V8A3.5 3.5 0 0 1 8 4.500zM8.500 12.200l2.400 2.400L15.500 10"),
     THEME("Theme", "M12 3.500c4 4.700 6.200 7.600 6.200 10.600a6.200 6.200 0 0 1-12.400 0c0-3 2.200-5.900 6.200-10.600zM9 14.500a3 3 0 0 0 3 3"),
+    GALAXY("Galaxy", "M7 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0zM7.4 13.9C4.6 15.600 2.900 17.200 3.300 18c.6 1.200 5-.1 9.800-2.700s8.200-5.700 7.600-6.900c-.4-.8-2.400-.6-5 .3"),
     KIT("Phone Kit", "M4.5 7a2.5 2.5 0 0 1 2.5-2.5h10A2.5 2.5 0 0 1 19.5 7v10a2.5 2.5 0 0 1-2.5 2.5H7A2.5 2.5 0 0 1 4.5 17zM9 12h6M12 9v6"),
     PACK("Icon pack", "M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z"),
     OWN("Yours", "M4 5h16v14H4zM5 17l5-5 3.5 3.5 2-2L19 17"),
@@ -141,6 +142,7 @@ fun IconScreen(app: App, near: List<App> = listOf(app), back: () -> Unit) {
     var source by rememberSaveable {
         mutableStateOf(when (choice) {
             is IconChoice.Drawn -> Source.KIT
+            is IconChoice.Galaxy -> Source.GALAXY
             is IconChoice.Picture -> if (choice.pack != null) Source.PACK else Source.OWN
             IconChoice.Theme -> Source.THEME
             null -> if (lastSource == Source.OWN && IconCutter.has(c)) Source.OWN else Source.ORIGINAL
@@ -174,21 +176,35 @@ fun IconScreen(app: App, near: List<App> = listOf(app), back: () -> Unit) {
             item { Top("Change icon", back) }
             item { Targets(near, index) { index = it } }
             item {
-                Row(Modifier.padding(20.dp, 12.dp, 20.dp, 0.dp).selectableGroup(), Arrangement.spacedBy(6.dp)) {
-                    Source.entries.forEach { s ->
-                        SourceButton(s, source == s, Modifier.weight(1f)) {
-                            source = s
-                            lastSource = s
-                            if (s == Source.ORIGINAL && choice != null) scope.launch(Dispatchers.IO) { IconChoices.original(c, target) }
-                            if (s == Source.THEME && choice != IconChoice.Theme) scope.launch(Dispatchers.IO) { IconChoices.theme(c, target) }
-                            // Without another choice an app gets the drawing that fits it, as in the design.
-                            if (s == Source.KIT && (choice == null || choice == IconChoice.Theme)) scope.launch(Dispatchers.IO) { AppIcons.suit(c, target)?.let { IconChoices.draw(c, target, it, Hue.AUTO) } }
+                Column(Modifier.padding(20.dp, 12.dp, 20.dp, 0.dp).selectableGroup(), Arrangement.spacedBy(6.dp)) {
+                    Source.entries.chunked(3).forEach { three ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            three.forEach { s ->
+                                SourceButton(s, source == s, Modifier.weight(1f)) {
+                                    source = s
+                                    lastSource = s
+                                    if (s == Source.ORIGINAL && choice != null) scope.launch(Dispatchers.IO) { IconChoices.original(c, target) }
+                                    if (s == Source.THEME && choice != IconChoice.Theme) scope.launch(Dispatchers.IO) { IconChoices.theme(c, target) }
+                                    // Without another choice an app gets the drawing that fits it, as in the design.
+                                    if (s == Source.KIT && (choice == null || choice == IconChoice.Theme)) scope.launch(Dispatchers.IO) { AppIcons.suit(c, target)?.let { IconChoices.draw(c, target, it, Hue.AUTO) } }
+                                }
+                            }
                         }
                     }
                 }
             }
             when (source) {
                 Source.ORIGINAL, Source.THEME -> {}
+                Source.GALAXY -> {
+                    cells(GalaxyIcon.entries.size) { i ->
+                        val icon = GalaxyIcon.entries[i]
+                        Cell(icon.label, (choice as? IconChoice.Galaxy)?.icon == icon, { scope.launch(Dispatchers.IO) { IconChoices.galaxy(c, mapOf(target to icon)) } }) {
+                            val picture = packPicture(listOf(icon, kit.dark), 44) { IconPainter(it).galaxy(icon, kit.dark) }
+                            picture?.let { Image(it, null, Modifier.size(44.dp)) }
+                        }
+                    }
+                    item { GalaxyForAll(version, scope) { message = it } }
+                }
                 Source.KIT -> (choice as? IconChoice.Drawn).let { now ->
                     kitIcons(now, now?.hue ?: hue) { sketch, h ->
                         hue = h
@@ -265,7 +281,7 @@ private fun SourceButton(s: Source, on: Boolean, modifier: Modifier, pick: () ->
     val kit = LocalKit.current
     val color = Color(if (on) kit.onAccent else kit.text)
     Column(
-        modifier.heightIn(min = 84.dp).clip(RoundedCornerShape(24.dp)).background(Color(if (on) kit.accent else kit.card))
+        modifier.heightIn(min = 76.dp).clip(RoundedCornerShape(24.dp)).background(Color(if (on) kit.accent else kit.card))
             .selectable(on, role = Role.RadioButton, onClick = pick),
         Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
@@ -337,6 +353,29 @@ private fun Cell(label: String, on: Boolean, pick: () -> Unit, inside: @Composab
         .selectable(on, role = Role.RadioButton, onClick = pick).semantics { contentDescription = label },
     Alignment.Center,
 ) { inside() }
+
+/** Puts all Galaxy icons on the apps they are made for with one press, or takes them off again. */
+@Composable
+private fun GalaxyForAll(version: Int, scope: CoroutineScope, say: (String) -> Unit) {
+    val c = LocalContext.current
+    val kit = LocalKit.current
+    val apps by produceState(emptyMap<GalaxyIcon, App>(), version) { value = withContext(Dispatchers.IO) { GalaxyIcon.apps(c) } }
+    if (apps.isEmpty()) return
+    val on = remember(apps, version) { apps.all { (icon, app) -> IconChoices.of(c, app) == IconChoice.Galaxy(icon) } }
+    val number = listOf("one", "two", "three", "four", "five")[apps.size - 1]
+    Card(Modifier.padding(20.dp, 12.dp, 20.dp, 0.dp), PaddingValues(16.dp, 16.dp)) {
+        Words(apps.values.joinToString(", ") { it.label }, 15, 20, 500, Modifier.fillMaxWidth().padding(bottom = 14.dp), align = TextAlign.Center)
+        RoundButton(when { on -> "Back to the original icons"; apps.size == 1 -> "Use on this app"; else -> "Use on all $number apps" }, {
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    if (on) IconChoices.original(c, *apps.values.toTypedArray())
+                    else IconChoices.galaxy(c, apps.entries.associate { it.value to it.key })
+                }
+                say(if (on) "Original icons are back" else "Icons changed")
+            }
+        }, Modifier.fillMaxWidth().height(56.dp), if (on) kit.control else kit.accent, if (on) kit.text else kit.onAccent, 17)
+    }
+}
 
 private fun LazyListScope.packIcons(
     app: App, packs: List<IconPack>?, chosen: String?, pack: IconPack?, now: IconChoice.Picture?,

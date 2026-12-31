@@ -5,10 +5,12 @@ import android.graphics.BlendMode
 import android.graphics.BlendModeColorFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.ui.graphics.asAndroidPath
@@ -51,6 +53,29 @@ class IconPainter(private val size: Int, tiny: Boolean = false) {
         part(s.lines, ink, line)
         part(s.cut, tile, line)
         part(s.hole, tile, fill)
+    }
+
+    /** An icon as on a Galaxy, with the shape of its tile. In the dark it is a little less bright there. */
+    fun galaxy(icon: GalaxyIcon, dark: Boolean): Bitmap {
+        val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        c.scale(size / 100f, size / 100f)
+        fun path(d: String) = PathParser().parsePathString(d).toPath().asAndroidPath()
+        fun paint() = Paint(Paint.ANTI_ALIAS_FLAG)
+        val tile = path(GalaxyIcon.TILE)
+        c.drawPath(tile, paint().apply { shader = LinearGradient(0f, 0f, 0f, 100f, icon.top.toInt(), icon.bottom.toInt(), Shader.TileMode.CLAMP) })
+        for (p in icon.parts) c.drawPath(path(p.d), paint().apply {
+            color = p.color.toInt()
+            if (p.to != p.color) shader = LinearGradient(p.x1, p.y1, p.x2, p.y2, p.color.toInt(), p.to.toInt(), Shader.TileMode.CLAMP)
+            if (p.line > 0f) {
+                style = Paint.Style.STROKE
+                strokeWidth = p.line
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+        })
+        if (dark) c.drawPath(tile, paint().apply { color = 0x1A000000 })
+        return b
     }
 
     /**
