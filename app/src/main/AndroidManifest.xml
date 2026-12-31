@@ -23,6 +23,14 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
+    <!-- For the calendar. Only asked when you open it. Events stay on the phone; the apps of the accounts bring them. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <!-- To say so when the calendar of an account isn't brought up to date. -->
+    <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
+    <!-- Only asked when Phone Kit has to give the reminders. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- Google's button bar is part of this app. Only used to look up where it puts its buttons. -->
     <queries>
         <package android:name="com.google.android.apps.nexuslauncher" />
@@ -110,6 +118,44 @@
             android:taskAffinity="nl.phonekit.weather"
             android:theme="@style/Weather"
             android:windowSoftInputMode="adjustResize" />
+        <!-- An app of its own in the list of apps. Other apps can also give it an event to add or to show. -->
+        <activity
+            android:name=".CalendarActivity"
+            android:configChanges="assetsPaths|colorMode|density|fontScale|fontWeightAdjustment|grammaticalGender|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:exported="true"
+            android:icon="@mipmap/ic_calendar"
+            android:label="@string/calendar"
+            android:launchMode="singleTask"
+            android:taskAffinity="nl.phonekit.calendar"
+            android:theme="@style/Calendar"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="time/epoch" android:host="com.android.calendar" android:scheme="content" />
+                <data android:mimeType="vnd.android.cursor.item/event" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.INSERT" />
+                <action android:name="android.intent.action.EDIT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="vnd.android.cursor.dir/event" />
+            </intent-filter>
+        </activity>
+        <!-- Gives the reminders of events. Off until you choose that. -->
+        <receiver
+            android:name=".CalendarRemind"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.EVENT_REMINDER" />
+                <data android:scheme="content" />
+            </intent-filter>
+        </receiver>
         <!-- Invisible. Asks for your location or your contacts, for the side panel. -->
         <activity
             android:name=".AskActivity"

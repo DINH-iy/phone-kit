@@ -1,6 +1,7 @@
 package nl.phonekit
 
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,6 +48,7 @@ fun KitScreen(
     access: Boolean, back: () -> Unit, buttons: () -> Unit, folders: () -> Unit, edge: () -> Unit, connect: () -> Unit, permissions: () -> Unit,
 ) {
     val kit = LocalKit.current
+    val c = LocalContext.current
     Column(Modifier.page().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Title("Phone Kit", back)
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
@@ -55,6 +57,7 @@ fun KitScreen(
             PartRow("Folders", Pane.APPS.drawing, true, true, {}, folders, null)
             PartRow(Part.EDGE, "Edge Panel", PANEL, access, permissions, edge)
             WeatherRow(permissions)
+            PartRow("Calendar", Span.MONTH.mark, true, true, {}, { c.startActivity(Intent(c, CalendarActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, null)
             PartRow(
                 Part.CONNECT, "Open on connect",
                 "M4 5.5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM16 9.5a4 4 0 0 1 0 5M18.5 7a8 8 0 0 1 0 10",
