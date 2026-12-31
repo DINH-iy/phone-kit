@@ -119,6 +119,7 @@ private class DotRow(desk: Desk, add: Boolean, private val scope: CoroutineScope
         val was = old.associateWith { it.x }
         lay()
         for ((d, x) in was) if (abs(x - d.x) > .01f) d.away.to(0f, d.away.value + x - d.x)
+        lay()
         if (!whiteX.isNaN()) (whiteX - middle(at)).let { if (abs(it) > .01f) slip.to(0f, it) }
     }
 
@@ -156,7 +157,9 @@ private class DotRow(desk: Desk, add: Boolean, private val scope: CoroutineScope
         val front = ease(f / .68f)
         val back = ease((f - .32f) / .68f)
         val long = front - back
-        val size = part(from, f).coerceAtLeast(0f)
+        // The white dot is as big as its page is there, and turns into the plus.
+        fun full(d: Dot) = if (d === plus) 0f else d.there.value
+        val size = (full(from) + (full(to) - full(from)) * ease(f)).coerceAtLeast(0f)
         val half = WHITE * (1 - .34f * long) * (1 + bounce.value) * size
         val ends = WHITE * (1 + bounce.value) * size
         val shift = slip.value
@@ -197,14 +200,6 @@ private class DotRow(desk: Desk, add: Boolean, private val scope: CoroutineScope
             c.restore()
         }
         c.restore()
-    }
-
-    /** The white dot is as big as the page it is on is there, and turns into the plus. */
-    private fun part(from: Dot, f: Float): Float {
-        val real = dots.filter { !it.going }
-        val to = real[(real.indexOf(from) + 1).coerceAtMost(real.lastIndex)]
-        fun full(d: Dot) = if (d === plus) 0f else d.there.value
-        return full(from) + (full(to) - full(from)) * ease(f)
     }
 
     private fun Canvas.drawShape(shape: Path, x: Float, size: Float, p: Paint) {

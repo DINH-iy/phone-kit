@@ -365,7 +365,7 @@ private fun GalaxyForAll(version: Int, scope: CoroutineScope, say: (String) -> U
     val number = listOf("one", "two", "three", "four", "five")[apps.size - 1]
     Card(Modifier.padding(20.dp, 12.dp, 20.dp, 0.dp), PaddingValues(16.dp, 16.dp)) {
         Words(apps.values.joinToString(", ") { it.label }, 15, 20, 500, Modifier.fillMaxWidth().padding(bottom = 14.dp), align = TextAlign.Center)
-        RoundButton(when { on -> "Back to the original icons"; apps.size == 1 -> "Use on this app"; else -> "Use on all $number apps" }, {
+        RoundButton(when { on -> "Back to original"; apps.size == 1 -> "Use on this app"; else -> "Use on all $number apps" }, {
             scope.launch {
                 withContext(Dispatchers.IO) {
                     if (on) IconChoices.original(c, *apps.values.toTypedArray())
