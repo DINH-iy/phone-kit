@@ -122,9 +122,13 @@ private object SkyParts {
     }
 }
 
+/** The sun is yellow and not in the theme colour. On a [pale] background it is a bit darker, and so is the moon. */
 @Composable
-fun SkyDrawing(sky: Sky, light: Boolean, cloud: Color, theme: Color, size: Dp, shadow: Boolean, modifier: Modifier = Modifier) =
-    Shapes(SkyParts.of(sky, light), 64f, cloud, theme, shadow, modifier.size(size))
+fun SkyDrawing(sky: Sky, light: Boolean, cloud: Color, size: Dp, shadow: Boolean, modifier: Modifier = Modifier, pale: Boolean = false) =
+    Shapes(SkyParts.of(sky, light), 64f, cloud, if (light || sky == Sky.THUNDER) if (pale) DARK_SUN else SUN else if (pale) DARK_MOON else MOON, shadow, modifier.size(size))
+
+private val DARK_SUN = Color(0xFFF0A500)
+private val DARK_MOON = Color(0xFF7C8AA5)
 
 private val pin = listOf(Stroke("M7 15.5C3.2 11.6 1.5 9 1.5 6.3a5.5 5.5 0 0 1 11 0C12.5 9 10.8 11.6 7 15.5zM7 4.2a2 2 0 1 0 0 4a2 2 0 0 0 0-4z"))
 
@@ -186,7 +190,6 @@ private val RENEW = listOf(Stroke(Marks.RENEW, 2.2f))
 @Composable
 fun WeatherNow(r: Report, days: Int, renew: Renewing) {
     val now = r.current()
-    val moon = Color(LocalKit.current.theme)
     Column(Modifier, Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Pin(Modifier)
@@ -194,12 +197,12 @@ fun WeatherNow(r: Report, days: Int, renew: Renewing) {
             RenewButton(renew, Color.White, true, Modifier.size(24.dp, 20.dp))
         }
         Row(Modifier.clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
-            SkyDrawing(now.sky, now.light, Color.White, moon, 44.dp, true)
+            SkyDrawing(now.sky, now.light, Color.White, 44.dp, true)
             WallWords("${now.degrees}°", 42, 46, 400, Modifier.padding(start = 10.dp, end = if (days > 0) 18.dp else 0.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 r.nextDays(days).forEach { d ->
                     Column(Modifier.widthIn(min = 34.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-                        SkyDrawing(d.sky, true, Color.White, moon, 30.dp, true)
+                        SkyDrawing(d.sky, true, Color.White, 30.dp, true)
                         WallWords(d.date.short(), 14, 17, 600)
                     }
                 }
@@ -213,7 +216,6 @@ fun WeatherNow(r: Report, days: Int, renew: Renewing) {
 fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier, renew: Renewing? = null, open: ((LocalDate) -> Unit)? = null) {
     val kit = LocalKit.current
     val now = r.current()
-    val moon = Color(kit.theme)
     val quiet = Color(kit.quiet)
     BoxWithConstraints(modifier.padding(16.dp, 12.dp, 16.dp, 14.dp)) {
         // With big letters every line is higher.
@@ -231,7 +233,7 @@ fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier, renew: Renewing
             val spoken = "${r.place}, ${now.degrees} degrees, ${now.sky.label}" + today?.let { ", high ${it.high}, low ${it.low}" }.orEmpty()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
-                    SkyDrawing(now.sky, now.light, kit.cloud, moon, 38.dp, false)
+                    SkyDrawing(now.sky, now.light, kit.cloud, 38.dp, false, pale = !kit.dark)
                     Words("${now.degrees}°", 32, 38, 400, Modifier.padding(start = 10.dp))
                     Spacer(Modifier.weight(1f))
                     if (names) Column(horizontalAlignment = Alignment.End) {
@@ -252,7 +254,7 @@ fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier, renew: Renewing
                         Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally,
                     ) {
                         Words(time, 13, 16, 400, color = quiet)
-                        SkyDrawing(h.sky, h.light, kit.cloud, moon, 22.dp, false)
+                        SkyDrawing(h.sky, h.light, kit.cloud, 22.dp, false, pale = !kit.dark)
                         Words("${h.degrees}°", 14, 16, 600)
                     }
                 }
@@ -283,7 +285,7 @@ private fun DayRow(d: Day, modifier: Modifier, long: Boolean, chance: Boolean, p
                 Drawing(Marks.DROP, quiet, 2f, Modifier.size(13.dp))
                 Words("${d.rain}%", 13, 18, 400, Modifier.widthIn(min = 38.dp).padding(start = 3.dp), quiet)
             }
-            SkyDrawing(d.sky, true, kit.cloud, Color(kit.theme), 24.dp, false, Modifier.padding(start = 14.dp))
+            SkyDrawing(d.sky, true, kit.cloud, 24.dp, false, Modifier.padding(start = 14.dp), pale = !kit.dark)
             Words("${d.high}°", 14, 18, 600, Modifier.widthIn(min = 42.dp), align = TextAlign.End)
             Words("${d.low}°", 14, 18, 400, Modifier.widthIn(min = 38.dp), quiet, TextAlign.End)
         }

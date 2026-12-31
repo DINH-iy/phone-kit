@@ -329,7 +329,7 @@ private fun DayHead(d: LocalDate) {
         if (degrees != null && sky != null) {
             Box(Modifier.padding(horizontal = 12.dp).size(1.dp, 16.dp).background(kit.hair))
             Words("$degrees°", 14, 20, 500, color = quiet)
-            SkyDrawing(sky, now?.light != false, kit.cloud, Color(kit.theme), 20.dp, false, Modifier.padding(start = 8.dp))
+            SkyDrawing(sky, now?.light != false, kit.cloud, 20.dp, false, Modifier.padding(start = 8.dp), pale = !kit.dark)
         }
     }
 }

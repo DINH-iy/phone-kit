@@ -46,13 +46,13 @@ object Marks {
 }
 
 val SUN = Color(0xFFFFCB3D)
-private val MOON = Color(0xFFE6EDF8)
+val MOON = Color(0xFFB4C4E6)
 val MOONLIGHT = Color(0xFFF1EDE2)
 
 /** The weather as on the home screen, in the colours of this screen. */
 @Composable
 fun Sky.Small(light: Boolean, size: Dp, modifier: Modifier = Modifier) =
-    SkyDrawing(this, light, Color.White, if (light || this == Sky.THUNDER) SUN else MOON, size, false, modifier)
+    SkyDrawing(this, light, Color.White, size, false, modifier)
 
 /** The drop is as full as the [chance] of rain in percent. */
 @Composable
@@ -85,7 +85,7 @@ private fun Art(pieces: List<Piece>, wide: Float, modifier: Modifier, shift: Off
     }
 }
 
-private val HALF_SUN = listOf(Piece(0x55FF9A76, "M2 15.500a10 10 0 0 1 20 0z"), Piece(0xFFFF9A76, "M5.500 15.500a6.500 6.500 0 0 1 13 0z"), Piece(0xFFFFFFFF, "M1.500 16h21", 1.6f))
+private val HALF_SUN = listOf(Piece(0x55FFCB3D, "M2 15.500a10 10 0 0 1 20 0z"), Piece(0xFFFFCB3D, "M5.500 15.500a6.500 6.500 0 0 1 13 0z"), Piece(0xFFFFFFFF, "M1.500 16h21", 1.6f))
 private val RISES = HALF_SUN + Piece(0xFFFFFFFF, "M9.500 21.500l2.500-2.500l2.500 2.500", 1.6f)
 private val SETS = HALF_SUN + Piece(0xFFFFFFFF, "M9.500 19l2.500 2.500l2.500-2.500", 1.6f)
 

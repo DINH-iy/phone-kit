@@ -160,8 +160,8 @@ fun MonthGrid(month: YearMonth, thin: Dp, high: Dp, chosen: LocalDate?, open: ()
                 ) {
                     skies[d]?.let { sky ->
                         SkyDrawing(
-                            sky.sky, true, kit.cloud, Color(kit.theme), SKY, false,
-                            Modifier.padding(top = NUMBER).graphicsLayer { alpha = open() * if (YearMonth.from(d) == month) 1f else FAINT },
+                            sky.sky, true, kit.cloud, SKY, false,
+                            Modifier.padding(top = NUMBER).graphicsLayer { alpha = open() * if (YearMonth.from(d) == month) 1f else FAINT }, !kit.dark,
                         )
                     }
                 }

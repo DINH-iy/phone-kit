@@ -225,7 +225,7 @@ private fun OwnPreview(own: Own, places: Places) {
                 Modifier.scale(minOf(WIDE.dp / width, HIGH.dp / height)).requiredSize(width, height).clip(RoundedCornerShape(28.dp)).background(Color(kit.card)),
             )
         }
-        else -> SkyDrawing(Sky.PARTLY, false, kit.cloud, Color(kit.icon), 56.dp, false)
+        else -> SkyDrawing(Sky.PARTLY, true, kit.cloud, 56.dp, false, pale = !kit.dark)
     }
 }
 
