@@ -103,6 +103,7 @@ class StripService : AccessibilityService() {
         updateProbe()
         updateLook()
         updateParts()
+        SoundStart.start(this)
     }
 
     override fun onDestroy() {
@@ -110,6 +111,7 @@ class StripService : AccessibilityService() {
             running = false
             HomeFront.changed = null
             ConnectWatcher.stop()
+            SoundStart.stop()
             edgePanel?.detach()
             edgePanel = null
             Store.prefs(this).unregisterOnSharedPreferenceChangeListener(lookChanged)

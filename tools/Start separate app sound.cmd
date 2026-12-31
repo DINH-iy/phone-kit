@@ -1,6 +1,6 @@
 @echo off
 rem Starts the part of Phone Kit that sends the sound of some apps to another speaker.
-rem Needed after every restart of the phone. Connect the phone with its cable first.
+rem Only for when Phone Kit can't start it by itself, for example without Wi-Fi. Connect the phone with its cable first.
 setlocal
 set "ADB=%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe"
 if not exist "%ADB%" echo The program adb is not on this PC. & goto end

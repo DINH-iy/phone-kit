@@ -6,6 +6,10 @@
 
     <!-- Only for the weather. The place is only asked for while the home screen is open. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- For separate app sound: to hear when there is Wi-Fi, because the phone can only start it then. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Also for separate app sound: to find where this phone itself waits. Asked when you set that up. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Only for the compass, which can show exactly where you are. Asked there when you want that. It stays on the phone. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
