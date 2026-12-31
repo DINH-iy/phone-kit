@@ -419,7 +419,7 @@ private fun DayTiles(d: Day, hours: List<Hour>, clock24: Boolean) {
                 { Tile(Marks.SUN, "UV index", WeatherTalk.uv(h.uv!!), it, if (h.uv >= 1) "Highest at ${h.time.clock(clock24)}" else null) }
             },
             hours.filter { it.wind != null }.maxByOrNull { it.wind!! }?.let { h ->
-                { Tile(Marks.WIND, "Strongest wind", "${h.wind} km/h", it, gusts?.let { "Gusts $it km/h" }, h.side()) { WindArrow(h) } }
+                { Tile(Marks.WIND, "Strongest wind", "${h.wind} km/h", it, gusts?.let { "Gusts $it\u00A0km/\u2060h" }, h.side()) { WindArrow(h) } }
             },
             feels.minOrNull()?.let { low -> { Tile(Marks.WARMTH, "Feels like", if (feels.max() == low) "$low°" else "$low° to ${feels.max()}°", it) } },
             hours.mapNotNull { it.humidity }.takeIf { it.isNotEmpty() }?.average()?.let { v -> { Tile(Marks.HUMID, "Humidity", "${v.roundToInt()}%", it) } },

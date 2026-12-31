@@ -228,6 +228,11 @@ fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier, renew: Renewing
         val left = maxHeight - 42.dp * text - 10.dp
         val days = if (left < HOURS * text) 0 else ((left - HOURS * text - 8.dp) / (32.dp * text)).toInt().coerceIn(0, 6)
         val today = r.today()
+        // Narrow, or with big letters, there isn't room for everything next to each other.
+        val big = bigger()
+        val names = maxWidth >= 120.dp + 45.dp * big
+        val long = maxWidth >= 128.dp + 110.dp * big
+        val chance = maxWidth >= 134.dp + 65.dp * big
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
         val spoken = "${r.place}, ${now.degrees} degrees, ${now.sky.label}" + today?.let { ", high ${it.high}, low ${it.low}" }.orEmpty()
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -235,12 +240,15 @@ fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier, renew: Renewing
             SkyDrawing(now.sky, now.light, kit.cloud, moon, 38.dp, false)
             Words("${now.degrees}°", 32, 38, 400, Modifier.padding(start = 10.dp))
             Spacer(Modifier.weight(1f))
-            Column(horizontalAlignment = Alignment.End) {
-                Words(r.place, 14, 18, 600)
+            if (names) Column(horizontalAlignment = Alignment.End) {
+                BasicText(
+                    r.place, Modifier.padding(start = 4.dp), TextStyle(Color(kit.text), 14.sp, FontWeight(600), fontFamily = figtree, lineHeight = 18.sp),
+                    overflow = TextOverflow.Ellipsis, maxLines = 1,
+                )
                 today?.let { Words("${it.high}° / ${it.low}°", 13, 18, 400, color = quiet) }
             }
         }
-        if (renew != null) RenewButton(renew, quiet, false, Modifier.padding(start = 10.dp).size(24.dp, 38.dp))
+        if (renew != null) RenewButton(renew, quiet, false, Modifier.padding(start = 6.dp).size(24.dp, 38.dp))
         }
         if (left >= HOURS * text) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             r.nextHours(hours).forEach { h ->
@@ -258,7 +266,7 @@ fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier, renew: Renewing
         if (days > 0) Column(Modifier.weight(1f)) {
             r.nextDays(days).forEach { d ->
                 val known = remember(r, d) { r.hoursOf(d.date).isNotEmpty() }
-                DayRow(d, Modifier.weight(1f), if (known && open != null) ({ open(d.date) }) else null)
+                DayRow(d, Modifier.weight(1f), long, chance, if (known && open != null) ({ open(d.date) }) else null)
             }
         }
         }
@@ -269,15 +277,15 @@ fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier, renew: Renewing
 private val HOURS = 58.dp
 
 @Composable
-private fun DayRow(d: Day, modifier: Modifier, press: (() -> Unit)?) {
+private fun DayRow(d: Day, modifier: Modifier, long: Boolean, chance: Boolean, press: (() -> Unit)?) {
     val kit = LocalKit.current
     val quiet = Color(kit.quiet)
     val spoken = "${d.date.long()}, ${d.sky.label}, high ${d.high}, low ${d.low}" + d.rain?.let { ", $it percent chance of rain" }.orEmpty()
     val tap = if (press == null) Modifier else Modifier.clickable(null, null, onClickLabel = "Open this day", role = Role.Button, onClick = press)
     Box(modifier.fillMaxWidth().then(tap).semantics { contentDescription = spoken }, Alignment.Center) {
     Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
-        Words(d.date.long(), 14, 24, 600, Modifier.weight(1f))
-        if (d.rain != null) {
+        Words(if (long) d.date.long() else d.date.short(), 14, 24, 600, Modifier.weight(1f))
+        if (d.rain != null && chance) {
             Drawing(Marks.DROP, quiet, 2f, Modifier.size(13.dp))
             Words("${d.rain}%", 13, 18, 400, Modifier.widthIn(min = 38.dp).padding(start = 3.dp), quiet)
         }

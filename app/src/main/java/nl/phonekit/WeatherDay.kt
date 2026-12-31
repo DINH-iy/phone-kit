@@ -41,7 +41,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.max
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -101,7 +100,7 @@ fun Modifier.fades(part: () -> Float) = graphicsLayer {
 private fun Tabs(days: List<Day>, like: List<Hour>, chosen: Int, today: LocalDate, pick: (LocalDate) -> Unit) =
     BoxWithConstraints(Modifier.padding(horizontal = 8.dp).fillMaxWidth()) {
         // As many as fit, and with big letters you can move them.
-        val wide = max(maxWidth / days.size, 46.dp * bigger())
+        val wide = (maxWidth / days.size).coerceAtMost(64.dp).coerceAtLeast(46.dp * bigger())
         val px = with(LocalDensity.current) { wide.toPx() }
         val scroll = rememberScrollState()
         var first by remember { mutableStateOf(true) }
