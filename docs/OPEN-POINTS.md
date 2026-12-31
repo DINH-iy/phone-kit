@@ -1,6 +1,6 @@
 # Phone Kit: open points
 
-Last updated: 31 December 2026, 20:05
+Last updated: 31 December 2026, 20:25
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -10,6 +10,14 @@ Last updated: 31 December 2026, 20:05
 Nothing at the moment.
 
 ## 2. Ready
+
+On the Pixel since 31 December 2026, 20:25:
+
+- [x] **Moving a page**: hold it and keep it at the left or right side. It goes on, place after place, until you move it back or let go.
+- [x] **A tap on a small page** always opens that page, also when you tap on a widget in it.
+- [x] **No bin on the main page**, because that one can't be deleted.
+- [x] **The sun is always yellow**, in the weather, the widgets and the calendar. It no longer follows the colours of the phone. The moon is soft blue.
+- [x] **The project folder is tidy**: the code is in a folder per part of the app, the documents are in `docs`.
 
 On the Pixel since 31 December 2026, 20:02:
 
