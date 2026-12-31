@@ -177,10 +177,11 @@ fun PageCards(act: HomeActivity, state: HomeState, view: HomeView, places: Place
                 }
             }
         }
-        Row(
+        PageDots(
+            desk,
             Modifier.offset(y = places.height - 175.dp).fillMaxWidth().height(16.dp).semantics { contentDescription = if (middle < desk.pages.size) "Page ${middle + 1} of ${desk.pages.size}" else "Add page" },
-            Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
-        ) { for (i in desk.pages.indices) PageDot(i == middle) }
+            add = true,
+        ) { at.value }
         Row(Modifier.offset(10.dp, places.height - 137.dp).width(places.width - 20.dp)) {
             for ((name, drawing, press) in listOf<Triple<String, String, () -> Unit>>(
                 Triple("Wallpaper", WALL) { act.openWallpapers() },
