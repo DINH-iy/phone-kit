@@ -51,15 +51,17 @@ fun HoldMenu(hand: HomeHand, places: Places) {
     val kit = LocalKit.current
     val density = LocalDensity.current
     val near = with(density) { menu.near.run { androidx.compose.ui.unit.DpRect(left.toDp(), top.toDp(), right.toDp(), bottom.toDp()) } }
+    // Wider for large text, so everything stays on one line.
+    val wide = (WIDTH * density.fontScale).coerceIn(WIDTH, places.width - 24.dp)
     val height = ROW * menu.rows.size + 16.dp
     val below = near.bottom + 28.dp + height < places.height - 60.dp
     val top = if (below) near.bottom + 28.dp else (near.top - 12.dp - height).coerceAtLeast(56.dp)
-    val left = ((near.left + near.right) / 2 - WIDTH / 2).coerceIn(12.dp, places.width - WIDTH - 12.dp)
+    val left = ((near.left + near.right) / 2 - wide / 2).coerceIn(12.dp, places.width - wide - 12.dp)
     val grow = remember(menu) { Animatable(0f) }
     LaunchedEffect(menu) { grow.animateTo(1f, tween(140)) }
     Box(Modifier.fillMaxSize().clickable(null, null, role = Role.Button) { hand.closeMenu() }.semantics { contentDescription = "Close menu" })
     Column(
-        Modifier.offset(left, top).width(WIDTH).graphicsLayer {
+        Modifier.offset(left, top).width(wide).graphicsLayer {
             transformOrigin = TransformOrigin(.5f, if (below) 0f else 1f)
             alpha = grow.value
             scaleX = .85f + .15f * grow.value
@@ -106,7 +108,7 @@ fun Dragged(act: HomeActivity, state: HomeState, desk: Desk, view: HomeView, pla
         h.item.isFolder -> desk.folder(h.item.folder)?.let { f -> FolderPicture(f, state, under) }
         h.item.isWidget -> h.picture?.let { Image(it, null, under) }
         h.item.isApp -> state.apps[h.item.what]?.let { a -> Box(under.drawBehind { drawIcon(a.icon, tile) }) }
-        else -> h.item.own?.let { OwnWidget(it, act, view, places, under) }
+        else -> OwnWidget(h.item, act, state, view, places, under)
     }
 }
 

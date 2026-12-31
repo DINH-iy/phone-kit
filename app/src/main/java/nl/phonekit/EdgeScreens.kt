@@ -109,6 +109,7 @@ fun EdgePanelScreen(back: () -> Unit) {
             }
             EdgePanel.current?.let { panel ->
                 RoundButton("Choose apps", { panel.choose(Pane.APPS) }, Modifier.fillMaxWidth().height(56.dp), kit.control, kit.text, 17)
+                RoundButton("Choose contacts", { panel.choose(Pane.PEOPLE) }, Modifier.fillMaxWidth().height(56.dp), kit.control, kit.text, 17)
                 RoundButton("Choose quick buttons", { panel.choose(Pane.QUICK) }, Modifier.fillMaxWidth().height(56.dp), kit.control, kit.text, 17)
             }
         }

@@ -3,11 +3,9 @@ package nl.phonekit
 import android.Manifest
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -20,10 +18,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.location.LocationRequest
-import android.net.Uri
-import android.os.Bundle
 import android.os.SystemClock
-import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -359,8 +354,8 @@ private class PlaceView(c: Context, private val kit: Kit, private val host: Edge
         }
         val (words, press) = when {
             s.allowed && s.off -> "Location is off" to host::placeSettings
-            !s.allowed -> "Show my place" to host::askPlace
-            !s.exact -> "Show exact place" to host::askPlace
+            !s.allowed -> "Show my place" to { host.ask(Ask.PLACE) }
+            !s.exact -> "Show exact place" to { host.ask(Ask.PLACE) }
             l == null -> "Looking for your place" to null
             else -> "" to null
         }
@@ -449,24 +444,4 @@ private class Spot(private val c: Context, private val changed: () -> Unit) : Lo
 
     override fun onProviderDisabled(provider: String) = changed()
     override fun onProviderEnabled(provider: String) = changed()
-}
-
-/** Invisible. Only there because Android wants to ask for your location from a screen, not from the side panel. */
-class PlaceActivity : Activity() {
-    private var asked = 0L
-
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
-        asked = SystemClock.uptimeMillis()
-        if (state == null) requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 1)
-    }
-
-    override fun onRequestPermissionsResult(code: Int, names: Array<String>, answers: IntArray) {
-        finish()
-        val yes = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        // After saying no twice Android doesn't ask any more. Then only the settings can change it.
-        if (!yes && SystemClock.uptimeMillis() - asked < 400)
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-        else EdgePanel.current?.open(Pane.TOOLS)
-    }
 }

@@ -156,7 +156,7 @@ object Widgets {
     fun rows(c: Context, id: Int): IntRange = info(c, id)?.let { Fit(places(c), it, density(c)).rows } ?: 1..Desk.ROWS
 
     private fun density(c: Context) = c.resources.displayMetrics.density
-    private fun places(c: Context) = c.resources.displayMetrics.run { Places((widthPixels / density).dp, (heightPixels / density).dp) }
+    fun places(c: Context) = c.resources.displayMetrics.run { Places((widthPixels / density).dp, (heightPixels / density).dp) }
 
     /** How big a widget is when it is new, and how small and big it may be made. All in columns and rows. */
     class Fit(p: Places, i: AppWidgetProviderInfo, density: Float) {

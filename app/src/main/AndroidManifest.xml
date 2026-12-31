@@ -16,6 +16,9 @@
     <!-- To see if an app is already open when something connects. The user gives it on the Open on connect page, or not. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 
+    <!-- For the contacts in the side panel. Only asked when you add one. They stay on the phone. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- For two quick buttons in the side panel: auto-rotate and do not disturb. Only asked when you add one of them. -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
@@ -107,9 +110,9 @@
             android:taskAffinity="nl.phonekit.weather"
             android:theme="@style/Weather"
             android:windowSoftInputMode="adjustResize" />
-        <!-- Invisible. Asks for your location, for the compass in the side panel. -->
+        <!-- Invisible. Asks for your location or your contacts, for the side panel. -->
         <activity
-            android:name=".PlaceActivity"
+            android:name=".AskActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:taskAffinity=""

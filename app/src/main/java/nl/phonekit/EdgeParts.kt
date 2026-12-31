@@ -4,6 +4,7 @@ import android.animation.ObjectAnimator
 import android.animation.StateListAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Resources
 import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Paint
@@ -30,7 +31,8 @@ import kotlin.math.roundToInt
 
 // Plain views for the Edge Panel: in a window that opens again and again they are there sooner than Compose.
 
-fun View.px(dp: Float) = (dp * resources.displayMetrics.density).roundToInt()
+fun Resources.px(dp: Float) = (dp * displayMetrics.density).roundToInt()
+fun View.px(dp: Float) = resources.px(dp)
 
 private val faces = HashMap<Int, Typeface>()
 

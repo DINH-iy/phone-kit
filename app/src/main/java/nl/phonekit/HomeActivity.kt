@@ -18,6 +18,8 @@ import android.view.WindowInsetsController
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -139,6 +141,22 @@ class HomeActivity : ComponentActivity() {
         view.left()
         Widgets.seen(this, false)
         super.onStop()
+    }
+
+    private var chosen: ((String) -> Unit)? = null
+    private val chooser = registerForActivityResult(PickVisualMedia()) { uri ->
+        val use = chosen
+        chosen = null
+        if (uri != null && use != null) lifecycleScope.launch {
+            if (!state.pictures.take(uri, use)) view.say("That picture could not be opened")
+        }
+    }
+
+    /** Android's photo picker, which only shows us the picture you tap. [use] gets the name of our copy of it. */
+    fun choosePicture(use: (String) -> Unit) {
+        if (chosen != null) return // Tapped twice.
+        chosen = use
+        runCatching { chooser.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }.onFailure { chosen = null }
     }
 
     /** Android's own questions about widgets still answer this way. */

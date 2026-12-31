@@ -34,12 +34,6 @@ class AppCell(c: Context, kit: Kit, private val icon: ImageView = ImageView(c)) 
         show(app.key, app.label, chosen)
     }
 
-    /** An app that is still being looked up. */
-    fun wait(key: String) {
-        show(key, "", null)
-        visibility = INVISIBLE
-    }
-
     /** Where the icon is on the screen, so the app can grow out of it. */
     fun place() = Rect().also { r ->
         val box = RectF(0f, 0f, icon.width.toFloat(), icon.height.toFloat())
@@ -51,49 +45,18 @@ class AppCell(c: Context, kit: Kit, private val icon: ImageView = ImageView(c)) 
 /** The apps that were put in the panel. */
 @SuppressLint("ViewConstructor")
 class AppsPane(c: Context, private val kit: Kit, dots: Dots, private val open: (AppCell) -> Unit, change: () -> Unit) :
-    ChosenPane(c, kit, dots, "Add or remove apps", change) {
-    private var apps = PanelApps.kept(c, kit)
-    private var scope: CoroutineScope? = null
-
-    override var saved: List<String>
+    CheckedPane<Pair<App, Bitmap>>(c, kit, dots, "Add or remove apps", change, PanelApps.kept(c, kit)) {
+    override var keys: List<String>
         get() = context.panelApps.orEmpty()
         set(v) {
             context.panelApps = v
-            apps = v.mapNotNull { key -> apps.find { it.first.key == key } }
-            check()
         }
 
-    init {
-        // Until the apps are there only their places are kept free, so nothing moves after opening.
-        if (apps.isEmpty()) fill(saved.map { AppCell(c, kit).apply { wait(it) } }) else show()
-    }
-
-    private fun show() = fill(apps.map { (app, picture) ->
-        AppCell(context, kit).apply {
-            show(app, picture)
-            button(app.label) { open(this) }
-        }
-    })
-
-    /** Shows the last known apps right away, and checks here if something was removed or got another icon. */
-    private fun check() {
-        scope?.launch {
-            val now = withContext(Dispatchers.IO) { PanelApps.load(context, kit, px(57f)) }
-            if (now == apps && now.isNotEmpty()) return@launch
-            apps = now
-            show()
-        }
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        scope = MainScope()
-        check()
-    }
-
-    override fun onDetachedFromWindow() {
-        scope?.cancel()
-        super.onDetachedFromWindow()
+    override fun load() = PanelApps.load(context, kit, px(57f))
+    override fun key(item: Pair<App, Bitmap>) = item.first.key
+    override fun cell(item: Pair<App, Bitmap>) = AppCell(context, kit).apply {
+        show(item.first, item.second)
+        button(item.first.label) { open(this) }
     }
 }
 

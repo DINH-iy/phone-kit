@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import kotlin.math.roundToInt
 
-/** The three panels behind the handle, with their drawings for the menu that changes between them. */
+/** The panels behind the handle, with their drawings for the menu that changes between them. */
 enum class Pane(val label: String, val drawing: String) {
     APPS(
         "Apps", "M6 4H8.5A2 2 0 0 1 10.5 6V8.5A2 2 0 0 1 8.5 10.5H6A2 2 0 0 1 4 8.5V6A2 2 0 0 1 6 4Z" +
@@ -12,6 +12,7 @@ enum class Pane(val label: String, val drawing: String) {
             "M6 13.5H8.5A2 2 0 0 1 10.5 15.5V18A2 2 0 0 1 8.5 20H6A2 2 0 0 1 4 18V15.5A2 2 0 0 1 6 13.5Z" +
             "M15.5 13.5H18A2 2 0 0 1 20 15.5V18A2 2 0 0 1 18 20H15.5A2 2 0 0 1 13.5 18V15.5A2 2 0 0 1 15.5 13.5Z",
     ),
+    PEOPLE("Contacts", "M8.2 8.2a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0ZM4.8 20a7.2 7.2 0 0 1 14.4 0"),
     QUICK("Quick buttons", "M13 3.5L5.5 13.5H11.5L11 20.5L18.5 10.5H12.5Z"),
     TOOLS(
         "Tools", "M4.5 8H19.5A2 2 0 0 1 21.5 10V14A2 2 0 0 1 19.5 16H4.5A2 2 0 0 1 2.5 14V10A2 2 0 0 1 4.5 8Z" +
@@ -129,11 +130,20 @@ object EdgeStore {
         get() = prefs(this).getString("apps", null)?.split(' ')?.filter { it.isNotEmpty() }
         set(v) = prefs(this).edit().putString("apps", v?.joinToString(" ")).apply()
 
+    /** The people in the panel, as [Person.key]. Null until contacts were allowed. */
+    var Context.panelPeople: List<String>?
+        get() = prefs(this).getString("people", null)?.split('\n')?.filter { it.isNotEmpty() }
+        set(v) = prefs(this).edit().putString("people", v?.joinToString("\n")).apply()
+
     /** The quick buttons, as the names of [Quick]. */
     var Context.quickButtons: List<String>
-        get() = prefs(this).getString("quick", null)?.split(' ')?.filter { it.isNotEmpty() }
-            ?: listOf(Quick.FLASHLIGHT, Quick.SOUND, Quick.SCREENSHOT, Quick.LOCK).map { it.name }
-        set(v) = prefs(this).edit().putString("quick", v.joinToString(" ")).apply()
+        get() {
+            val saved = prefs(this).getString("quick", null)?.split(' ')?.filter { it.isNotEmpty() }
+                ?: listOf(Quick.FLASHLIGHT, Quick.SOUND, Quick.SCREENSHOT, Quick.LOCK).map { it.name }
+            // Clear all came later. It is also there for whoever chose their buttons before that, until they take it out.
+            return if (prefs(this).getBoolean("quick_clear", false)) saved else (saved + Quick.CLEAR.name).distinct()
+        }
+        set(v) = prefs(this).edit().putString("quick", v.joinToString(" ")).putBoolean("quick_clear", true).apply()
 
     /**
      * How many pixels are in one centimetre. 63 dp until the ruler is calibrated. It is kept as a part of the screen
