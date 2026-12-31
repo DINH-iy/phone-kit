@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 
-/** Colours from design/SPEC.md. Greys are fixed; the rest are the phone's live theme colours. */
+/** Colours from docs/design/SPEC.md. Greys are fixed; the rest are the phone's live theme colours. */
 class Kit(c: Context) {
     val dark = c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 

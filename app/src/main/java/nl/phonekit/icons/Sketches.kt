@@ -3,7 +3,7 @@ package nl.phonekit
 import android.content.pm.ApplicationInfo
 
 /**
- * One of Phone Kit's own drawings from design/PhoneKit.dc.html, on a 24 x 24 grid.
+ * One of Phone Kit's own drawings from docs/design/PhoneKit.dc.html, on a 24 x 24 grid.
  * [body] is filled, [lines] are drawn next to it, and [cut] and [hole] show the tile through the body.
  */
 class Sketch(val name: String, val body: String? = null, val lines: String? = null, val cut: String? = null, val hole: String? = null) {
