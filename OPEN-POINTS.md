@@ -1,13 +1,23 @@
 # Phone Kit: open points
 
-Last updated: 31 December 2026, 18:05
+Last updated: 31 December 2026, 19:00
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
 
-## 1. Ready
+## 1. Being worked on now
 
-Ready since 31 December 2026, 18:00. **Not on the Pixel yet**: that goes when it is connected again.
+- [ ] **Weather: tap a day** to see its hours, rain, wind, sun and moon.
+- [ ] **Weather widget: a refresh button.**
+- [ ] **Weather: animations**, and the moon on the sunrise and sunset bar when the sun is down.
+- [ ] **Side panel: nicer animations.**
+- [ ] **Home screen: the page dots** move along while you swipe.
+- [ ] **App icons from the S22**: camera, phone, My Files, Chrome and clock.
+- [ ] **Calendar like on the S22**: a screen with month, week, day and list, the month widget, and Google and Outlook calendars.
+
+## 2. Ready
+
+On the Pixel since 31 December 2026, 18:47:
 
 - [x] **Side panel: contacts.** Your own list of people. Tap somebody to call, send a message or open their contact page. The first time you tap the plus, Android asks if Phone Kit may see your contacts and may call. They stay on the phone. People with a star in your contacts are in it to start with.
 - [x] **Side panel: Clear all**, at the bottom of the quick buttons. It opens recent apps, clears them and goes to the home screen.
@@ -32,10 +42,6 @@ On the Pixel since 29 December 2026, 20:00:
 - [x] **Compass in the style of the S22**, with true north, a warning when a magnet or metal is close, a Calibrate button, and your place with latitude and longitude that you copy with a tap. The exact place is only asked for when you press "Show exact place". The country isn't shown, because the list of places in the app has no countries.
 - [x] **Torch with 5 brightness levels** and rings of dots, and an **SOS button** that pulses through them.
 - [x] **Open on connect with several apps.** All tests on the test phone went well.
-
-## 2. To build later
-
-Nothing at the moment.
 
 ## 3. To check on the real phone
 
