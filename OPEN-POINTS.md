@@ -1,6 +1,6 @@
 # Phone Kit: open points
 
-Last updated: 31 December 2026, 17:00
+Last updated: 31 December 2026, 17:05
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -10,7 +10,7 @@ Last updated: 31 December 2026, 17:00
 - [ ] **Picture widget** from 1x1 to 5x5 that shows one still picture. It is built on the branch `picture-widget` and is not on the Pixel yet.
   Seen working on the test phone: adding, choosing another picture, 1x1, removing. Still to test: 5x5 and the limit of 3 rows on the main page, moving, removing a page, restarting, a broken file, the page editor, smooth swiping, dark, large text and TalkBack.
 
-Ready since 31 December 2026, but **not on the Pixel yet** (it wasn't connected). Everything below works on the test phone:
+On the Pixel since 31 December 2026, 17:00:
 
 - [x] **Weather screen** in the style of the S22: tap the weather on the home screen. Hours, rain, 7 days, air, wind, sun, moon, rain radar, pollen, and other places in the menu. Without the videos.
 - [x] **Side panel**: away in full screen, always on the same long side of the phone, and it only opens when you really pull it. A tap no longer opens it. Hold the bar for almost a second to move it.
