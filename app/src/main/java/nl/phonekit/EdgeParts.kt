@@ -22,6 +22,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewOutlineProvider
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.PathParser
@@ -173,27 +174,35 @@ fun Canvas.turned(words: String, x: Float, y: Float, paint: Paint) {
     restore()
 }
 
-/** The blur behind the panel. Android does the blurring: this app never sees what is on the screen. */
+/**
+ * The blur behind the panel. Android does the blurring: this app never sees what is on the screen. Android can't turn
+ * this view like all others, so it isn't part of the panel but lies behind it, and goes along with it. [right] is the
+ * side of the [upright] phone that it lies against.
+ */
 @SuppressLint("ViewConstructor")
-class Glass(c: Context, private val corner: Float, private val out: Float) : SurfaceView(c) {
+class Glass(c: Context, private val corner: Float, private val upright: Upright, private val right: Boolean) : SurfaceView(c) {
     init {
         holder.setFormat(PixelFormat.TRANSLUCENT)
         setCompositionOrder(-1)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    override fun onMeasure(w: Int, h: Int) {
-        // Takes the size of the panel, and never makes the panel bigger.
-        fun exact(spec: Int) = if (MeasureSpec.getMode(spec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(spec) else 0
-        setMeasuredDimension(exact(w), exact(h))
+    /** [panel] is where the panel is on the upright phone. */
+    fun follow(panel: RectF) {
+        val at = upright.toScreen(panel)
+        val w = at.width().roundToInt()
+        val h = at.height().roundToInt()
+        if (layoutParams?.width != w || layoutParams?.height != h) layoutParams = FrameLayout.LayoutParams(w, h, Gravity.TOP or Gravity.LEFT)
+        translationX = at.left
+        translationY = at.top
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        val c = px(corner).toFloat()
-        val right = out > 0
-        // Top left, top right, bottom left, bottom right.
-        val corners = if (right) floatArrayOf(c, c, 0f, 0f, c, c, 0f, 0f) else floatArrayOf(0f, 0f, c, c, 0f, 0f, c, c)
+        // Counted clockwise from the top left. Those of the upright phone move on by one at every quarter turn.
+        fun round(i: Int) = if (((i + upright.turn) % 4 in 1..2) == right) 0f else px(corner).toFloat()
+        // Android wants top left, top right, bottom left, bottom right.
+        val corners = listOf(0, 1, 3, 2).flatMap { listOf(round(it), round(it)) }.toFloatArray()
         val all = RectF(0f, 0f, (r - l).toFloat(), (b - t).toFloat())
         setBlurRegions(listOf(RoundedRectBlurRegion(all, corners, 1f, px(BLUR).toFloat())))
     }

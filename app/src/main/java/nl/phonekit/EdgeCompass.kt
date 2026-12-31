@@ -165,10 +165,10 @@ class CompassTool(c: Context, private val kit: Kit, private val host: EdgePanel)
 
     private fun turned(e: SensorEvent) {
         SensorManager.getRotationMatrixFromVector(turn, e.values)
-        // Flat on the table, the top of the screen counts. Held upright, the back of the phone does. Both point
+        // Flat on the table, the top of the phone counts. Held upright, the back of the phone does. Both point
         // the same way when you tilt the phone, so adding them up works in every position in between.
-        val x = up(turn[0], turn[1]) - turn[2]
-        val y = up(turn[3], turn[4]) - turn[5]
+        val x = turn[1] - turn[2]
+        val y = turn[4] - turn[5]
         val follow = if (east == 0f && north == 0f) 1f else .2f
         east += (x - east) * follow
         north += (y - north) * follow
