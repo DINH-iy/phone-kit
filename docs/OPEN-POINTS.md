@@ -1,15 +1,19 @@
 # Phone Kit: open points
 
-Last updated: 31 December 2026, 23:45
+Last updated: 1 January 2027, 0:27
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
 
 ## 1. Being worked on now
 
-- [ ] **Separate app sound without the PC**: Phone Kit starts it itself, through Android's own wireless debugging.
+Nothing at the moment.
 
 ## 2. Ready
+
+Not on the Pixel yet:
+
+- [x] **Separate app sound without the PC.** Set it up once: Phone Kit, Separate app sound, and follow the 4 steps on that page. After that it starts by itself after every restart, as soon as the phone is on your own Wi-Fi.
 
 On the Pixel since 31 December 2026, 23:51:
 
@@ -18,7 +22,7 @@ On the Pixel since 31 December 2026, 23:51:
 On the Pixel since 31 December 2026, 23:36:
 
 - [x] **No bin on the main page**, because that one can't be deleted.
-- [x] **Separate app sound**, as on the S22: the apps you choose play on the Bluetooth speaker, everything else on the phone, at the same time. Or the other way around. Button "App sound" in the quick buttons of the side panel; you choose the apps on the Phone Kit page, Separate app sound. It is off until you switch it on. After every restart of the phone: connect it to the PC and open `tools/Start separate app sound`.
+- [x] **Separate app sound**, as on the S22: the apps you choose play on the Bluetooth speaker, everything else on the phone, at the same time. Or the other way around. Button "App sound" in the quick buttons of the side panel; you choose the apps on the Phone Kit page, Separate app sound. It is off until you switch it on.
 
 On the Pixel since 31 December 2026, 20:18:
 
@@ -90,7 +94,7 @@ Nothing at the moment.
 
 These can't be solved, only made less visible.
 
-- **Separate app sound without a start after every restart.** Android keeps this for itself, so a helper has to be started from the PC. It also stops when USB debugging goes off.
+- **Separate app sound right after a restart without Wi-Fi.** It can only start on a Wi-Fi network where you allowed Wireless debugging. Once it runs, it goes on without Wi-Fi too. It stops when USB debugging goes off.
 - **Two ordinary Bluetooth speakers at the same time.** Only with newer LE Audio devices, and then both play the same.
 - **Swiping to the next page in Firefox.** Android lets an app go back in another app, but not forward. An add-on inside Firefox can do both.
 - **Opening an app in the background** isn't always completely unseen. An app with its own loading screen can show for a moment, and then Phone Kit puts you back where you were.

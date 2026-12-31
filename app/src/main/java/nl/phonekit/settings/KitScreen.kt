@@ -87,11 +87,11 @@ fun PartRow(part: Part, name: String, drawing: String, allowed: Boolean, fix: ()
     PartRow(name, drawing, on, allowed, fix, open) { on = it; Switches.set(context, part, it) }
 }
 
-/** A part that is always there has no switch: then [change] is null. [missing] is what it says when it can't work yet. */
+/** A part that is always there has no switch: then [change] is null. [missing] is what it says when it can't work yet, and [repair] what is on the button then. */
 @Composable
 fun PartRow(
     name: String, drawing: String, on: Boolean, allowed: Boolean, fix: () -> Unit, open: (() -> Unit)?,
-    missing: String = "Needs permission", change: ((Boolean) -> Unit)?,
+    missing: String = "Needs permission", repair: String = "Fix", change: ((Boolean) -> Unit)?,
 ) {
     val kit = LocalKit.current
     val status = if (!allowed) missing else if (on) "On" else "Off"
@@ -116,7 +116,7 @@ fun PartRow(
                 if (change != null) Words(status, 14, 19, 400, color = Color(kit.quiet))
             }
         }
-        if (!allowed) RoundButton("Fix", fix, Modifier.size(70.dp, 48.dp), kit.accent, kit.onAccent, 16, "Fix $name")
+        if (!allowed) RoundButton(repair, fix, Modifier.height(48.dp).widthIn(min = 70.dp), kit.accent, kit.onAccent, 16, "$repair $name")
         else if (change != null) Box(
             Modifier.size(56.dp, 48.dp).toggleable(on, role = Role.Switch, onValueChange = change).semantics { contentDescription = name },
             Alignment.Center,

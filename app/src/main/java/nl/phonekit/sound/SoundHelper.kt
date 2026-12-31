@@ -69,7 +69,7 @@ object SoundHelper {
         Looper.loop()
     }
 
-    /** What the file on the PC calls. The helper has to go on when the cable is out, so it gets a life of its own. */
+    /** What [SoundStart] calls, and the file for the PC. The helper has to go on when the cable is out, so it gets a life of its own. */
     private fun begin(): Nothing {
         ProcessBuilder("sh", "-c", start(System.getenv("CLASSPATH")!!)).start().waitFor()
         Thread.sleep(2_500)
