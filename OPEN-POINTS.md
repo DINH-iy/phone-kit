@@ -29,6 +29,7 @@ On the Pixel since 29 December 2026, 20:00:
 
 ### Home screen
 - [ ] **"Wallpaper" and "Themes" open the same page of Google.** Give Themes its own use, or take it away.
+- [ ] **After changing the display size in Android's settings** the lines and the side panel bar keep their old size until Phone Kit starts again.
 - [ ] **Folder colours with very large text:** a small fix is ready on the branch `folders`, not tested yet.
 
 ## 3. To check on the real phone
