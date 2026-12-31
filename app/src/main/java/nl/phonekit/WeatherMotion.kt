@@ -57,7 +57,7 @@ class Entrance(private val time: Int) {
         val top = at.positionInWindow().y
         val high = at.findRootCoordinates().size.height
         if (top > high || top + at.size.height < 0) return
-        if (SystemClock.uptimeMillis() - born < 300) wait = (top / high * 260).toLong().coerceAtLeast(0)
+        if (SystemClock.uptimeMillis() - born < 300) wait = (top / high * 160).toLong().coerceAtLeast(0)
         seen = true
     }
 
@@ -167,7 +167,7 @@ private fun DrawScope.stars(all: List<Speck>, t: Float) {
     for (s in all.take(55)) {
         val twinkle = .55f + .45f * sin(t * (.6f + 1.4f * s.pace) + s.x * 40)
         val y = s.y * deep
-        drawCircle(Color.White.copy(alpha = (.2f + .6f * s.size) * twinkle * (1 - y / deep)), (.5f + .9f * s.size) * density, Offset(s.x * size.width, y))
+        drawCircle(Color.White.copy(alpha = (.35f + .6f * s.size) * twinkle * (1 - y / deep)), (.7f + .9f * s.size) * density, Offset(s.x * size.width, y))
     }
 }
 

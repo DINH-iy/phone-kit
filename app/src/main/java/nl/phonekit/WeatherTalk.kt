@@ -68,15 +68,16 @@ object WeatherTalk {
     private fun line(rest: List<Hour>, part: String, clock24: Boolean): String {
         val wet = rest.filter(::isWet)
         val dry = mostly(rest - wet.toSet())?.takeIf { it !in WET } ?: Sky.CLOUDY
+        val calm = if (dry == Sky.CLEAR && part == "day") "sunny" else dry.label
         val what = if (isSnow(wet)) "snow" else "rain"
         val from = rest.indexOfFirst(::isWet)
         val until = rest.indexOfLast(::isWet) + 1
         val text = when {
-            wet.isEmpty() -> if (rest.maxOf { it.chance ?: 0 } >= MAYBE) "${dry.label} with a chance of rain" else dry.label
+            wet.isEmpty() -> if (rest.maxOf { it.chance ?: 0 } >= MAYBE) "$calm with a chance of rain" else calm
             wet.size * 4 >= rest.size * 3 -> "$what most of the $part"
-            wet.size * 2 <= until - from || from == 0 && until == rest.size -> "${dry.label} with $what now and then"
-            from == 0 -> "$what until about ${rest[until].time.clock(clock24)}, then ${dry.label}"
-            else -> "${dry.label}, $what from about ${rest[from].time.clock(clock24)}"
+            wet.size * 2 <= until - from || from == 0 && until == rest.size -> "$calm with $what now and then"
+            from == 0 -> "$what until about ${rest[until].time.clock(clock24)}, then $calm"
+            else -> "$calm, $what from about ${rest[from].time.clock(clock24)}"
         }
         return text.replaceFirstChar { it.uppercase() } + "."
     }

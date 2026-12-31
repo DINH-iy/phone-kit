@@ -313,7 +313,7 @@ private fun WeatherScreen(view: WeatherView) {
             if (day != null) last[0] = day
             AnimatedVisibility(
                 opens, Modifier.fillMaxSize(),
-                slideInHorizontally(tween(360, easing = SETTLE)) { it / 3 } + fadeIn(tween(220)), slideOutHorizontally(tween(240)) { it / 3 } + fadeOut(tween(200)),
+                slideInHorizontally(tween(360, easing = SETTLE)) { it / 3 } + fadeIn(tween(140)), slideOutHorizontally(tween(220)) { it / 3 } + fadeOut(tween(150)),
             ) { if (r != null) last[0]?.let { DayPage(view, r, it) } }
         }
         if (slide.value > 0f || view.over == Over.MENU) PlacesMenu(view, menu, slide)

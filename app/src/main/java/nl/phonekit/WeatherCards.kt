@@ -96,7 +96,7 @@ fun WeatherCards(
     r: Report, t: LocalDateTime, air: Air?, rain: android.graphics.Bitmap?, clock24: Boolean, open: (LocalDate) -> Unit,
 ) = Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp), Arrangement.spacedBy(10.dp)) {
     val next = remember(r, t) { r.nextHours(24) }
-    HoursCard(remember(r, t, clock24) { WeatherTalk.soon(r, clock24) }, next, remember(r, t) { r.days.flatMap(::sun).filter { it.time > t } }, clock24)
+    if (next.isNotEmpty()) HoursCard(remember(r, t, clock24) { WeatherTalk.soon(r, clock24) }, next, remember(r, t) { r.days.flatMap(::sun).filter { it.time > t } }, clock24)
     if (next.any { it.rain != null }) RainCard(next, clock24)
     val tips = remember(r, t, clock24) { WeatherTalk.tips(r, clock24) }
     if (tips.isNotEmpty()) TipsCard(tips)
@@ -143,7 +143,10 @@ fun DayCards(r: Report, d: Day, hours: List<Hour>, t: LocalDateTime, clock24: Bo
 /** An hour, or the sun that comes up or goes down in between. */
 private class Slot(val time: LocalDateTime, val hour: Hour?, val up: Boolean = false)
 
-private fun sun(d: Day) = listOfNotNull(d.sunrise?.let { Slot(it, null, true) }, d.sunset?.let { Slot(it, null) })
+/** Far to the north or south there are days that the sun doesn't come up, or doesn't go down. */
+private fun Day.hasSun() = sunrise != null && sunset != null && Duration.between(sunrise, sunset).toMinutes() in 1..1438
+
+private fun sun(d: Day) = if (d.hasSun()) listOf(Slot(d.sunrise!!, null, true), Slot(d.sunset!!, null)) else emptyList()
 
 /** Columns this [wide] that you can move. It starts at column [first], and before that you see a bit of the one before it. */
 @Composable
@@ -467,12 +470,11 @@ private class SunWay(val from: LocalDateTime, val to: LocalDateTime, val night: 
     fun part(t: LocalDateTime) = Duration.between(from, t).seconds / Duration.between(from, to).seconds.toFloat()
 }
 
-/** Today it is the night when the sun isn't there. Null far to the north or south, on a day without sunrise or sunset. */
+/** Today it is the night when the sun isn't there. Null on a day without sunrise or sunset. */
 private fun way(r: Report, date: LocalDate, t: LocalDateTime): SunWay? {
-    val day = r.days.find { it.date == date }
+    val day = r.days.find { it.date == date }?.takeIf { it.hasSun() }
     val up = day?.sunrise ?: return null
     val down = day.sunset ?: return null
-    if (Duration.between(up, down).toMinutes() !in 1..1438) return null
     if (t.toLocalDate() != date || t >= up && t < down) return SunWay(up, down, false)
     fun near(days: Long) = r.days.find { it.date == date.plusDays(days) }
     return if (t >= down) SunWay(down, near(1)?.sunrise?.takeIf { it > down } ?: up.plusDays(1), true)
