@@ -79,7 +79,10 @@ data class Report(
     /** The weather at the moment of asking while it is fresh, then the forecast for this hour, so an old report is still about now. */
     fun current(): Hour {
         val t = localTime()
-        return if (now.time.plusMinutes(75) > t) now else hours.lastOrNull { it.time <= t } ?: now
+        val hour = if (now.time.plusMinutes(75) > t) now else hours.lastOrNull { it.time <= t } ?: now
+        // The sun can have come up or gone down since then. Far to the north or south it doesn't always, then both are the same.
+        val (up, down) = today()?.let { it.sunrise to it.sunset } ?: return hour
+        return if (up == null || down == null || up == down) hour else hour.copy(light = t >= up && t < down)
     }
 
     fun nextHours(n: Int) = localTime().let { t -> hours.filter { it.time > t }.take(n) }
