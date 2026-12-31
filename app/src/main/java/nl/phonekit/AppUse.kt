@@ -9,9 +9,9 @@ import kotlin.math.max
 import kotlin.math.pow
 
 /**
- * Which apps you use, for the two rows above the list of all apps. Phone Kit only counts what you start here: on the
- * home screen, in the list or in the side panel. An app you no longer use goes down by itself, because everything
- * counts half as much a week later.
+ * The two rows above the list of all apps: what you started last, and your favourites. Phone Kit only counts what you
+ * start here: on the home screen, in the list or in the side panel. Until you choose your favourites, they are the apps
+ * you start most. One you no longer use goes down by itself then, because everything counts half as much a week later.
  */
 object AppUse {
     private const val WEEK = 7 * 24 * 3_600_000L
@@ -28,15 +28,33 @@ object AppUse {
         saved.edit().put(app.key, saved.use(app.key).again(now)).apply()
     }
 
-    /** The keys of one [row] of apps you started last, and then a row of the others that you start most. Can be slow the first time. */
-    fun top(c: Context, apps: List<App>, row: Int): List<String> {
+    /** The keys of the apps in both rows. An app is only in one of them. */
+    data class Rows(val recent: List<String> = emptyList(), val favourites: List<String> = emptyList())
+
+    /** A row has room for this many. Can be slow the first time. */
+    fun rows(c: Context, apps: List<App>, room: Int): Rows {
         val saved = prefs(c)
         if (saved.all.isEmpty()) fill(c, apps, saved)
-        val now = System.currentTimeMillis()
         val used = apps.map { it.key to saved.use(it.key) }.filter { it.second.count > 0 }.sortedByDescending { it.second.last }
-        val most = used.drop(row).sortedByDescending { it.second.at(now) }.take(row)
-        return (used.take(row) + most).map { it.first }
+        val chosen = chosen(c, apps)
+        if (chosen != null) return Rows(used.map { it.first }.filter { it !in chosen }.take(room), chosen)
+        val now = System.currentTimeMillis()
+        val most = used.drop(room).sortedByDescending { it.second.at(now) }.take(room)
+        return Rows(used.take(room).map { it.first }, most.map { it.first })
     }
+
+    /** Your own favourites, or null when you never chose them. Not the ones that are gone from the phone. */
+    private fun chosen(c: Context, apps: List<App>): List<String>? {
+        val keys = choice(c).getString(CHOSEN, null)?.split('\n')?.filter { it.isNotEmpty() } ?: return null
+        val here = apps.associateBy { it.key }
+        // An update can give an app another start screen. Then it is still the same app.
+        return keys.mapNotNull { key -> here[key] ?: apps.find { it.component.packageName == key.substringBefore('/') } }.map { it.key }.distinct()
+    }
+
+    fun choose(c: Context, keys: List<String>) = choice(c).edit().putString(CHOSEN, keys.joinToString("\n")).apply()
+
+    private const val CHOSEN = "favourites"
+    private fun choice(c: Context) = c.getSharedPreferences("app_favourites", Context.MODE_PRIVATE)
 
     /** At first there is nothing to go by. Then Android tells what you used this week, if you allowed that before. */
     private fun fill(c: Context, apps: List<App>, saved: SharedPreferences) {

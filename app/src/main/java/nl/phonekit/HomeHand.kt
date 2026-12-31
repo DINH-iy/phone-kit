@@ -156,7 +156,17 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
             if (app != null) {
                 val quick = withContext(Dispatchers.IO) { Shortcuts.of(act, app) }
                 quick.forEach { s -> rows += Menu.Row(s.label, "", s.picture) { Shortcuts.start(act, s, near) } }
-                if (!placed && h.folder == null) rows += Menu.Row("Add to home screen", PLUS) { add(h.item) }
+                if (!placed && h.folder == null) {
+                    rows += Menu.Row("Add to home screen", PLUS) { add(h.item) }
+                    val mine = what in state.rows.favourites
+                    rows += Menu.Row(if (mine) "Remove favourite" else "Add to favourites", STAR) {
+                        if (!state.favour(what)) {
+                            view.picking = Pick.FAVOURITES
+                            view.fullRow()
+                        }
+                    }
+                    if (mine) rows += Menu.Row("Choose favourites", PEN) { view.picking = Pick.FAVOURITES }
+                }
                 rows += Menu.Row("Change icon", PEN) { IconActivity.open(act, app, around(h)) }
                 rows += Menu.Row("App info", INFO) { open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app) }
             }
@@ -431,6 +441,7 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
         const val TOP = "*"
 
         private const val PLUS = "M12 4.5v15M4.5 12h15"
+        private const val STAR = "M12 4l2.400 5.100 5.600.7-4.100 3.800 1.100 5.500L12 16.400l-5 2.700 1.100-5.500L4 9.800l5.600-.7z"
         private const val PEN = "M4.5 19.5l1-4.500L16 5a2.100 2.100 0 0 1 3 3L8.500 18.500zM14 7l3 3"
         private const val INFO = "M12 3.500a8.500 8.500 0 1 0 0 17a8.500 8.500 0 0 0 0-17zM12 11v5.500M12 7.700h.01"
         private const val CROSS = "M6 6l12 12M18 6L6 18"

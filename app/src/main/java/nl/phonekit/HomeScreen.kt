@@ -162,6 +162,7 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView, hand: HomeHa
         AllApps(state, view, hand, places, start)
         if (view.editing) Box(if (view.picking != null) Modifier.clearAndSetSemantics { } else Modifier) { PageCards(act, state, view, places) }
         if (view.picking == Pick.APPS) AppPicker(state, view) { view.picking = null }
+        if (view.picking == Pick.FAVOURITES) FavouritePicker(state, view) { view.picking = null }
         if (view.picking == Pick.WIDGETS) {
             fun put(i: Item) {
                 view.picking = null

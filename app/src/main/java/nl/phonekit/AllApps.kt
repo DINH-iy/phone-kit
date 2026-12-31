@@ -2,8 +2,10 @@ package nl.phonekit
 
 import android.graphics.Rect
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,8 +17,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -27,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.drawBehind
@@ -39,6 +42,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -64,7 +69,7 @@ fun AllApps(state: HomeState, view: HomeView, hand: HomeHand, places: Places, st
     val kit = LocalKit.current
     val list = rememberLazyGridState()
     val height = LocalWindowInfo.current.containerSize.height
-    LaunchedEffect(view.allOpen, state.top) { if (!view.allOpen) list.scrollToItem(0) }
+    LaunchedEffect(view.allOpen, state.rows) { if (!view.allOpen) list.scrollToItem(0) }
     val field = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(view.typing) {
@@ -79,7 +84,8 @@ fun AllApps(state: HomeState, view: HomeView, hand: HomeHand, places: Places, st
     val pull = remember(height) { Pull(view, height) }
     val query = if (view.allOpen) view.query.trim().lowercase() else ""
     val shown = remember(state.apps, query) { state.find(query) }
-    val top = if (query.isEmpty()) state.top.mapNotNull(state.apps::get) else emptyList()
+    val recent = remember(state.apps, state.rows) { state.rows.recent.mapNotNull(state.apps::get) }
+    val favourites = remember(state.apps, state.rows) { state.rows.favourites.mapNotNull(state.apps::get) }
     // Otherwise the list stays at the app that was at the top before.
     DisposableEffect(query) {
         list.requestScrollToItem(0)
@@ -89,7 +95,7 @@ fun AllApps(state: HomeState, view: HomeView, hand: HomeHand, places: Places, st
         Modifier.fillMaxSize().layout { inside, room ->
             val all = inside.measure(room)
             layout(all.width, all.height) { if (view.all.value > 0f) all.place(0, 0) }
-        }.graphicsLayer { alpha = view.all.value }.background(kit.veil)
+        }.graphicsLayer { alpha = view.all.value }.background(kit.veil).then(if (view.picking != null) Modifier.clearAndSetSemantics { } else Modifier)
     ) {
         Box(Modifier.fillMaxSize().graphicsLayer { translationY = (1f - view.all.value) * 160.dp.toPx() }) {
             SearchField(view, Modifier.offset(20.dp, TOP).size(places.width - 40.dp, 52.dp), field)
@@ -99,21 +105,41 @@ fun AllApps(state: HomeState, view: HomeView, hand: HomeHand, places: Places, st
                     PaddingValues(12.dp, 12.dp, 12.dp, 72.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     val cell = Modifier.fillMaxWidth().height(Places.CELL)
-                    itemsIndexed(top, key = { _, a -> HomeHand.TOP + a.app.key }) { i, a ->
-                        val why = if (i < Desk.COLUMNS) "Recent" else "Favourite"
-                        AppButton(a, cell.semantics { stateDescription = why }, Label.WALL, HomeHand.TOP + a.app.key, start)
-                    }
-                    if (top.isNotEmpty()) item("line", { GridItemSpan(maxLineSpan) }) {
-                        Box(Modifier.padding(horizontal = 8.dp).height(1.dp).background(Color(kit.border)).semantics {
-                            heading()
-                            contentDescription = "All apps"
-                        })
+                    if (query.isEmpty()) {
+                        fun row(apps: List<HomeApp>, why: String) = items(apps, key = { HomeHand.TOP + it.app.key }) {
+                            AppButton(it, cell.semantics { stateDescription = why }, Label.WALL, HomeHand.TOP + it.app.key, start)
+                        }
+                        row(recent, "Recent")
+                        // The favourites always start on a row of their own.
+                        if (recent.size in 1..<Desk.COLUMNS) item("gap", { GridItemSpan(Desk.COLUMNS - recent.size) }) { }
+                        row(favourites, "Favourite")
+                        if (favourites.size < Desk.COLUMNS) item("choose") {
+                            PlusButton("Favourites", "Choose favourites", cell) { view.stopTyping(); view.picking = Pick.FAVOURITES }
+                        }
+                        item("line", { GridItemSpan(maxLineSpan) }) {
+                            Box(Modifier.padding(horizontal = 8.dp).height(1.dp).background(Color(kit.border)).semantics {
+                                heading()
+                                contentDescription = "All apps"
+                            })
+                        }
                     }
                     items(shown, key = { it.app.key }) { AppButton(it, cell, Label.WALL, start = start) }
                 }
             }
         }
     }
+}
+
+/** An empty place to put something in. */
+@Composable
+private fun PlusButton(name: String, spoken: String, modifier: Modifier, press: () -> Unit) = Column(
+    modifier.clickable(null, null, role = Role.Button, onClick = press).semantics { contentDescription = spoken },
+    Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
+) {
+    Box(Modifier.size(HomeState.ICON.dp).background(Color(0x33FFFFFF), RoundedCornerShape(20.dp)), Alignment.Center) {
+        Drawing("M12 6v12M6 12h12", Color.White, 1.8f, Modifier.size(26.dp))
+    }
+    WallWords(name, 13, 17, 500, Modifier.clearAndSetSemantics { })
 }
 
 private val TOP = 60.dp

@@ -48,9 +48,20 @@ class HomeState private constructor(private val c: Context) {
     var apps by mutableStateOf(emptyMap<String, HomeApp>())
         private set
 
-    /** The keys of the apps above the list of all apps: a row that you started last and a row that you start most. */
-    var top by mutableStateOf(emptyList<String>())
+    /** The apps above the list of all apps. */
+    var rows by mutableStateOf(AppUse.Rows())
         private set
+
+    /** Puts this app in the row with your favourites, or takes it out. False when that row is full. */
+    fun favour(key: String): Boolean {
+        val old = rows.favourites
+        if (key !in old && old.size >= Desk.COLUMNS) return false
+        val new = if (key in old) old - key else old + key
+        rows = AppUse.Rows(rows.recent - key, new)
+        AppUse.choose(c, new)
+        scope.launch { rank() }
+        return true
+    }
 
     /** What the pages would look like if you let go now of what you are moving. */
     var trial by mutableStateOf<Desk?>(null)
@@ -94,7 +105,7 @@ class HomeState private constructor(private val c: Context) {
 
     private suspend fun rank() {
         val here = apps.values.map { it.app }
-        if (here.isNotEmpty()) top = withContext(Dispatchers.IO) { AppUse.top(c, here, Desk.COLUMNS) }
+        if (here.isNotEmpty()) rows = withContext(Dispatchers.IO) { AppUse.rows(c, here, Desk.COLUMNS) }
     }
 
     private fun loadApps() {

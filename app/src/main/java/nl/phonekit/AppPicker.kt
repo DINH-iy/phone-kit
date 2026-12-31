@@ -38,8 +38,6 @@ import kotlin.math.roundToInt
 @Composable
 fun AppPicker(state: HomeState, view: HomeView, close: () -> Unit) {
     val desk = state.desk ?: return
-    var query by remember { mutableStateOf("") }
-    val shown = remember(state.apps, query) { state.find(query.trim().lowercase()) }
     val there = remember(desk) { desk.placed() }
 
     fun turn(a: App) {
@@ -49,20 +47,42 @@ fun AppPicker(state: HomeState, view: HomeView, close: () -> Unit) {
         if (on) view.say("${a.label} removed") { state.change(desk) } else view.say("${a.label} added")
     }
 
+    Picker("Apps", state, close) { a -> Tick(a, a.app.key in there) { turn(a.app) } }
+}
+
+/** All apps, with a number on your favourites: their place in the row above the list of all apps. */
+@Composable
+fun FavouritePicker(state: HomeState, view: HomeView, close: () -> Unit) {
+    val chosen = state.rows.favourites
+    Picker("Favourites", state, close) { a ->
+        val at = chosen.indexOf(a.app.key)
+        Tick(a, at >= 0, "${at + 1}") {
+            if (!state.favour(a.app.key)) view.fullRow()
+        }
+    }
+}
+
+fun HomeView.fullRow() = say("There is room for ${Desk.COLUMNS}. Tap one of them to take it out.")
+
+@Composable
+private fun Picker(title: String, state: HomeState, close: () -> Unit, app: @Composable (HomeApp) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val shown = remember(state.apps, query) { state.find(query.trim().lowercase()) }
     BackHandler(onBack = close)
     // The home screen is still there underneath, but it may not feel this finger.
     Column(Modifier.pointerInput(Unit) { }.page().imePadding()) {
-        Title("Apps", close)
+        Title(title, close)
         SearchList(query, "Search apps") { query = it }
         LazyVerticalGrid(
             GridCells.Fixed(Desk.COLUMNS), Modifier.fillMaxSize(),
             contentPadding = PaddingValues(12.dp, 24.dp, 12.dp, 72.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) { items(shown, key = { it.app.key }) { a -> Tick(a, a.app.key in there) { turn(a.app) } } }
+        ) { items(shown, key = { it.app.key }) { app(it) } }
     }
 }
 
+/** An app with a tick when it is [on], or with a [number] instead of the tick. */
 @Composable
-private fun Tick(a: HomeApp, on: Boolean, turn: () -> Unit) {
+private fun Tick(a: HomeApp, on: Boolean, number: String? = null, turn: () -> Unit) {
     val kit = LocalKit.current
     Column(
         Modifier.fillMaxWidth().height(Places.CELL).toggleable(on, null, null, role = Role.Checkbox) { turn() }
@@ -75,7 +95,8 @@ private fun Tick(a: HomeApp, on: Boolean, turn: () -> Unit) {
                 Alignment.Center,
             ) {
                 Box(Modifier.size(20.dp).background(Color(kit.accent), CircleShape), Alignment.Center) {
-                    Drawing("M6.500 12.500l3.800 3.800L17.500 8.500", Color(kit.onAccent), 2.8f, Modifier.size(16.dp))
+                    if (number == null) Drawing("M6.500 12.500l3.800 3.800L17.500 8.500", Color(kit.onAccent), 2.8f, Modifier.size(16.dp))
+                    else Words(number, 12, 14, 700, color = Color(kit.onAccent))
                 }
             }
         }
