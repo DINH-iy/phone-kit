@@ -1,21 +1,27 @@
 # Phone Kit: open points
 
-Last updated: 31 December 2026, 19:00
+Last updated: 31 December 2026, 20:05
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
 
 ## 1. Being worked on now
 
-- [ ] **Weather: tap a day** to see its hours, rain, wind, sun and moon.
-- [ ] **Weather widget: a refresh button.**
-- [ ] **Weather: animations**, and the moon on the sunrise and sunset bar when the sun is down.
-- [ ] **Side panel: nicer animations.**
-- [ ] **Home screen: the page dots** move along while you swipe.
-- [ ] **App icons from the S22**: camera, phone, My Files, Chrome and clock.
-- [ ] **Calendar like on the S22**: a screen with month, week, day and list, the month widget, and Google and Outlook calendars.
+Nothing at the moment.
 
 ## 2. Ready
+
+On the Pixel since 31 December 2026, 20:02:
+
+- [x] **Calendar in the style of the S22**, an app of its own: year, month, week, day, a list and search. You can add, change and delete events, also repeating ones. ☰, Add account shows step by step how your Google and Outlook calendars get in.
+- [x] **Calendar widget** with the month, from 3x2 to 5x5. Hold an empty place, Widgets, Phone Kit, Calendar.
+- [x] **Weather: tap a day**, on the weather screen or in the big widget, to see its hours, rain, sun and moon.
+- [x] **Weather widgets: a refresh button.**
+- [x] **Weather: animations**, and the moon goes from sunset to sunrise when the sun is down.
+- [x] **The same weather everywhere.** The widget could show rain for a day where the weather screen showed sun, because it took the worst of the whole day and night.
+- [x] **Side panel: animations** when it opens, closes and changes, and when you press something.
+- [x] **Page dots** move along with your finger.
+- [x] **Icons from the S22**: camera, phone, My Files, Chrome and clock. Hold an app, Change icon, Galaxy.
 
 On the Pixel since 31 December 2026, 18:47:
 
@@ -36,17 +42,13 @@ On the Pixel since 31 December 2026, 17:00:
 - [x] **Clear all** fades in and out together with Google's own buttons.
 - [x] **Open on connect: "Open in the background"**, a switch for Android Auto and for each Bluetooth device. The apps start without you seeing them.
 
-On the Pixel since 29 December 2026, 20:00:
-
-- [x] **Swipe left or right over the side panel** to go to the next tool or panel, in the order of the menu, and round again at the end. Closing: tap or swipe next to the panel, or Back.
-- [x] **Compass in the style of the S22**, with true north, a warning when a magnet or metal is close, a Calibrate button, and your place with latitude and longitude that you copy with a tap. The exact place is only asked for when you press "Show exact place". The country isn't shown, because the list of places in the app has no countries.
-- [x] **Torch with 5 brightness levels** and rings of dots, and an **SOS button** that pulses through them.
-- [x] **Open on connect with several apps.** All tests on the test phone went well.
-
 ## 3. To check on the real phone
 
 These were only tested on the test phone on the computer.
 
+- [ ] **The calendar with your Google and Outlook accounts.** It was only tested with pretend calendars.
+- [ ] **Reminders**: they come from Google Calendar or Outlook, as before. Phone Kit can give them too, that switch is off. With both on, you get them twice.
+- [ ] **The new animations**: smooth, and not too slow or too much?
 - [ ] **The weather screen**: is everything readable and smooth, and does it open quickly?
 - [ ] **The side panel**: is the pull right now, or still too easy or too hard?
 - [ ] **Swiping between pages in Firefox** with an add-on. Phone Kit can't do this itself.
@@ -78,6 +80,7 @@ These can't be solved, only made less visible.
 - **Recent apps with the phone sideways** show Google's buttons as long as Google's home screen is the home app. With Phone Kit as the home app they stay hidden.
 - **Folders on Google's home screen** can't be changed by another app. That is why Phone Kit has its own home screen.
 - **Weather straight from KNMI** isn't practical: they give large files for the whole country. Phone Kit does use KNMI's forecast, but gets it through Open-Meteo.com.
+- **Tasks and Reminders of the S22 calendar.** Android has no shared place for those, only for events.
 - **Clear all** needs its own permission, because it has to read the recent apps screen. It ignores every other screen, and it is off until you switch it on.
 
 - **Recent apps right after a change between dark and light** can stay empty once, with Phone Kit as the home app. That is Google's own recent apps screen, it also happens with all other parts of Phone Kit switched off. Open it again and it is fine.
