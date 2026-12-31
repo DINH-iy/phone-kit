@@ -2,6 +2,7 @@ package nl.phonekit
 
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import androidx.compose.animation.core.AnimationSpec
@@ -140,12 +141,9 @@ private class DotRow(desk: Desk, add: Boolean, private val scope: CoroutineScope
     }
 
     private val white = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val dark = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var soft = 0f
+    private val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply { maskFilter = BlurMaskFilter(2f, BlurMaskFilter.Blur.NORMAL) }
 
     fun draw(c: Canvas, width: Float, height: Float, density: Float, at: Float) {
-        if (soft != density) dark.maskFilter = BlurMaskFilter(2 * density, BlurMaskFilter.Blur.NORMAL)
-        soft = density
         lay()
         val real = dots.filter { !it.going }
         val a = at.coerceIn(0f, real.lastIndex.toFloat())
@@ -202,12 +200,10 @@ private class DotRow(desk: Desk, add: Boolean, private val scope: CoroutineScope
         c.restore()
     }
 
+    /** Not by making the canvas bigger: the shadow would grow along and become too thin to see. */
     private fun Canvas.drawShape(shape: Path, x: Float, size: Float, p: Paint) {
-        save()
-        translate(x, 0f)
-        scale(size, size)
-        drawPath(shape, p)
-        restore()
+        val at = Matrix().apply { setScale(size, size); postTranslate(x, 0f) }
+        drawPath(Path(shape).apply { transform(at) }, p)
     }
 
     private fun ease(v: Float) = v.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
