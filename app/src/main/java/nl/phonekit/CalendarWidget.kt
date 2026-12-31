@@ -63,7 +63,7 @@ fun CalendarWidget(modifier: Modifier, live: Boolean) {
         val narrow = maxWidth < 250.dp
         CompositionLocalProvider(LocalDensity provides Density(now.density, now.fontScale.coerceAtMost(1.2f))) {
             Column(Modifier.fillMaxSize().padding(start = 6.dp, end = 4.dp, bottom = if (low) 4.dp else 10.dp)) {
-                val size = if (low) 40.dp else 48.dp
+                val size = if (low || narrow) 40.dp else 48.dp
                 Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 4.dp, top = if (low) 0.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Press(size, "M14.500 6l-6 6l6 6", "Previous month", live) { month = month.minusMonths(1) }
                     val title = month.title()
@@ -75,7 +75,7 @@ fun CalendarWidget(modifier: Modifier, live: Boolean) {
                     Press(size, "M9.500 6l6 6l-6 6", "Next month", live) { month = month.plusMonths(1) }
                     Spacer(Modifier.weight(1f))
                     Press(size, CROSSED, "Add event", live) { open(if (YearMonth.from(today) == month) today else month.atDay(1), new = true) }
-                    if (!narrow) Box(Modifier.size(size), Alignment.Center) { if (live) TodayButton { month = YearMonth.from(CalendarBox.today) } else TodayButton { } }
+                    Box(Modifier.size(size), Alignment.Center) { if (live) TodayButton { month = YearMonth.from(CalendarBox.today) } else TodayButton { } }
                 }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val columns = Columns(maxWidth, CalendarBox.choices.numbers)
@@ -84,8 +84,8 @@ fun CalendarWidget(modifier: Modifier, live: Boolean) {
                         BoxWithConstraints(Modifier.weight(1f)) {
                             val weeks = month.weeks(CalendarBox.choices.sundayFirst)
                             val high = maxHeight
-                            // Names only where at least one fits.
-                            val names = if (high / weeks >= 44.dp) 1f else 0f
+                            // Names only where at least two fit. The same for every month, so the look doesn't jump.
+                            val names = if (high / 5 >= 58.dp * LocalDensity.current.fontScale) 1f else 0f
                             MonthGrid(month, high / weeks, high, null, { names }, Modifier.fillMaxSize()) { if (live) open(it) }
                         }
                     }

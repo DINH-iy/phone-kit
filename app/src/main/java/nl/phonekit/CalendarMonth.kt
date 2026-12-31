@@ -244,7 +244,8 @@ private class Ink(private val density: Density, kit: Kit, private val measure: T
         val top = NUMBER.value * dp
         val used = FloatArray(7) { top + if (skies[it]) (SKY.value + 1) * dp else 0f }
         val hidden = IntArray(7)
-        val thinLanes = floor((thinHigh - top - dp) / (thin + gap)).toInt()
+        val thinLanes = floor((thinHigh - top - dp) / (thin + gap)).toInt().coerceAtLeast(if (thinHigh >= top) 1 else 0)
+        val thinTop = min(top, thinHigh - thin)
         val blocks = list.sortedBy { it.lane }.map { b ->
             val days = b.from..b.to
             val y = days.maxOf { used[it] }
@@ -263,7 +264,7 @@ private class Ink(private val density: Density, kit: Kit, private val measure: T
             }
             if (there) for (d in days) used[d] = y + high + gap else for (d in days) hidden[d]++
             Block(
-                left + b.from * day + dp, wide, top + b.lane * (thin + gap), y, high, Color(b.event.colour), if (outside(b.from, b.to)) FAINT else 1f,
+                left + b.from * day + dp, wide, thinTop + b.lane * (thin + gap), y, high, Color(b.event.colour), if (outside(b.from, b.to)) FAINT else 1f,
                 text, !single, b.lane < thinLanes, there,
             )
         }
