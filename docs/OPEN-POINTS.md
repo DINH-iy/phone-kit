@@ -1,6 +1,6 @@
 # Phone Kit: open points
 
-Last updated: 31 December 2026, 23:40
+Last updated: 31 December 2026, 23:45
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -10,6 +10,10 @@ Last updated: 31 December 2026, 23:40
 Nothing at the moment.
 
 ## 2. Ready
+
+In `main`, not on the Pixel yet (it was unplugged):
+
+- [x] **New app icon**: purple, with a white phone and blocks on its screen.
 
 On the Pixel since 31 December 2026, 23:36:
 
