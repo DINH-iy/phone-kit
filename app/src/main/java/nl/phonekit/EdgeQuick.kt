@@ -70,6 +70,10 @@ enum class Quick(val label: String, val drawing: String, val page: String? = nul
         "Recent apps", "M8.5 4.5H15.5A2 2 0 0 1 17.5 6.5V17.5A2 2 0 0 1 15.5 19.5H8.5A2 2 0 0 1 6.5 17.5V6.5A2 2 0 0 1 8.5 4.5ZM3 7.5v9M21 7.5v9",
         global = AccessibilityService.GLOBAL_ACTION_RECENTS,
     ),
+    CLEAR(
+        "Clear all", "M7.5 4.5H16.5A2 2 0 0 1 18.5 6.5V17.5A2 2 0 0 1 16.5 19.5H7.5A2 2 0 0 1 5.5 17.5V6.5A2 2 0 0 1 7.5 4.5Z" +
+            "M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6",
+    ),
     POWER("Power menu", "M12 3.5v8M7.2 6.2a8 8 0 1 0 9.6 0", global = AccessibilityService.GLOBAL_ACTION_POWER_DIALOG),
     CAMERA(
         "Camera", "M5 7.5h2.8L9.3 5h5.4l1.5 2.5H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9.5a2 2 0 0 1 2-2zM8.7 13a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0 -6.6 0Z",
@@ -121,6 +125,7 @@ enum class Quick(val label: String, val drawing: String, val page: String? = nul
         DISTURB -> "android.settings.NOTIFICATION_POLICY_ACCESS_DETAIL_SETTINGS"
             .takeIf { !c.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted }
         ROTATE -> Settings.ACTION_MANAGE_WRITE_SETTINGS.takeIf { !Settings.System.canWrite(c) }
+        CLEAR -> Settings.ACTION_ACCESSIBILITY_SETTINGS.takeIf { !ClearAllService.there() }
         else -> null
     }
 

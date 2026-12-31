@@ -141,7 +141,14 @@ class ClearAllService : AccessibilityService() {
             if (on && !withContext(Dispatchers.IO) { googlesThere(id) }) takeOff()
             val found = withContext(Dispatchers.IO) { appears(id, patience) }
             lastLook = "${if (found) "something" else "nothing"} to clear after ${SystemClock.uptimeMillis() - began} ms"
-            if (found) show(id)
+            if (asked) {
+                handler.removeCallbacks(forget)
+                asked = false
+                if (found) {
+                    window = id
+                    tap()
+                } else performGlobalAction(GLOBAL_ACTION_HOME)
+            } else if (found) show(id)
             listen(taps = on)
         }
     }
@@ -349,6 +356,17 @@ class ClearAllService : AccessibilityService() {
 
     // ---- The tap ----
 
+    /** The side panel asked to clear all. That goes by itself as soon as recent apps is open, and our button stays away. */
+    private var asked = false
+    private val forget = Runnable { asked = false }
+
+    private fun openAndClear() {
+        if (on) return tap()
+        asked = performGlobalAction(GLOBAL_ACTION_RECENTS)
+        handler.removeCallbacks(forget)
+        handler.postDelayed(forget, 3000)
+    }
+
     private fun tap() {
         if (tapped != 0L) return
         tapped = SystemClock.uptimeMillis()
@@ -426,6 +444,13 @@ class ClearAllService : AccessibilityService() {
         private const val IN = 100L
         private const val OUT = 70L
         private var running: ClearAllService? = null
+
+        fun there() = running != null
+
+        /** For the button in the side panel. */
+        fun clear() {
+            running?.openAndClear()
+        }
 
         /** Switches itself off in Android's settings. False when it is not running. */
         fun stop(): Boolean = running?.let { it.disableSelf(); true } ?: false

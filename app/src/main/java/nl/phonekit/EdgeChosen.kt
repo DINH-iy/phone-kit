@@ -22,8 +22,14 @@ import android.widget.ScrollView
 import androidx.core.view.ViewCompat
 import androidx.core.view.children
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-// What you put in the Edge Panel yourself: apps and quick buttons. Both work the same way.
+// What you put in the Edge Panel yourself: apps, contacts and quick buttons. They all work the same way.
 
 /** Something that can be in the panel: a picture with its name below it. */
 @SuppressLint("ViewConstructor")
@@ -53,6 +59,12 @@ abstract class Cell(c: Context, kit: Kit, gap: Float, around: Float, picture: Vi
         contentDescription = label
         stateDescription = chosen?.let { if (it) "In panel" else "Not in panel" }
         check.visibility = if (chosen == true) VISIBLE else GONE
+    }
+
+    /** Keeps the place free for something that is still being looked up. */
+    fun wait(key: String) {
+        show(key, "", null)
+        visibility = INVISIBLE
     }
 
     // The grid replaces what button() does here.
@@ -254,10 +266,60 @@ abstract class ChosenPane(c: Context, kit: Kit, private val dots: Dots, plus: St
     }
 }
 
+/**
+ * For things that can change while the panel is closed, like apps. Shows the ones it knew last right away, and checks
+ * then if something was removed or looks different.
+ */
+@SuppressLint("ViewConstructor")
+abstract class CheckedPane<T>(c: Context, private val kit: Kit, dots: Dots, plus: String, change: () -> Unit, private var items: List<T>) :
+    ChosenPane(c, kit, dots, plus, change) {
+    private var scope: CoroutineScope? = null
+
+    /** What is saved. */
+    protected abstract var keys: List<String>
+    protected abstract fun key(item: T): String
+    protected abstract fun cell(item: T): Cell
+    /** Slow: not on the main thread. */
+    protected abstract fun load(): List<T>
+
+    final override var saved: List<String>
+        get() = keys
+        set(v) {
+            keys = v
+            items = v.mapNotNull { key -> items.find { key(it) == key } }
+            check()
+        }
+
+    private fun check() {
+        scope?.launch {
+            val now = withContext(Dispatchers.IO) { load() }
+            if (now == items && now.isNotEmpty()) return@launch
+            items = now
+            fill(now.map(::cell))
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        // Until they are known only their places are kept free, so nothing moves after opening.
+        fill(if (items.isEmpty()) keys.map { Waiting(context, kit).apply { wait(it) } } else items.map(::cell))
+        scope = MainScope()
+        check()
+    }
+
+    override fun onDetachedFromWindow() {
+        scope?.cancel()
+        super.onDetachedFromWindow()
+    }
+
+    private class Waiting(c: Context, kit: Kit) : Cell(c, kit, 8f, 5f, View(c), 57f)
+}
+
 /** Everything there is. Tap something to put it in the panel or to take it out. */
 @SuppressLint("ViewConstructor")
 abstract class Chooser<T>(c: Context, kit: Kit, saved: List<String>, private val key: (T) -> String, done: () -> Unit) : FrameLayout(c) {
     private val chosen = ArrayList(saved)
+    protected val grid = GridView(c)
     protected var all = emptyList<T>()
         set(v) {
             field = v
@@ -285,7 +347,7 @@ abstract class Chooser<T>(c: Context, kit: Kit, saved: List<String>, private val
     }
 
     init {
-        val grid = GridView(c).apply {
+        grid.apply {
             numColumns = COLUMNS
             stretchMode = GridView.STRETCH_COLUMN_WIDTH
             selector = ColorDrawable(0)
@@ -300,6 +362,13 @@ abstract class Chooser<T>(c: Context, kit: Kit, saved: List<String>, private val
     }
 
     protected fun refresh() = adapter.notifyDataSetChanged()
+
+    /** For when it wasn't known yet what is in the panel. */
+    protected fun tick(saved: List<String>) {
+        chosen.clear()
+        chosen.addAll(saved)
+        refresh()
+    }
 
     private fun flip(key: String) {
         val out = chosen.remove(key)

@@ -1,5 +1,6 @@
 package nl.phonekit
 
+import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
@@ -13,6 +14,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
@@ -329,6 +331,7 @@ class EdgePanel(private val service: AccessibilityService) {
         val shown = if (handle?.touched == true) p.shown else 1f
         close(now = true)
         make(p.pane, shown)
+        if (p.choosing) panel?.choose(true)
         showHandle()
     }
 
@@ -418,6 +421,10 @@ class EdgePanel(private val service: AccessibilityService) {
                 if (on) Settings.System.putInt(service.contentResolver, Settings.System.USER_ROTATION, now)
                 Settings.System.putInt(service.contentResolver, Settings.System.ACCELEROMETER_ROTATION, if (on) 0 else 1)
             }
+            Quick.CLEAR -> {
+                close(now = true)
+                ClearAllService.clear()
+            }
             Quick.PLAY -> media(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
             Quick.NEXT -> media(KeyEvent.KEYCODE_MEDIA_NEXT)
             else -> {
@@ -434,12 +441,24 @@ class EdgePanel(private val service: AccessibilityService) {
     /** True when the user has to allow something first. Android's page for that opens then. */
     fun asks(q: Quick): Boolean {
         val page = q.missing(service) ?: return false
-        go(Intent(page, Uri.parse("package:${service.packageName}")))
+        go(Intent(page).apply { if (page != Settings.ACTION_ACCESSIBILITY_SETTINGS) data = Uri.parse("package:${service.packageName}") })
         return true
     }
 
+    fun ask(what: Ask) = go(AskActivity.intent(service, what))
+
+    /** Calls right away. If that isn't allowed, the phone app opens with the number filled in. */
+    fun call(number: String) {
+        val may = service.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        go(Intent(if (may) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
+    }
+
+    fun write(number: String) = go(Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null)))
+
+    /** Their page in the contacts app, with everything else you can do there. */
+    fun page(p: Person) = go(Intent(Intent.ACTION_VIEW, p.uri))
+
     fun calibrate() = go(Intent(service, CalibrateActivity::class.java))
-    fun askPlace() = go(Intent(service, PlaceActivity::class.java))
     fun placeSettings() = go(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
 
     private fun go(i: Intent) {
@@ -718,7 +737,9 @@ class PanelView(
     private var inside = FrameLayout(c)
     private var turn: Turn? = null
     private var menu: View? = null
-    private var choosing = false
+    /** It shows everything that can be in it. */
+    var choosing = false
+        private set
 
     private val slop = ViewConfiguration.get(c).scaledTouchSlop
     private var speed: VelocityTracker? = null
@@ -789,6 +810,7 @@ class PanelView(
 
     /** Changes what is in this panel, or goes back to it. */
     fun choose(on: Boolean) {
+        if (on && pane == Pane.PEOPLE && !People.allowed(context)) return host.ask(Ask.PEOPLE)
         choosing = on
         fill()
     }
@@ -815,7 +837,11 @@ class PanelView(
     private fun content(pane: Pane, tool: Tool): View {
         if (choosing) {
             val done = { choose(false) }
-            return if (pane == Pane.QUICK) ChooseQuick(context, kit, host, done) else ChooseApps(context, kit, done)
+            return when (pane) {
+                Pane.QUICK -> ChooseQuick(context, kit, host, done)
+                Pane.PEOPLE -> ChoosePeople(context, kit, done)
+                else -> ChooseApps(context, kit, done)
+            }
         }
         val all = FrameLayout(context)
         val dots = Dots(context, kit).button("Choose tool or panel") { openMenu() }
@@ -823,6 +849,7 @@ class PanelView(
         val underDots = LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = px(52f) }
         when (pane) {
             Pane.APPS -> all.addView(AppsPane(context, kit, dots, host::start, change), underDots)
+            Pane.PEOPLE -> all.addView(PeoplePane(context, kit, dots, ::openPerson, change), underDots)
             Pane.QUICK -> all.addView(QuickPane(context, kit, dots, host, change), underDots)
             Pane.TOOLS -> all.addView(toolView(tool))
         }
@@ -843,7 +870,7 @@ class PanelView(
         return ScrollView(context).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; addView(view) }
     }
 
-    // ---- The three dots ----
+    // ---- Lists that open on top of the panel ----
 
     /** All tools and the other panels in one list. It is the same in every panel. */
     private fun openMenu() {
@@ -857,19 +884,51 @@ class PanelView(
         })
         for (p in Pane.entries) if (p != Pane.TOOLS) list.addView(row(p.label, p.drawing, on = p == pane) { show(p) })
 
+        pop(list, "Choose tool or panel", px(8f)) { 0 }
+    }
+
+    /** What you can do with somebody, next to their photo. */
+    private fun openPerson(cell: PersonCell, friend: Friend) {
+        val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        list.setPadding(px(8f), px(8f), px(8f), px(8f))
+        fun words(text: String, size: Float, line: Float, weight: Int, color: Int, above: Float, under: Float) {
+            val words = EdgeLabel(context, text, size, line, weight, color)
+            words.gravity = Gravity.LEFT
+            words.setPadding(px(16f), px(above), px(16f), px(under))
+            list.addView(words)
+        }
+        words(friend.person.name, 17f, 22f, 600, kit.text, 10f, 0f)
+        for (n in friend.numbers) {
+            words("${n.kind}  ${n.number}", 13f, 17f, 500, kit.quiet, 4f, 2f)
+            list.addView(row("Call", CALL, on = false) { host.call(n.number) })
+            list.addView(row("Message", MESSAGE, on = false) { host.write(n.number) })
+        }
+        list.addView(row("Open contact", Pane.PEOPLE.drawing, on = false) { host.page(friend.person) })
+
+        val at = Rect(0, 0, cell.width, cell.height)
+        offsetDescendantRectToMyCoords(cell, at)
+        pop(list, friend.person.name, min(wide(), across - px(CARD) - px(16f)) + px(8f)) { tall -> at.centerY() - tall / 2 }
+    }
+
+    /** A card with this [list], [away] from the side of the phone. [top] gets how tall it is. It always stays next to the panel. */
+    private fun pop(list: View, title: String, away: Int, top: (Int) -> Int) {
+        closeMenu()
         // With big letters there may be no room for all of them. Then it scrolls.
         val card = ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(list) }
-        card.accessibilityPaneTitle = "Choose tool or panel"
+        card.accessibilityPaneTitle = title
         card.shape(kit.tile, CORNER).elevation = px(8f).toFloat()
         card.keepTouches()
         card.alpha = 0f
         card.translationX = px(if (look.right) 24f else -24f).toFloat()
         card.animate().alpha(1f).translationX(0f).duration = 150
 
+        val high = room - tall - below + px(8f)
+        val fits = room - high - px(8f)
+        card.measure(MeasureSpec.makeMeasureSpec(px(CARD), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(fits, MeasureSpec.AT_MOST))
         val all = FrameLayout(context)
         all.addView(View(context).button("Close menu") { closeMenu() })
-        all.addView(card, LayoutParams(px(212f), WRAP_CONTENT, side).apply {
-            setMargins(px(8f), room - tall - below + px(8f), px(8f), px(8f))
+        all.addView(card, LayoutParams(px(CARD), card.measuredHeight, side).apply {
+            setMargins(away, top(card.measuredHeight).coerceIn(high, high + fits - card.measuredHeight), away, 0)
         })
         addView(all)
         menu = all
@@ -967,7 +1026,7 @@ class PanelView(
 
     /** What is next to this one, in the order of the menu. After the last comes the first. */
     private fun beside(step: Int): Pair<Pane, Tool> {
-        val all = Tool.entries.filter { it in look.tools }.map { Pane.TOOLS to it } + (Pane.APPS to tool) + (Pane.QUICK to tool)
+        val all = Tool.entries.filter { it in look.tools }.map { Pane.TOOLS to it } + (Pane.entries - Pane.TOOLS).map { it to tool }
         return all[(all.indexOf(pane to tool) + step).mod(all.size)]
     }
 
@@ -1127,5 +1186,10 @@ class PanelView(
 
     private companion object {
         const val CORNER = 28f
+
+        /** How wide the lists on top of the panel are. */
+        const val CARD = 212f
+        const val CALL = "M6.6 4.5h2.6l1.5 4-1.9 1.3a11 11 0 0 0 5.4 5.4l1.3-1.9 4 1.5v2.6a2 2 0 0 1-2.200 2A15.500 15.500 0 0 1 4.600 6.700a2 2 0 0 1 2-2.200z"
+        const val MESSAGE = "M6 5H18A2.500 2.500 0 0 1 20.500 7.500V14A2.500 2.500 0 0 1 18 16.500H11.500L7.500 20V16.500H6A2.500 2.500 0 0 1 3.500 14V7.500A2.500 2.500 0 0 1 6 5Z"
     }
 }
