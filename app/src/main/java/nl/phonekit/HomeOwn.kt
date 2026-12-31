@@ -41,7 +41,8 @@ enum class Own(val what: String, val label: String, val w: Int, val h: Int, val 
     SEARCH("!search", "Search", 5, 1, 2..5, 1..1),
     WEATHER("!weather", "Weather", 4, 1, 2..5, 1..2),
     FORECAST("!forecast", "Weather forecast", 5, 3, 3..5, 1..5),
-    PICTURE("!picture", "Picture", 2, 2, 1..5, 1..5);
+    PICTURE("!picture", "Picture", 2, 2, 1..5, 1..5),
+    CALENDAR("!calendar", "Calendar", 5, 5, 3..5, 2..5);
 
     /** [picture] is the name of its file, only for a picture widget. */
     fun item(page: String = "", x: Int = 0, y: Int = 0, picture: String? = null) =
@@ -57,6 +58,7 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
     val at = modifier.then(hold).padding(horizontal = Widgets.side(places))
     if (own == Own.SEARCH) Box(at, Alignment.Center) { SearchPill(Modifier.fillMaxWidth()) { view.openAll(typing = true) } }
     else if (own == Own.PICTURE) PictureWidget(i, i.picture?.let(state.pictures::get), at, live)
+    else if (own == Own.CALENDAR) CalendarWidget(at, live)
     else {
         val report = WeatherBox.report
         if (report == null || !view.weatherOn) return NoWeather(own, act, view, at)
