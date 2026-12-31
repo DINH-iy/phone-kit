@@ -70,7 +70,9 @@ fun CalendarWidget(modifier: Modifier, live: Boolean) {
                     Line(
                         if (narrow) title.substringBefore(' ') else title, 15, 600,
                         (if (live) Modifier.clickable(null, null, onClickLabel = "Open the calendar", role = Role.Button) { open(if (YearMonth.from(today) == month) today else month.atDay(1)) } else Modifier)
-                            .semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 2.dp, vertical = 10.dp),
+                            // As wide as the longest one, so the arrows stay under your finger.
+                            .semantics { liveRegion = LiveRegionMode.Polite }.widthIn(min = (if (narrow) 38.dp else 80.dp) * LocalDensity.current.fontScale)
+                            .padding(horizontal = 2.dp, vertical = 10.dp).wrapContentWidth(),
                     )
                     Press(size, "M9.500 6l6 6l-6 6", "Next month", live) { month = month.plusMonths(1) }
                     Spacer(Modifier.weight(1f))
