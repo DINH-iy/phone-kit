@@ -236,7 +236,7 @@ private class Step(val title: String, val text: String, val button: String? = nu
 
 /** What to do one after the other. At the top is whether it worked: that changes by itself. */
 @Composable
-private fun Steps(title: String, view: CalendarView, mine: (Cal) -> Boolean, steps: List<Step>, trouble: List<String>) = Sheet(title, view) {
+private fun Steps(title: String, view: CalendarView, mine: (Cal) -> Boolean, steps: List<Step>, trouble: List<String>, other: Step? = null) = Sheet(title, view) {
     val kit = LocalKit.current
     val found = CalendarBox.calendars.orEmpty().filter { !it.local && mine(it) }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(10.dp)) {
@@ -266,6 +266,11 @@ private fun Steps(title: String, view: CalendarView, mine: (Cal) -> Boolean, ste
         }
         Words("If it doesn't come", 15, 21, 600, Modifier.padding(8.dp, 10.dp, 8.dp, 0.dp).semantics { heading() })
         for (t in trouble) Words(t, 15, 22, 400, Modifier.padding(horizontal = 8.dp), Color(kit.quiet))
+        if (other?.button != null) {
+            Words(other.title, 15, 21, 600, Modifier.padding(8.dp, 10.dp, 8.dp, 0.dp).semantics { heading() })
+            Words(other.text, 15, 22, 400, Modifier.padding(horizontal = 8.dp), Color(kit.quiet))
+            RoundButton(other.button, other.press, Modifier.fillMaxWidth().height(48.dp), kit.control, kit.text, 15)
+        }
         Spacer(Modifier.height(16.dp))
     }
 }
@@ -304,6 +309,7 @@ fun GoogleSteps(view: CalendarView) {
         ) { c.start(GOOGLE_CALENDAR) },
     ), listOf(
         "The first time can take a few minutes.",
+        "On the page with your accounts, “Automatically sync app data” has to be on.",
         "Keep the Google Calendar app on your phone, also when you don't use it.",
         "A calendar you made yourself: in Google Calendar, Settings, tap that calendar and switch on Sync.",
     ))
@@ -324,7 +330,9 @@ fun OutlookSteps(view: CalendarView) {
         "The first time can take a few minutes.",
         "The account in Outlook has to be Outlook, Exchange or Microsoft 365. With IMAP or POP there is only mail.",
         "Some companies don't allow it for a work account.",
-    ))
+    ), Step("Another way for work or school", "Without the Outlook app: choose Exchange in Android's own list of accounts, and switch on Calendar there.", "Open the list") {
+        c.go(Intent(Settings.ACTION_ADD_ACCOUNT))
+    })
 }
 
 private val COLOURS = listOf(0xFFE8730C, 0xFFD93025, 0xFFD5589B, 0xFF8E5FD6, 0xFF4B78D8, 0xFF2B9CB8, 0xFF2E9A57, 0xFF8A8D91).map { it.toInt() }

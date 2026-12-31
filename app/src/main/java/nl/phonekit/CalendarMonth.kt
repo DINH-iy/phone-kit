@@ -211,13 +211,15 @@ private fun DrawScope.draw(b: Block, top: Float, open: Float, ink: Ink) {
     if (open <= .4f || !b.full) return
     clipRect(b.x, y, b.x + b.wide, y + high) {
         val x = if (b.middle) max(ink.edge, (b.wide - b.text.size.width) / 2) else ink.edge
-        drawText(b.text, Color.White, Offset(b.x + x, y + ink.above), (open - .4f) / .6f * if (b.faint < 1) .6f else 1f)
+        drawText(b.text, if (b.faint < 1) ink.faint else Color.White, Offset(b.x + x, y + ink.above), (open - .4f) / .6f * if (b.faint < 1) .6f else 1f)
     }
 }
 
 /** Words and sizes in a month. */
 private class Ink(private val density: Density, kit: Kit, private val measure: TextMeasurer) {
     private val dp = density.density
+    /** For a name on a pale block. */
+    val faint = Color(kit.text)
     val thin = 4 * dp
     val round = 3.5f * dp
     val edge = 2 * dp

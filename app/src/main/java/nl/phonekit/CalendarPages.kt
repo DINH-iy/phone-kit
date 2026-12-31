@@ -308,7 +308,7 @@ private fun Repeat(view: CalendarView, p: CalendarPage.Edit) {
             val on = r.days.ifEmpty { setOf(d.start.dayOfWeek) }
             val first = if (CalendarBox.choices.sundayFirst) DayOfWeek.SUNDAY else DayOfWeek.MONDAY
             for (w in (0..6L).map(first::plus)) Box(
-                Modifier.weight(1f, false).widthIn(max = 44.dp).aspectRatio(.9f).clip(CircleShape).background(Color(if (w in on) kit.accent else kit.tile))
+                Modifier.weight(1f, false).widthIn(max = 44.dp).aspectRatio(1f).clip(CircleShape).background(Color(if (w in on) kit.accent else kit.tile))
                     .toggleable(w in on, role = Role.Checkbox) { yes -> if (yes) set(r.copy(days = on + w)) else if (on.size > 1) set(r.copy(days = on - w)) }
                     .semantics { contentDescription = w.getDisplayName(Names.FULL, Locale.ENGLISH) },
                 Alignment.Center,
