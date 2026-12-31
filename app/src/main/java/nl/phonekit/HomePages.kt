@@ -94,6 +94,13 @@ fun PageCards(act: HomeActivity, state: HomeState, view: HomeView, places: Place
         view.scope.launch { at.snapTo(i + way.toFloat()) }
     }
 
+    fun makeMain(p: DeskPage) {
+        val old = now
+        val new = old.main(p.id)
+        state.change(new)
+        if (new.items != old.items) view.say("Picture made smaller for the main page") { state.change(old) }
+    }
+
     fun delete(p: DeskPage) {
         val old = now
         if (p.id == old.home) return view.say("This is your main page")
@@ -160,7 +167,7 @@ fun PageCards(act: HomeActivity, state: HomeState, view: HomeView, places: Place
                 ) {
                     val main = p != null && p.id == desk.home
                     if (p != null && mid) Box(
-                        Modifier.align(Alignment.TopCenter).size(48.dp).clickable(role = Role.Button) { state.change(now.copy(home = p.id)) }
+                        Modifier.align(Alignment.TopCenter).size(48.dp).clickable(role = Role.Button) { makeMain(p) }
                             .semantics { contentDescription = "Make this the main page"; selected = main },
                         Alignment.Center,
                     ) { Drawing(HOUSE, Color(if (main) LocalKit.current.theme else 0xFFFFFFFF.toInt()), 1.8f, Modifier.size(28.dp), filled = main) }
@@ -177,7 +184,6 @@ fun PageCards(act: HomeActivity, state: HomeState, view: HomeView, places: Place
         Row(Modifier.offset(10.dp, places.height - 137.dp).width(places.width - 20.dp)) {
             for ((name, drawing, press) in listOf<Triple<String, String, () -> Unit>>(
                 Triple("Wallpaper", WALL) { act.openWallpapers() },
-                Triple("Themes", DROP) { act.openWallpapers() },
                 Triple("Widgets", PARTS) { pick(Pick.WIDGETS) },
                 Triple("Apps", Pane.APPS.drawing) { pick(Pick.APPS) },
                 Triple("Settings", KNOBS) { act.openSettings() },
@@ -227,7 +233,6 @@ private fun Card(
 
 private const val HOUSE = "M4.5 11.2L12 4.5l7.5 6.7v6.3a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2z"
 private const val BIN = "M4.5 6.5h15M9.5 6.5V4.5h5v2M6.5 6.5l.9 12a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12M10.5 11v4.5M13.5 11v4.5"
-private const val WALL = "M4 6.500A2.500 2.500 0 0 1 6.500 4h11A2.500 2.500 0 0 1 20 6.500v11a2.500 2.500 0 0 1-2.500 2.500h-11A2.500 2.500 0 0 1 4 17.500zM4.500 17l5-5 3.500 3.500 2-2 4.500 4.500M15.500 8.500h.01"
-private const val DROP = "M12 3.500c4 4.700 6.200 7.600 6.200 10.600a6.200 6.200 0 0 1-12.400 0c0-3 2.200-5.900 6.200-10.600zM9 14.500a3 3 0 0 0 3 3"
+const val WALL = "M4 6.500A2.500 2.500 0 0 1 6.500 4h11A2.500 2.500 0 0 1 20 6.500v11a2.500 2.500 0 0 1-2.500 2.500h-11A2.500 2.500 0 0 1 4 17.500zM4.500 17l5-5 3.500 3.500 2-2 4.500 4.500M15.500 8.500h.01"
 private const val PARTS = "M4.500 4.500h6v6h-6zM4.500 13.500h6v6h-6zM13.500 13.500h6v6h-6zM16.500 4v7M13 7.500h7"
 private const val KNOBS = "M4 8h8.800M17.600 8H20M15.200 5.600a2.400 2.400 0 1 0 0 4.800a2.400 2.400 0 0 0 0-4.800zM4 16h2.400M11.200 16H20M8.800 13.600a2.400 2.400 0 1 0 0 4.800a2.400 2.400 0 0 0 0-4.800z"
