@@ -7,11 +7,11 @@ Last updated: 31 December 2026, 23:45
 
 ## 1. Being worked on now
 
-Nothing at the moment.
+- [ ] **Separate app sound without the PC**: Phone Kit starts it itself, through Android's own wireless debugging.
 
 ## 2. Ready
 
-In `main`, not on the Pixel yet (it was unplugged):
+On the Pixel since 31 December 2026, 23:51:
 
 - [x] **New app icon**: purple, with a white phone and blocks on its screen.
 
