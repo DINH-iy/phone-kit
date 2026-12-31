@@ -17,6 +17,10 @@ object HomeFront {
     var light = false
         set(value) = change(field != value) { field = value }
 
+    /** True while the wallpaper is blurred. The bottom lines then leave one of Android's blurs for that. */
+    var blurred = false
+        set(value) = change(field != value) { field = value }
+
     /** True while our window holds Google's bar and keeps it hidden. */
     var barGone = false
         set(value) = change(field != value) { field = value }

@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
  * [layer] 0 at the bottom to 2 on top: two wipe out the button and the last one softens the edge.
  *
  * Android draws at most 10 blurs for all normal apps on the screen together. These use 9, or 10 when there is
- * more than one keyboard.
+ * more than one keyboard. While our own home screen blurs the wallpaper too, they use 7 or 8.
  */
 class CoverView(context: Context, private val layer: Int) : SurfaceView(context) {
     init {
@@ -29,18 +29,18 @@ class CoverView(context: Context, private val layer: Int) : SurfaceView(context)
 
     /**
      * [margin] is the space Google keeps free at both ends of its bar, in pixels. [sliding] makes the spots reach the
-     * edge of the screen, because in a full screen app Google's buttons slide in from there.
+     * edge of the screen, because in a full screen app Google's buttons slide in from there. With [fewer] the top layer
+     * is one long spot over all buttons. That can only be seen on a background with a pattern, and there is none: on our
+     * own home screen Google's buttons are only there below a keyboard.
      */
-    fun place(margin: Int, edge: Edge, keyboards: Boolean, sliding: Boolean) {
+    fun place(margin: Int, edge: Edge, keyboards: Boolean, sliding: Boolean, fewer: Boolean) {
         val dp = resources.displayMetrics.density
         val upright = edge != Edge.BOTTOM
         val length = if (upright) height else width
         val middle = (if (upright) width else height) / 2f
         val half = HALF * dp
-        fun spot(at: Float, corner: Float, blur: Float = BLUR[layer]): RoundedRectBlurRegion {
-            val x = if (upright) middle else at
-            val y = if (upright) at else middle
-            val area = RectF(x - half, y - half, x + half, y + half)
+        fun spot(at: Float, corner: Float, blur: Float = BLUR[layer], to: Float = at): RoundedRectBlurRegion {
+            val area = if (upright) RectF(middle - half, at - half, middle + half, to + half) else RectF(at - half, middle - half, to + half, middle + half)
             // The rounded corners fall just off the screen.
             if (sliding) when (edge) {
                 Edge.BOTTOM -> area.bottom = height + corner
@@ -57,7 +57,9 @@ class CoverView(context: Context, private val layer: Int) : SurfaceView(context)
         val start = (margin + free * .1f).toInt() + ((free * .8f).toInt() - home - 2 * side - 4 * gap) / 2
         val first = start + side / 2f
         val step = side / 2f + 2 * gap + home / 2f
-        val spots = mutableListOf<BlurRegion>(spot(first, CORNER * dp), spot(first + step, half), spot(first + 2 * step, CORNER * dp))
+        val last = first + 2 * step
+        val spots = if (fewer && layer == LAYERS - 1) mutableListOf<BlurRegion>(spot(first, CORNER * dp, to = last))
+        else mutableListOf<BlurRegion>(spot(first, CORNER * dp), spot(first + step, half), spot(last, CORNER * dp))
         // With more than one keyboard there is an extra button next to Back while you type, to switch between
         // them. Android doesn't tell an overlay when you type, so then that spot is always covered.
         if (keyboards && layer == LAYERS - 1) {

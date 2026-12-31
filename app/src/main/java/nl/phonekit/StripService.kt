@@ -397,7 +397,7 @@ class StripService : AccessibilityService() {
         }
         // On our own home screen there is only something to cover while that bar comes or goes.
         val cover = now == Mode.SHOWN && (bar || peeking || home && HomeFront.barFading) || barMoves
-        strip.cover(on = cover, sliding = peeking || barMoves)
+        strip.cover(on = cover, sliding = peeking || barMoves, fewer = home && HomeFront.blurred)
         strip.visibility = if (now == Mode.GONE) View.GONE else View.VISIBLE
         if (now != Mode.SHOWN) glow.visibility = View.INVISIBLE
         // It has to stay while the finger is down, or Android ends the swipe.

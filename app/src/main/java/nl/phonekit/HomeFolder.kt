@@ -283,6 +283,7 @@ private class BlurView(c: Context) : SurfaceView(c) {
     fun show(strength: Float) {
         if (strength == this.strength) return
         this.strength = strength
+        HomeFront.blurred = strength > 0f
         val all = RectF(0f, 0f, width.toFloat(), height.toFloat())
         setBlurRegions(if (strength == 0f) emptyList() else listOf(RoundedRectBlurRegion(all, FloatArray(8), strength, RADIUS)))
     }

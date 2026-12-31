@@ -121,22 +121,24 @@ class StripView(
 
     private var covering = false
     private var sliding = false
+    private var fewer = false
 
     /**
      * Android works out the blur at every frame, even in a window that is fully transparent. So the covers are only
      * [on] while the strip can be seen and there is something to cover. [sliding] is for when Google's buttons can
-     * slide in or out.
+     * slide in or out. [fewer] leaves a blur for our own home screen.
      */
-    fun cover(on: Boolean, sliding: Boolean) {
-        if (on == covering && sliding == this.sliding) return
+    fun cover(on: Boolean, sliding: Boolean, fewer: Boolean) {
+        if (on == covering && sliding == this.sliding && fewer == this.fewer) return
         covering = on
         this.sliding = sliding
+        this.fewer = fewer
         placeCovers()
         if (!clear) invalidate()
     }
 
     private fun placeCovers() = covers.forEach {
-        if (covering) it.place(googleMargin, edge, keyboards, sliding) else it.setBlurRegions(emptyList())
+        if (covering) it.place(googleMargin, edge, keyboards, sliding, fewer) else it.setBlurRegions(emptyList())
     }
 
     override fun onDraw(canvas: Canvas) {
