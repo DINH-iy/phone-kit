@@ -1,6 +1,6 @@
 # Phone Kit: open points
 
-Last updated: 29 December 2026, 20:10
+Last updated: 31 December 2026, 17:00
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -9,6 +9,14 @@ Last updated: 29 December 2026, 20:10
 
 - [ ] **Picture widget** from 1x1 to 5x5 that shows one still picture. It is built on the branch `picture-widget` and is not on the Pixel yet.
   Seen working on the test phone: adding, choosing another picture, 1x1, removing. Still to test: 5x5 and the limit of 3 rows on the main page, moving, removing a page, restarting, a broken file, the page editor, smooth swiping, dark, large text and TalkBack.
+
+Ready since 31 December 2026, but **not on the Pixel yet** (it wasn't connected). Everything below works on the test phone:
+
+- [x] **Weather screen** in the style of the S22: tap the weather on the home screen. Hours, rain, 7 days, air, wind, sun, moon, rain radar, pollen, and other places in the menu. Without the videos.
+- [x] **Side panel**: away in full screen, always on the same long side of the phone, and it only opens when you really pull it. A tap no longer opens it. Hold the bar for almost a second to move it.
+- [x] **All apps**: two rows on top, first the 5 apps you opened last, then the 5 you use most.
+- [x] **Searching on the home screen**: the background stays blurred.
+- [x] **Clear all** fades in and out together with Google's own buttons.
 
 On the Pixel since 29 December 2026, 20:00:
 
@@ -27,10 +35,13 @@ On the Pixel since 29 December 2026, 20:00:
 
 These were only tested on the test phone on the computer.
 
+- [ ] **The weather screen**: is everything readable and smooth, and does it open quickly?
+- [ ] **The side panel**: is the pull right now, or still too easy or too hard?
+- [ ] **Swiping between pages in Firefox** with an add-on. Phone Kit can't do this itself.
 - [ ] **The compass**: next to another compass, away from magnets and with the case off. Before, the Pixel measured a field of about 90 while it should be about 49 here, so there was a magnet or metal close by.
 - [ ] **The torch levels and SOS** with the real light.
 - [ ] **The new home screen** in daily use: widgets, folders, moving apps.
-- [ ] **Clear all** next to Google's two buttons: is it really the same now?
+- [ ] **Clear all** next to Google's two buttons: does it look the same, and does it come and go with them?
 - [ ] **A picture in WhatsApp** to full screen and back.
 - [ ] **The camera from the lock screen.**
 - [ ] **Open on connect** with a real car and a real Bluetooth device.
@@ -46,6 +57,7 @@ These were only tested on the test phone on the computer.
 
 These can't be solved, only made less visible.
 
+- **Swiping to the next page in Firefox.** Android lets an app go back in another app, but not forward. An add-on inside Firefox can do both.
 - **Faint spots where Google's buttons are.** An app may not remove those buttons, only cover them.
 - **Swiping down from the top in a full screen app** shows Google's own buttons for about 2 seconds.
 - **Recent apps with the phone sideways** show Google's buttons as long as Google's home screen is the home app. With Phone Kit as the home app they stay hidden.

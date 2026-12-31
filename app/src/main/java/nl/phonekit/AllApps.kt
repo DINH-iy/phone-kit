@@ -49,8 +49,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 /**
- * Every app on the phone, by name, below two rows with the ones you use. Swipe up to open it, pull it down to close it. It is made once, a moment after the
- * home screen, so it opens smoothly. While it is away it isn't on the screen and costs nothing.
+ * Every app on the phone, by name, below two rows with the ones you use. Swipe up to open it, pull it down to close it.
+ * It is made once, a moment after the home screen, so it opens smoothly. While it is away it isn't on the screen and
+ * costs nothing.
  */
 @Composable
 fun AllApps(state: HomeState, view: HomeView, hand: HomeHand, places: Places, start: (HomeApp, Rect) -> Unit) {

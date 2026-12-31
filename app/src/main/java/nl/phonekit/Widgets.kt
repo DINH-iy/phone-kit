@@ -147,7 +147,7 @@ object Widgets {
     // ---- Size ----
 
     /** A widget stays as far from the edge of its place as an icon does. */
-    fun side(p: Places): Dp = (p.column - HomeState.ICON.dp) / 2
+    fun side(p: Places): Dp = ((p.column - HomeState.ICON.dp) / 2).coerceAtLeast(0.dp)
     fun width(p: Places, columns: Int): Dp = p.column * columns - side(p) * 2
     fun height(p: Places, rows: Int): Dp = Places.CELL + p.row * (rows - 1)
 
