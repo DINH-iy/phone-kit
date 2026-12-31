@@ -68,7 +68,9 @@ object WeatherTalk {
     /** What happens in these hours, which are the [rest] of this [part] of the day. */
     private fun line(rest: List<Hour>, part: String, clock24: Boolean): String {
         val wet = rest.filter(::isWet)
-        val dry = mostly(rest - wet.toSet())?.takeIf { it !in WET } ?: Sky.CLOUDY
+        // By day only what it is like while it is light, so it says the same as the drawing next to it.
+        val calmer = rest - wet.toSet()
+        val dry = mostly(calmer.filter { part == "day" && it.light }.ifEmpty { calmer })?.takeIf { it !in WET } ?: Sky.CLOUDY
         val calm = if (dry == Sky.CLEAR && part == "day" && rest.any { it.light }) "sunny" else dry.label
         val what = if (isSnow(wet)) "snow" else "rain"
         val from = rest.indexOfFirst(::isWet)

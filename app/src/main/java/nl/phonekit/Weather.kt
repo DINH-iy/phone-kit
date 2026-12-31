@@ -90,7 +90,9 @@ data class Report(
     /** Yesterday, today and the six days after it. */
     fun week(today: LocalDate) = days.filter { it.date >= today.minusDays(1) && it.date < today.plusDays(7) }
     fun hoursOf(date: LocalDate) = hours.filter { it.time.toLocalDate() == date }
-    fun nextDays(n: Int) = localTime().toLocalDate().let { d -> days.filter { it.date > d }.take(n) }
+    /** With the weather as it mostly is while it is light, as on the weather screen. The service itself gives the worst of the day and the night. */
+    fun nextDays(n: Int) = localTime().toLocalDate().let { t -> days.filter { it.date > t }.take(n) }
+        .map { d -> d.copy(sky = WeatherTalk.mostly(hoursOf(d.date).filter { it.light }) ?: d.sky) }
 }
 
 /**
