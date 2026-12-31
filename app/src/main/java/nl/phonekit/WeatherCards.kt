@@ -16,9 +16,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,7 +43,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,6 +59,7 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** White words. The quiet ones are a bit see-through. */
@@ -68,6 +71,10 @@ fun Say(
     TextStyle(if (quiet) QUIET else Color.White, size.sp, FontWeight(weight), fontFamily = figtree, lineHeight = (size * 1.3f).sp, textAlign = align),
     overflow = TextOverflow.Ellipsis, maxLines = lines,
 )
+
+/** How much bigger the words on the cards are than normal. Android makes big words grow less than small ones. */
+@Composable
+private fun bigger() = with(LocalDensity.current) { 13.sp.toDp() / 13.dp }.coerceAtLeast(1f)
 
 private val QUIET = Color(0xC2FFFFFF)
 private val LINE = Color(0x2EFFFFFF)
@@ -87,6 +94,10 @@ fun WeatherCards(r: Report, t: LocalDateTime, air: Air?, rain: android.graphics.
     if (r.hours.any { it.rain != null }) RainCard(r, t, clock24)
     val tips = remember(r, t, clock24) { WeatherTalk.tips(r, clock24) }
     if (tips.isNotEmpty()) TipsCard(tips)
+    // The rest is below the screen, so it can wait until the screen is there.
+    var rest by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(350); rest = true }
+    if (!rest) return@Column
     DaysCard(r, t)
     air?.quality?.let { AirCard(it) }
     Tiles(r.current())
@@ -109,7 +120,7 @@ private class Slot(val time: LocalDateTime, val hour: Hour?, val up: Boolean = f
 
 @Composable
 private fun HoursCard(r: Report, t: LocalDateTime, clock24: Boolean) = Block {
-    val big = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val big = bigger()
     val wide = 54.dp * big
     val slots = remember(r, t) {
         val hours = r.nextHours(24)
@@ -172,10 +183,10 @@ private fun Degrees(slots: List<Slot>, wide: Dp) = Canvas(Modifier.width(wide * 
 
 @Composable
 private fun RainCard(r: Report, t: LocalDateTime, clock24: Boolean) = Block {
-    val big = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val big = bigger()
     val high = 80.dp
     Row(Modifier.padding(top = 21.dp, bottom = 20.dp)) {
-        Column(Modifier.width(34.dp).clearAndSetSemantics { }, horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.width(34.dp * big.coerceAtMost(1.4f)).clearAndSetSemantics { }, horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(16.dp * big + 8.dp))
             Column(Modifier.height(high), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(6.dp))
@@ -258,9 +269,9 @@ private fun Labelled(mark: String, text: String) = Row(verticalAlignment = Align
 
 @Composable
 private fun DaysCard(r: Report, t: LocalDateTime) = Block {
-    BoxWithConstraints(Modifier.padding(25.dp, 12.dp, 24.dp, 12.dp)) {
-        val big = LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val long = maxWidth / big >= 330.dp
+    val big = bigger()
+    BoxWithConstraints(Modifier.padding(horizontal = if (big > 1.3f) 16.dp else 25.dp, vertical = 12.dp)) {
+        val long = maxWidth / big >= 285.dp
         Column {
             val today = t.toLocalDate()
             for (d in r.days.filter { it.date >= today.minusDays(1) && it.date < today.plusDays(7) }) {
@@ -284,11 +295,11 @@ private fun DayLine(d: Day, name: String, day: Sky, night: Sky, past: Boolean, b
     Row(Modifier.fillMaxWidth().heightIn(min = if (past) 38.dp else 48.dp).clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
         Say(name, 15.5f, 600, Modifier.weight(1f), quiet = past, lines = 1)
         if (!past) {
-            Row(Modifier.width(50.dp * big), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.width(47.dp * big), verticalAlignment = Alignment.CenterVertically) {
                 d.rain?.let { Drop(it, 11.5.dp); Say("$it%", 12f, 400, Modifier.padding(start = 2.dp), quiet = true, lines = 1) }
             }
-            day.Small(true, 26.dp, Modifier.padding(start = 6.dp))
-            night.Small(false, 26.dp, Modifier.padding(start = 14.dp, end = 4.dp))
+            day.Small(true, 26.dp, Modifier.padding(start = if (big > 1.3f) 0.dp else 9.dp))
+            night.Small(false, 26.dp, Modifier.padding(start = if (big > 1.3f) 6.dp else 14.dp, end = 4.dp))
         }
         Say("${d.high}°", 15.5f, 600, Modifier.widthIn(min = 34.dp * big), past, TextAlign.End, 1)
         Say("${d.low}°", 15.5f, 600, Modifier.widthIn(min = 25.dp * big).padding(start = 5.dp), past, TextAlign.End, 1)

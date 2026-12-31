@@ -48,12 +48,12 @@ object WeatherTalk {
         if (rest.isEmpty()) return ""
         val wet = rest.filter(::isWet)
         val dry = mostly(rest - wet.toSet())?.takeIf { it !in WET } ?: Sky.CLOUDY
-        val what = if (wet.count { it.sky == Sky.SNOW } * 2 > wet.size) "snow" else "rain"
+        val what = if (isSnow(wet)) "snow" else "rain"
         val from = rest.indexOfFirst(::isWet)
         val until = rest.indexOfLast(::isWet) + 1
         val text = when {
             wet.isEmpty() -> if (rest.maxOf { it.chance ?: 0 } >= MAYBE) "${dry.label} with a chance of rain" else dry.label
-            wet.size * 4 >= rest.size * 3 -> "$what most of the ${if (evening) "night" else "day"}"
+            wet.size * 4 >= rest.size * 3 -> "$what most of the ${if (evening) "night" else if (t.hour >= 15) "evening" else "day"}"
             wet.size * 2 <= until - from || from == 0 && until == rest.size -> "${dry.label} with $what now and then"
             from == 0 -> "$what until about ${rest[until].time.clock(clock24)}, then ${dry.label}"
             else -> "${dry.label}, $what from about ${rest[from].time.clock(clock24)}"
@@ -90,17 +90,18 @@ object WeatherTalk {
             return if ((maybe.chance ?: 0) >= MAYBE) Tip(Marks.UMBRELLA, "Umbrella, just in case", "Chance of rain ${at(maybe)}", "${maybe.chance}%")
             else Tip(Marks.UMBRELLA, "No umbrella needed", "Dry for the next 12 hours", "0 mm")
         }
-        val snow = wet.count { it.sky == Sky.SNOW } * 2 > wet.size
+        val snow = isSnow(wet)
         val what = if (snow) "Snow" else "Rain"
         val dry = soon.indexOfFirst { !isWet(it) }
+        val all = wet.sumOf { it.rain ?: 0.0 }
         return Tip(
-            Marks.UMBRELLA, if (snow) "Snow is coming" else "Take an umbrella",
+            Marks.UMBRELLA, if (all < .5) "Just a little ${what.lowercase()}" else if (snow) "Snow is coming" else "Take an umbrella",
             when (dry) {
                 -1 -> "$what for the next 12 hours"
                 0 -> "$what likely ${at(wet[0])}"
                 else -> "$what until about ${soon[dry].time.clock(clock24)}"
             },
-            wet.sumOf { it.rain ?: 0.0 }.let { if (it < 1) "${millimetres(it)} mm" else "${it.roundToInt()} mm" },
+            if (all < 1) "${millimetres(all)} mm" else "${all.roundToInt()} mm",
         )
     }
 
@@ -176,7 +177,9 @@ object WeatherTalk {
 
     fun millimetres(rain: Double): String = String.format(Locale.ENGLISH, if (rain > 0 && rain < .1) "%.2f" else "%.1f", rain)
 
-    fun isWet(h: Hour) = if (h.rain != null) h.rain >= .1 else (h.chance ?: 0) >= 50
+    private fun isWet(h: Hour) = if (h.rain != null) h.rain >= .1 else (h.chance ?: 0) >= 50
+    /** Most of it. Rain that freezes is still rain. */
+    private fun isSnow(wet: List<Hour>) = wet.count { it.sky == Sky.SNOW || it.degrees < 0 && it.code !in ICE } * 2 > wet.size
 
     /** From this many hours [ago] until this many [ahead]. */
     private fun hours(r: Report, ago: Long, ahead: Long): List<Hour> {

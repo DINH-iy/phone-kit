@@ -48,8 +48,8 @@ object WeatherKept {
         f.startWrite().let { out -> out.write(all.toString().toByteArray()); f.finishWrite(out) }
     }
 
+    /** Forgets all weather. The places you added stay. */
     fun forget(c: Context) {
-        list(c).delete()
         folder(c).deleteRecursively()
     }
 

@@ -91,6 +91,7 @@ class WeatherActivity : ComponentActivity() {
     /** Tapped again on the home screen, and that shows the weather of here. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        view.opened++
         view.show(null)
     }
 
@@ -136,6 +137,8 @@ class WeatherView(private val c: Context, private val scope: CoroutineScope) {
     var time by mutableLongStateOf(0L)
         private set
     var over by mutableStateOf(Over.NOTHING)
+    /** Goes up each time you come from the home screen: then it starts at the top. */
+    var opened by mutableIntStateOf(0)
     private var job: Job? = null
     private var spotsAsked = 0L
 
@@ -253,20 +256,16 @@ private fun WeatherScreen(view: WeatherView) {
         if (view.over == Over.MANAGE) return@BoxWithConstraints ManagePlaces(view)
         val menu = min(353f, maxWidth.value * .86f).dp
         val hidden = if (view.over == Over.MENU) Modifier.clearAndSetSemantics { } else Modifier
-        // Our own lines at the bottom are thin, so the weather goes on until just above them.
-        val lines = HomeFront.changed != null
-        val under = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().let { if (lines) it.coerceAtMost(20.dp) else it }
         Column(
             Modifier.widthIn(max = 600.dp).fillMaxSize().graphicsLayer { translationX = slide.value * menu.toPx() }
-                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(bottom = under).then(hidden),
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).then(hidden),
         ) {
             Row(Modifier.fillMaxWidth().padding(13.dp, 22.dp, 18.dp, 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Press(Marks.MENU, "Places") { view.openMenu() }
                 Say(r?.place ?: view.spot?.name.orEmpty(), 22f, 600, Modifier.weight(1f).padding(start = 12.dp, end = 8.dp).semantics { heading() }, lines = 1)
                 if (view.spot == null) Pin(shadow = false, modifier = Modifier.semantics { contentDescription = "Where you are" })
             }
-            if (r != null && now != null) key(view.spot?.id) { Weather(view, r, now) } else NoWeatherYet(view)
+            if (r != null && now != null) key(view.spot?.id, view.opened) { Weather(view, r, now) } else NoWeatherYet(view)
         }
         if (slide.value > 0f || view.over == Over.MENU) PlacesMenu(view, menu, slide)
     }
