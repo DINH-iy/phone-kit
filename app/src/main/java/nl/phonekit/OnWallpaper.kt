@@ -1,7 +1,13 @@
 package nl.phonekit
 
+import android.animation.ValueAnimator
 import android.graphics.Matrix
 import android.graphics.Paint
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,11 +17,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,12 +34,15 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -39,6 +50,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
+import kotlin.math.ceil
 
 /** Colours from the design that only the home screen uses, next to the ones in [Kit]. */
 val Kit.field get() = Color(if (dark) 0xED1E1E1E else 0xF2F3F3F3)
@@ -146,17 +159,47 @@ fun PageDot(here: Boolean) = Shapes(dot, 12f, Color.White.copy(alpha = if (here)
 
 private val dot = listOf(Stroke("M2.500 6a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0 -7 0z"))
 
+/** For the button that asks for new weather. */
+class Renewing(val busy: Boolean, val press: () -> Unit)
+
+/** It turns as long as it is being asked. It looks as big as its [modifier] says, but there is more room around it to touch. */
+@Composable
+private fun RenewButton(renew: Renewing, colour: Color, shadow: Boolean, modifier: Modifier) {
+    val turn = remember { Animatable(0f) }
+    LaunchedEffect(renew.busy) {
+        if (!ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
+        if (renew.busy) while (true) turn.animateTo(turn.value + 360, tween(900, easing = LinearEasing))
+        // The round that it was in is finished.
+        turn.animateTo(ceil(turn.value / 360) * 360, tween(500, easing = LinearOutSlowInEasing))
+        turn.snapTo(0f)
+    }
+    Box(modifier, Alignment.Center) {
+        Box(
+            Modifier.requiredSize(44.dp).clickable(null, null, role = Role.Button, onClick = renew.press)
+                .semantics { contentDescription = "Update the weather" },
+            Alignment.Center,
+        ) {
+            // Without animations it gets faint instead.
+            val faint = renew.busy && !ValueAnimator.areAnimatorsEnabled()
+            Shapes(RENEW, 24f, colour, colour, shadow, Modifier.size(19.dp).graphicsLayer { rotationZ = turn.value; alpha = if (faint) .4f else 1f })
+        }
+    }
+}
+
+private val RENEW = listOf(Stroke(Marks.RENEW, 2.2f))
+
 /** The small weather, with this many of the coming [days]. */
 @Composable
-fun WeatherNow(r: Report, days: Int) {
+fun WeatherNow(r: Report, days: Int, renew: Renewing) {
     val now = r.current()
     val moon = Color(LocalKit.current.theme)
-    Column(Modifier.clearAndSetSemantics { }, Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-            Pin(Modifier)
-            WallWords(r.place, 16, 20, 500)
-        }
+    Column(Modifier, Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Pin(Modifier)
+            WallWords(r.place, 16, 20, 500, Modifier.weight(1f, fill = false).padding(horizontal = 5.dp).clearAndSetSemantics { })
+            RenewButton(renew, Color.White, true, Modifier.size(24.dp, 20.dp))
+        }
+        Row(Modifier.clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
             SkyDrawing(now.sky, now.light, Color.White, moon, 44.dp, true)
             WallWords("${now.degrees}°", 42, 46, 400, Modifier.padding(start = 10.dp, end = if (days > 0) 18.dp else 0.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -171,9 +214,9 @@ fun WeatherNow(r: Report, days: Int) {
     }
 }
 
-/** The big weather: now, the next hours and the coming days, as much as there is room for. */
+/** The big weather: now, the next hours and the coming days, as much as there is room for. A tap on a day goes to [open]. */
 @Composable
-fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier) {
+fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier, renew: Renewing? = null, open: ((LocalDate) -> Unit)? = null) {
     val kit = LocalKit.current
     val now = r.current()
     val moon = Color(kit.theme)
@@ -187,7 +230,8 @@ fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier) {
         val today = r.today()
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
         val spoken = "${r.place}, ${now.degrees} degrees, ${now.sky.label}" + today?.let { ", high ${it.high}, low ${it.low}" }.orEmpty()
-        Row(Modifier.clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
             SkyDrawing(now.sky, now.light, kit.cloud, moon, 38.dp, false)
             Words("${now.degrees}°", 32, 38, 400, Modifier.padding(start = 10.dp))
             Spacer(Modifier.weight(1f))
@@ -195,6 +239,8 @@ fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier) {
                 Words(r.place, 14, 18, 600)
                 today?.let { Words("${it.high}° / ${it.low}°", 13, 18, 400, color = quiet) }
             }
+        }
+        if (renew != null) RenewButton(renew, quiet, false, Modifier.padding(start = 10.dp).size(24.dp, 38.dp))
         }
         if (left >= HOURS * text) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             r.nextHours(hours).forEach { h ->
@@ -209,7 +255,12 @@ fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier) {
                 }
             }
         }
-        if (days > 0) Column(Modifier.weight(1f), Arrangement.SpaceEvenly) { r.nextDays(days).forEach { DayRow(it) } }
+        if (days > 0) Column(Modifier.weight(1f)) {
+            r.nextDays(days).forEach { d ->
+                val known = remember(r, d) { r.hoursOf(d.date).isNotEmpty() }
+                DayRow(d, Modifier.weight(1f), if (known && open != null) ({ open(d.date) }) else null)
+            }
+        }
         }
     }
 }
@@ -218,11 +269,13 @@ fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier) {
 private val HOURS = 58.dp
 
 @Composable
-private fun DayRow(d: Day) {
+private fun DayRow(d: Day, modifier: Modifier, press: (() -> Unit)?) {
     val kit = LocalKit.current
     val quiet = Color(kit.quiet)
     val spoken = "${d.date.long()}, ${d.sky.label}, high ${d.high}, low ${d.low}" + d.rain?.let { ", $it percent chance of rain" }.orEmpty()
-    Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
+    val tap = if (press == null) Modifier else Modifier.clickable(null, null, onClickLabel = "Open this day", role = Role.Button, onClick = press)
+    Box(modifier.fillMaxWidth().then(tap).semantics { contentDescription = spoken }, Alignment.Center) {
+    Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
         Words(d.date.long(), 14, 24, 600, Modifier.weight(1f))
         if (d.rain != null) {
             Drawing(Marks.DROP, quiet, 2f, Modifier.size(13.dp))
@@ -231,5 +284,6 @@ private fun DayRow(d: Day) {
         SkyDrawing(d.sky, true, kit.cloud, Color(kit.theme), 24.dp, false, Modifier.padding(start = 14.dp))
         Words("${d.high}°", 14, 18, 600, Modifier.widthIn(min = 42.dp), align = TextAlign.End)
         Words("${d.low}°", 14, 18, 400, Modifier.widthIn(min = 38.dp), quiet, TextAlign.End)
+    }
     }
 }

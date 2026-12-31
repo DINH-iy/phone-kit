@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -39,12 +40,14 @@ object Marks {
     const val ARROW = "M12 20V4M6 10l6-6l6 6"
     const val MENU = "M3 5h18M3 12h18M3 19h18"
     const val BACK = "M20 12H4M11 5l-7 7l7 7"
+    const val RENEW = "M19.500 12a7.500 7.500 0 1 1-2.200-5.300M19.800 3.200v4.300h-4.300"
     const val CLOSE = "M6 6l12 12M18 6L6 18"
     const val HANDLE = "M5 9h14M5 15h14"
 }
 
 val SUN = Color(0xFFFFCB3D)
 private val MOON = Color(0xFFE6EDF8)
+val MOONLIGHT = Color(0xFFF1EDE2)
 
 /** The weather as on the home screen, in the colours of this screen. */
 @Composable
@@ -99,8 +102,10 @@ fun Sun(modifier: Modifier) = Canvas(modifier) {
 
 /** The moon as it looks at this [phase], see [Moon.phase]. In the [south] of the world it stands the other way around. */
 @Composable
-fun MoonDrawing(phase: Double, south: Boolean, modifier: Modifier) = Canvas(modifier) {
-    val r = size.minDimension / 2
+fun MoonDrawing(phase: Double, south: Boolean, modifier: Modifier) = Canvas(modifier) { moon(phase, south, center, size.minDimension / 2) }
+
+/** The same with its middle at [at] and a radius of [r]. */
+fun DrawScope.moon(phase: Double, south: Boolean, at: Offset, r: Float) {
     val growing = phase < 180
     val inner = cos(Math.toRadians(phase)).toFloat()
     val side = if (growing != south) 1 else -1
@@ -109,16 +114,16 @@ fun MoonDrawing(phase: Double, south: Boolean, modifier: Modifier) = Canvas(modi
     val steps = 48
     fun point(i: Int, wide: Float) {
         val y = r * (2f * i / steps - 1)
-        val x = center.x + side * wide * sqrt(r * r - y * y)
-        if (lit.isEmpty) lit.moveTo(x, center.y + y) else lit.lineTo(x, center.y + y)
+        val x = at.x + side * wide * sqrt(r * r - y * y)
+        if (lit.isEmpty) lit.moveTo(x, at.y + y) else lit.lineTo(x, at.y + y)
     }
     for (i in 0..steps) point(i, 1f)
     for (i in steps downTo 0) point(i, inner)
-    drawCircle(Color(0x40D7E4F5), r)
-    for ((x, y, s) in SPOTS) drawCircle(Color(0x18243B5C), r * s, center + Offset(x * r, y * r))
+    drawCircle(Color(0x40D7E4F5), r, at)
+    for ((x, y, s) in SPOTS) drawCircle(Color(0x18243B5C), r * s, at + Offset(x * r, y * r))
     clipPath(lit) {
-        drawCircle(Color(0xFFF1EDE2), r)
-        for ((x, y, s) in SPOTS) drawCircle(Color(0xFFD5CFC2), r * s, center + Offset(x * r, y * r))
+        drawCircle(MOONLIGHT, r, at)
+        for ((x, y, s) in SPOTS) drawCircle(Color(0xFFD5CFC2), r * s, at + Offset(x * r, y * r))
     }
 }
 

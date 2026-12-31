@@ -64,8 +64,11 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
         val here = remember { arrayOf(Rect.Zero) }
         val tap = at.onGloballyPositioned { here[0] = it.boundsInWindow() }
             .clickable(null, null, onClickLabel = "Open the weather", role = Role.Button) { WeatherActivity.open(screen, here[0]) }
+        val renew = Renewing(view.asking) { if (live) view.newWeather(act) }
         key(view.quarter) {
-            if (own == Own.FORECAST) WeatherCard(report, view.clock24, tap.clip(CARD).background(LocalKit.current.field))
+            if (own == Own.FORECAST) WeatherCard(
+                report, view.clock24, tap.clip(CARD).background(LocalKit.current.field), renew,
+            ) { WeatherActivity.open(screen, here[0], it) }
             else BoxWithConstraints(
                 tap.semantics { contentDescription = "Weather, ${report.place}, ${report.current().degrees} degrees" }, Alignment.Center,
             ) {
@@ -75,7 +78,7 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
                 // Big letters only as far as they fit in the height. They also leave room for fewer days.
                 val text = min(now.fontScale, (maxHeight / by - 8.dp) / 66.dp)
                 val days = ((maxWidth / by - 145.dp * text) / (42.dp * text)).toInt().coerceIn(0, 3)
-                CompositionLocalProvider(LocalDensity provides Density(now.density * by, text)) { WeatherNow(report, days) }
+                CompositionLocalProvider(LocalDensity provides Density(now.density * by, text)) { WeatherNow(report, days, renew) }
             }
         }
     }
@@ -90,6 +93,7 @@ private fun NoWeather(own: Own, act: HomeActivity, view: HomeView, modifier: Mod
     val (words, press) = when {
         !view.weatherOn -> "Weather is off" to act::openSettings
         !view.weatherAllowed -> "Tap to allow location for weather" to ask
+        WeatherBox.failed -> "No weather yet. Tap to try again" to { view.newWeather(act) }
         else -> "No weather yet" to null
     }
     val tap = if (press == null) Modifier else Modifier.clickable(null, null, role = Role.Button) { press() }

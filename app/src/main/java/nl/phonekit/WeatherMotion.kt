@@ -1,11 +1,11 @@
 package nl.phonekit
 
 import android.animation.ValueAnimator
+import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -19,14 +19,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.sin
@@ -36,10 +38,14 @@ import kotlinx.coroutines.delay
 // Everything that moves on the weather screen. With animations removed in Android's settings it all stands still.
 
 /** Fast at first, and then it settles. */
-private val SETTLE = CubicBezierEasing(.2f, .7f, .2f, 1f)
+val SETTLE = CubicBezierEasing(.2f, .7f, .2f, 1f)
 
-/** Goes from 0 to 1 once, when it first comes on the screen. The lower on the screen, the later it starts. */
+/**
+ * Goes from 0 to 1 once, when it first comes on the screen. When the page opens it starts later the lower it is on the
+ * screen. What you scroll to starts at once.
+ */
 class Entrance(private val time: Int) {
+    private val born = SystemClock.uptimeMillis()
     private val go = Animatable(0f)
     val part get() = go.value
     var seen by mutableStateOf(false)
@@ -48,9 +54,10 @@ class Entrance(private val time: Int) {
 
     fun look(at: LayoutCoordinates) {
         if (seen || at.size.height == 0) return
-        val visible = at.boundsInWindow()
-        if (visible.height <= 0) return
-        wait = (visible.top / at.findRootCoordinates().size.height.coerceAtLeast(1) * 260).toLong()
+        val top = at.positionInWindow().y
+        val high = at.findRootCoordinates().size.height
+        if (top > high || top + at.size.height < 0) return
+        if (SystemClock.uptimeMillis() - born < 300) wait = (top / high * 260).toLong().coerceAtLeast(0)
         seen = true
     }
 
@@ -80,23 +87,26 @@ fun Modifier.rises(): Modifier {
     }
 }
 
-/** Seconds that go on as long as the screen can be seen. Stays 0 with animations removed. */
+/** Seconds that go on while it is [on] and the screen can be seen. Stays 0 with animations removed. */
 @Composable
-private fun seconds(): State<Float> {
+private fun seconds(on: Boolean): State<Float> {
     val t = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        if (!ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
-        val start = withFrameNanos { it }
-        while (true) withFrameNanos { t.floatValue = (it - start) / 1e9f }
+    LaunchedEffect(on) {
+        if (!on || !ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
+        val start = withFrameNanos { it } - (t.floatValue * 1e9).toLong()
+        // Sixty times per second is enough, also on a screen that can do more.
+        while (true) withFrameNanos { ((it - start) / 1e9f).let { now -> if (now - t.floatValue > .012f) t.floatValue = now } }
     }
     return t
 }
 
-/** Moves a little from side to side, like somebody who stands there. */
+/** Moves a little from side to side while it is [on], like somebody who stands there. */
 @Composable
-fun Modifier.sways(): Modifier {
-    val t by seconds()
+fun Modifier.sways(on: Boolean): Modifier {
+    val t by seconds(on)
     return graphicsLayer {
+        // Drawn once, and only that picture is turned.
+        compositingStrategy = CompositingStrategy.Offscreen
         transformOrigin = TransformOrigin(.45f, .95f)
         rotationZ = 1.4f * sin(t * 1.5f)
     }
@@ -112,21 +122,20 @@ private class Speck(r: Random) {
 
 /**
  * The weather itself, behind the words: rain and snow fall, clouds drift by, stars twinkle and the sun glows. It fades
- * away towards the bottom, where the cards are.
+ * away towards the bottom, where the cards are. The sun is at [sun] from the top. Not [on] it stands still.
  */
 @Composable
-fun MovingSky(sky: Sky, light: Boolean, modifier: Modifier = Modifier) {
+fun MovingSky(sky: Sky, light: Boolean, sun: Dp, on: Boolean, modifier: Modifier = Modifier) {
     val specks = remember { Random(7).let { r -> List(90) { Speck(r) } } }
-    val t by seconds()
-    if (sky == Sky.FOG && !light) return Spacer(modifier)
+    val t by seconds(on)
     Canvas(modifier) {
         when (sky) {
             Sky.RAIN -> rain(specks, t, 80)
             Sky.THUNDER -> { flash(t); rain(specks, t, 90) }
             Sky.SNOW -> snow(specks, t)
             Sky.CLOUDY, Sky.FOG -> clouds(specks, t, 5)
-            Sky.PARTLY -> { if (light) glow(t) else stars(specks, t); clouds(specks, t, 3) }
-            Sky.CLEAR -> if (light) glow(t) else stars(specks, t)
+            Sky.PARTLY -> { if (light) glow(t, sun.toPx()) else stars(specks, t); clouds(specks, t, 3) }
+            Sky.CLEAR -> if (light) glow(t, sun.toPx()) else stars(specks, t)
         }
     }
 }
@@ -173,15 +182,15 @@ private fun DrawScope.clouds(all: List<Speck>, t: Float, many: Int) {
     }
 }
 
-/** Around the sun, which is near the top right. */
-private fun DrawScope.glow(t: Float) {
-    val at = Offset(size.width - 116.dp.toPx(), 130.dp.toPx())
-    val wide = size.width * (.62f + .05f * sin(t * .8f))
+/** Around the sun, which is at the right, [y] from the top. */
+private fun DrawScope.glow(t: Float, y: Float) {
+    val at = Offset(center.x + (center.x).coerceAtMost(300.dp.toPx()) - 116.dp.toPx(), y)
+    val wide = (240 + 20 * sin(t * .8f)) * density
     drawCircle(Brush.radialGradient(0f to Color(0x4DFFE9A8), .4f to Color(0x21FFE9A8), 1f to Color.Transparent, center = at, radius = wide), wide, at)
 }
 
 /** Every nine seconds one soft flash, never more. */
 private fun DrawScope.flash(t: Float) {
     val since = t % 9f - 4f
-    if (since in 0f..<.45f) drawRect(Color.White.copy(alpha = .22f * (1 - since / .45f)))
+    if (since in 0f..<.45f) drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = .22f * (1 - since / .45f)), Color.Transparent)))
 }
