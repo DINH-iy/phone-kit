@@ -64,8 +64,8 @@ fun DayPage(view: WeatherView, r: Report, date: LocalDate) {
     // What is under it can't be touched.
     Box(Modifier.fillMaxSize().pointerInput(Unit) { }.backdrop(like[at]), Alignment.TopCenter) {
         val sun = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 202.dp
-        Crossfade(like[at].sky, animationSpec = tween(500)) { sky ->
-            MovingSky(sky, true, sun, awake, Modifier.fillMaxWidth().height(520.dp).fades { chosen.scroll.value / away })
+        Crossfade(like[at].let { it.sky to it.light }, animationSpec = tween(500)) { (sky, light) ->
+            MovingSky(sky, light, sun, awake, Modifier.fillMaxWidth().height(520.dp).fades { chosen.scroll.value / away })
         }
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
             Row(Modifier.fillMaxWidth().padding(13.dp, 22.dp, 18.dp, 8.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -125,7 +125,7 @@ private fun Tabs(days: List<Day>, like: List<Hour>, chosen: Int, today: LocalDat
                 ) {
                     Column(Modifier.fillMaxWidth().clearAndSetSemantics { }, Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
                         Say(name, 12.5f, if (i == chosen) 600 else 500, quiet = i != chosen, lines = 1)
-                        like[i].sky.Small(true, 24.dp)
+                        like[i].sky.Small(like[i].light, 24.dp)
                         Say("${d.high}°", 14f, 600, quiet = i != chosen, lines = 1)
                     }
                 }
@@ -153,7 +153,7 @@ private fun OneDay(r: Report, d: Day, like: Hour, t: LocalDateTime, clock24: Boo
                 Say(words, 18.5f, 600, Modifier.padding(bottom = 26.dp))
             }
             Box(Modifier.align(Alignment.TopEnd).padding(end = 88.dp).size(56.dp), Alignment.Center) {
-                if (like.sky == Sky.CLEAR) Sun(Modifier.size(54.dp)) else like.sky.Small(true, 44.dp)
+                if (like.light && like.sky == Sky.CLEAR) Sun(Modifier.size(54.dp)) else like.sky.Small(like.light, 44.dp)
             }
             Dressed(like, 178.dp, Modifier.align(Alignment.TopEnd).padding(top = 34.dp, end = 13.dp).sways(awake))
         }

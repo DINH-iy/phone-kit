@@ -55,20 +55,21 @@ object WeatherTalk {
     /** A whole day in one line, from the morning on. */
     fun day(hours: List<Hour>, clock24: Boolean) = line(hours.filter { it.time.hour >= 6 }.ifEmpty { hours }, "day", clock24)
 
-    /** One hour that stands for a whole day: the weather there mostly is while it is light. */
+    /** One hour that stands for a whole day: the weather there mostly is while it is light. It is only dark when the sun doesn't come up. */
     fun typical(d: Day, hours: List<Hour>): Hour {
-        val light = hours.filter { it.light }.ifEmpty { hours }
-        val sky = mostly(light) ?: d.sky
+        val sun = hours.filter { it.light }
+        val light = sun.ifEmpty { hours }
+        val sky = mostly(sun) ?: d.sky
         val like = light.filter { it.sky == sky }.ifEmpty { light }
         val code = like.groupingBy { it.code }.eachCount().maxBy { it.value }.key
-        return like.first { it.code == code }.copy(degrees = d.high, light = true, feels = light.mapNotNull { it.feels }.maxOrNull())
+        return like.first { it.code == code }.copy(degrees = d.high, light = sun.isNotEmpty(), feels = light.mapNotNull { it.feels }.maxOrNull())
     }
 
     /** What happens in these hours, which are the [rest] of this [part] of the day. */
     private fun line(rest: List<Hour>, part: String, clock24: Boolean): String {
         val wet = rest.filter(::isWet)
         val dry = mostly(rest - wet.toSet())?.takeIf { it !in WET } ?: Sky.CLOUDY
-        val calm = if (dry == Sky.CLEAR && part == "day") "sunny" else dry.label
+        val calm = if (dry == Sky.CLEAR && part == "day" && rest.any { it.light }) "sunny" else dry.label
         val what = if (isSnow(wet)) "snow" else "rain"
         val from = rest.indexOfFirst(::isWet)
         val until = rest.indexOfLast(::isWet) + 1
