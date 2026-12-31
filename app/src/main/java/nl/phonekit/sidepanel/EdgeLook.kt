@@ -140,10 +140,11 @@ object EdgeStore {
         get() {
             val saved = prefs(this).getString("quick", null)?.split(' ')?.filter { it.isNotEmpty() }
                 ?: listOf(Quick.FLASHLIGHT, Quick.SOUND, Quick.SCREENSHOT, Quick.LOCK).map { it.name }
-            // Clear all came later. It is also there for whoever chose their buttons before that, until they take it out.
-            return if (prefs(this).getBoolean("quick_clear", false)) saved else (saved + Quick.CLEAR.name).distinct()
+            // These came later. They are also there for whoever chose their buttons before that, until they take them out.
+            val new = listOf("quick_clear" to Quick.CLEAR, "quick_apart" to Quick.APART).filterNot { prefs(this).getBoolean(it.first, false) }
+            return (saved + new.map { it.second.name }).distinct()
         }
-        set(v) = prefs(this).edit().putString("quick", v.joinToString(" ")).putBoolean("quick_clear", true).apply()
+        set(v) = prefs(this).edit().putString("quick", v.joinToString(" ")).putBoolean("quick_clear", true).putBoolean("quick_apart", true).apply()
 
     /**
      * How many pixels are in one centimetre. 63 dp until the ruler is calibrated. It is kept as a part of the screen

@@ -197,7 +197,7 @@ private fun Connection(
             key(id) {
                 val label = app?.label.orEmpty()
                 Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (app != null) Icon(app) else Spacer(Modifier.size(44.dp))
+                    if (app != null) RowIcon(app) else Spacer(Modifier.size(44.dp))
                     Words(label, 16, 22, 500, Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 6.dp))
                     if (i > 0 && !quiet) Small("Move $label up", "M12 19V5.5M6 11.5l6-6 6 6") {
                         choose(order.take(i - 1) + id + order[i - 1] + order.drop(i + 1))
@@ -280,14 +280,14 @@ private fun paired(c: Context): List<Paired>? {
 
 /** The apps that can be added. */
 @Composable
-private fun AppPage(apps: List<App>?, back: () -> Unit, pick: (String) -> Unit) = Page("Add app", back) {
+fun AppPage(apps: List<App>?, back: () -> Unit, pick: (String) -> Unit) = Page("Add app", back) {
     if (apps != null) LazyColumn(Modifier.weight(1f).list()) {
         items(apps, { it.key }) { app ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button) { pick(app.key) }.padding(16.dp, 8.dp),
                 Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
             ) {
-                Icon(app)
+                RowIcon(app)
                 Words(app.label, 16, 22, 500, Modifier.weight(1f))
             }
         }
@@ -296,7 +296,7 @@ private fun AppPage(apps: List<App>?, back: () -> Unit, pick: (String) -> Unit) 
 
 /** Drawn away from the main thread, so scrolling never waits for it. */
 @Composable
-private fun Icon(app: App) {
+fun RowIcon(app: App) {
     val context = LocalContext.current
     val kit = LocalKit.current
     val size = with(LocalDensity.current) { 44.dp.roundToPx() }

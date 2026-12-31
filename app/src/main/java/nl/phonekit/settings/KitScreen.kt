@@ -45,7 +45,8 @@ object Switches {
  */
 @Composable
 fun KitScreen(
-    access: Boolean, back: () -> Unit, buttons: () -> Unit, folders: () -> Unit, edge: () -> Unit, connect: () -> Unit, permissions: () -> Unit,
+    access: Boolean, back: () -> Unit, buttons: () -> Unit, folders: () -> Unit, edge: () -> Unit, sound: () -> Unit, connect: () -> Unit,
+    permissions: () -> Unit,
 ) {
     val kit = LocalKit.current
     val c = LocalContext.current
@@ -54,10 +55,11 @@ fun KitScreen(
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
             HomeRow()
             PartRow(Part.STRIP, "Swipe strip", "M3 12h2.8M10.6 12h2.8M18.2 12h2.8", access, permissions, buttons)
-            PartRow("Folders", Pane.APPS.drawing, true, true, {}, folders, null)
+            PartRow("Folders", Pane.APPS.drawing, true, true, {}, folders, change = null)
             PartRow(Part.EDGE, "Edge Panel", PANEL, access, permissions, edge)
+            SoundRow(sound)
             WeatherRow(permissions)
-            PartRow("Calendar", Span.MONTH.mark, true, true, {}, { c.startActivity(Intent(c, CalendarActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, null)
+            PartRow("Calendar", Span.MONTH.mark, true, true, {}, { c.startActivity(Intent(c, CalendarActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, change = null)
             PartRow(
                 Part.CONNECT, "Open on connect",
                 "M4 5.5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM16 9.5a4 4 0 0 1 0 5M18.5 7a8 8 0 0 1 0 10",
@@ -85,13 +87,14 @@ fun PartRow(part: Part, name: String, drawing: String, allowed: Boolean, fix: ()
     PartRow(name, drawing, on, allowed, fix, open) { on = it; Switches.set(context, part, it) }
 }
 
-/** A part that is always there has no switch: then [change] is null. */
+/** A part that is always there has no switch: then [change] is null. [missing] is what it says when it can't work yet. */
 @Composable
 fun PartRow(
-    name: String, drawing: String, on: Boolean, allowed: Boolean, fix: () -> Unit, open: (() -> Unit)?, change: ((Boolean) -> Unit)?,
+    name: String, drawing: String, on: Boolean, allowed: Boolean, fix: () -> Unit, open: (() -> Unit)?,
+    missing: String = "Needs permission", change: ((Boolean) -> Unit)?,
 ) {
     val kit = LocalKit.current
-    val status = if (!allowed) "Needs permission" else if (on) "On" else "Off"
+    val status = if (!allowed) missing else if (on) "On" else "Off"
     val press: () -> Unit = open ?: { if (allowed) change?.invoke(!on) else fix() }
     val does = if (open != null) "open settings" else if (!allowed) "fix" else if (on) "switch off" else "switch on"
     Row(

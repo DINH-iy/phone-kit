@@ -1,6 +1,6 @@
 # Phone Kit: open points
 
-Last updated: 31 December 2026, 20:25
+Last updated: 31 December 2026, 23:10
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -14,6 +14,7 @@ Nothing at the moment.
 In `main`, not on the Pixel yet (it was unplugged):
 
 - [x] **No bin on the main page**, because that one can't be deleted.
+- [x] **Separate app sound**, as on the S22: the apps you choose play on the Bluetooth speaker, everything else on the phone, at the same time. Or the other way around. Button "App sound" in the quick buttons of the side panel; you choose the apps on the Phone Kit page, Separate app sound. It is off until you switch it on. After every restart of the phone: connect it to the PC and open `tools/Start separate app sound`.
 
 On the Pixel since 31 December 2026, 20:18:
 
@@ -59,6 +60,7 @@ These were only tested on the test phone on the computer.
 
 - [ ] **The calendar with your Google and Outlook accounts.** It was only tested with pretend calendars.
 - [ ] **Reminders**: they come from Google Calendar or Outlook, as before. Phone Kit can give them too, that switch is off. With both on, you get them twice.
+- [ ] **Separate app sound with your own Bluetooth speaker.** This is the most important one: it was only tested with a pretend speaker, and a real Pixel can handle sound differently.
 - [ ] **The new animations**: smooth, and not too slow or too much?
 - [ ] **The weather screen**: is everything readable and smooth, and does it open quickly?
 - [ ] **The side panel**: is the pull right now, or still too easy or too hard?
@@ -84,6 +86,8 @@ Nothing at the moment.
 
 These can't be solved, only made less visible.
 
+- **Separate app sound without a start after every restart.** Android keeps this for itself, so a helper has to be started from the PC. It also stops when USB debugging goes off.
+- **Two ordinary Bluetooth speakers at the same time.** Only with newer LE Audio devices, and then both play the same.
 - **Swiping to the next page in Firefox.** Android lets an app go back in another app, but not forward. An add-on inside Firefox can do both.
 - **Opening an app in the background** isn't always completely unseen. An app with its own loading screen can show for a moment, and then Phone Kit puts you back where you were.
 - **Faint spots where Google's buttons are.** An app may not remove those buttons, only cover them.

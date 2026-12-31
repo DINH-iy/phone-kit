@@ -426,6 +426,14 @@ class EdgePanel(private val service: AccessibilityService) {
                 close(now = true)
                 ClearAllService.clear()
             }
+            Quick.APART -> {
+                val set = Sound.load(service)
+                if (!Sound.ready || set.apps.isEmpty()) return go(
+                    Intent(service, MainActivity::class.java).putExtra("sound", true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                )
+                Sound.save(service, set.copy(on = !on))
+                if (!on && Sound.speaker == null) panel?.say("Starts when Bluetooth connects")
+            }
             Quick.PLAY -> media(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
             Quick.NEXT -> media(KeyEvent.KEYCODE_MEDIA_NEXT)
             else -> {
