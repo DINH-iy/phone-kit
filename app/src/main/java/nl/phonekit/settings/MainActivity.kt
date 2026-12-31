@@ -17,7 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 
-private enum class Page { KIT, BUTTONS, FOLDERS, EDGE, CONNECT, SETUP }
+private enum class Page { KIT, BUTTONS, FOLDERS, EDGE, SOUND, CONNECT, SETUP }
 
 class MainActivity : ComponentActivity() {
     private var access by mutableStateOf(false)
@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
         check()
-        val first = if (intent.hasExtra("edge_panel")) Page.EDGE else if (access) Page.KIT else Page.SETUP
+        val first = if (intent.hasExtra("edge_panel")) Page.EDGE else if (intent.hasExtra("sound")) Page.SOUND else if (access) Page.KIT else Page.SETUP
         setContent {
             // The activity restarts on a dark, light or theme colour change, so this is always current.
             KitTheme(Kit(this)) {
@@ -39,12 +39,13 @@ class MainActivity : ComponentActivity() {
                 when (page) {
                     Page.KIT -> KitScreen(
                         access, back = ::finish, buttons = { page = Page.BUTTONS }, folders = { page = Page.FOLDERS },
-                        edge = { page = Page.EDGE }, connect = { page = Page.CONNECT }, permissions = { page = Page.SETUP },
+                        edge = { page = Page.EDGE }, sound = { page = Page.SOUND }, connect = { page = Page.CONNECT }, permissions = { page = Page.SETUP },
                     )
                     Page.BUTTONS -> ButtonsScreen(clearAll, ::switchClearAll, kitPage)
                     Page.FOLDERS -> FolderScreen(kitPage)
                     Page.CONNECT -> ConnectScreen(kitPage)
                     Page.EDGE -> EdgePanelScreen(kitPage)
+                    Page.SOUND -> SoundScreen(kitPage)
                     Page.SETUP -> SetupScreen(
                         access, onTop,
                         allowAccess = { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },

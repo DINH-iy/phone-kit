@@ -28,6 +28,7 @@ import nl.phonekit.EdgeStore.quickButtons
 enum class Quick(val label: String, val drawing: String, val page: String? = null, val global: Int? = null, val tool: Tool? = null) {
     FLASHLIGHT("Flashlight", "M8 3.5h8v3L14 10v9a1.5 1.5 0 0 1-1.5 1.5h-1A1.5 1.5 0 0 1 10 19v-9L8 6.5zM8 6.7h8M12 12.5v2"),
     SOUND("Volume", "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"),
+    APART("App sound", "M3.5 10h2.6L10 6.5v11L6.1 14H3.5zM12.8 9.6a3.6 3.6 0 0 1 0 4.8M15.5 4.5H19A1.5 1.5 0 0 1 20.5 6V18A1.5 1.5 0 0 1 19 19.5H15.5M17.5 16.6v.01"),
     SCREENSHOT(
         "Screenshot", "M10.5 8.5H13.5A2 2 0 0 1 15.5 10.5V13.5A2 2 0 0 1 13.5 15.5H10.5A2 2 0 0 1 8.5 13.5V10.5A2 2 0 0 1 10.5 8.5Z" +
             "M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5",
@@ -119,6 +120,7 @@ enum class Quick(val label: String, val drawing: String, val page: String? = nul
         VIBRATE -> c.getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_VIBRATE
         DISTURB -> c.getSystemService(NotificationManager::class.java).currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
         ROTATE -> Settings.System.getInt(c.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+        APART -> Sound.ready && Sound.load(c).on
         else -> null
     }
 
@@ -209,6 +211,7 @@ class QuickPane(c: Context, kit: Kit, dots: Dots, private val host: EdgePanel, c
     private val changed = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) = look()
     }
+    private val sound = { look() }
     private val turning = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(self: Boolean) = look()
     }
@@ -227,12 +230,14 @@ class QuickPane(c: Context, kit: Kit, dots: Dots, private val host: EdgePanel, c
             addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
         })
         context.contentResolver.registerContentObserver(Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION), false, turning)
+        Sound.listen(sound)
         torch?.watch()
         look()
     }
 
     override fun onDetachedFromWindow() {
         torch?.leave()
+        Sound.ignore(sound)
         context.contentResolver.unregisterContentObserver(turning)
         context.unregisterReceiver(changed)
         super.onDetachedFromWindow()

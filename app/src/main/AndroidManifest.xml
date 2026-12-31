@@ -163,6 +163,12 @@
             android:exported="false"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Separate app sound: the helper finds the app here. It is started with adb, and other apps don't have this right. -->
+        <provider
+            android:name=".SoundLine"
+            android:authorities="nl.phonekit.sound"
+            android:exported="true"
+            android:permission="android.permission.MODIFY_AUDIO_ROUTING" />
         <!-- Opens from the ruler in the side panel. -->
         <activity
             android:name=".CalibrateActivity"

@@ -1,0 +1,147 @@
+package nl.phonekit
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Something that has to be drawn again after every change of [Sound]. */
+@Composable
+private fun <T> live(read: () -> T): T {
+    var value by remember { mutableStateOf(read()) }
+    DisposableEffect(Unit) {
+        val look = { value = read() }
+        Sound.listen(look)
+        look()
+        onDispose { Sound.ignore(look) }
+    }
+    return value
+}
+
+/** On the Phone Kit page. */
+@Composable
+fun SoundRow(open: () -> Unit) {
+    val c = LocalContext.current
+    val (set, state) = live { Sound.load(c) to Sound.state(c) }
+    PartRow(
+        "Separate app sound", Quick.APART.drawing, set.on, !set.on || state != SoundState.NO_HELPER, open, open, "Needs a start",
+    ) { Sound.save(c, set.copy(on = it)) }
+}
+
+/** Which apps play on the Bluetooth speaker while the rest plays on the phone, or the other way around. */
+@Composable
+fun SoundScreen(back: () -> Unit) {
+    val c = LocalContext.current
+    val kit = LocalKit.current
+    val (set, state) = live { Sound.load(c) to Sound.state(c) }
+    val save = { new: SoundSet -> Sound.save(c, new) }
+    val apps by produceState<List<App>?>(null) { value = withContext(Dispatchers.IO) { Apps.all(c) } }
+    // The volume can also change with the buttons.
+    DisposableEffect(Unit) {
+        val louder = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) = Sound.refresh(c)
+        }
+        c.registerReceiver(louder, IntentFilter("android.media.VOLUME_CHANGED_ACTION"), Context.RECEIVER_NOT_EXPORTED)
+        Sound.refresh(c)
+        onDispose { c.unregisterReceiver(louder) }
+    }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    BackHandler(adding) { adding = false }
+
+    if (adding) return AppPage(apps?.filter { it.key !in set.apps }, { adding = false }) {
+        save(set.copy(apps = set.apps + it, on = true))
+        adding = false
+    }
+    Column(Modifier.page().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        Title("Separate app sound", back)
+        Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
+            if (state == SoundState.NO_HELPER) Card(inside = PaddingValues(16.dp, 14.dp)) {
+                Words("Needs a start", 17, 22, 600, Modifier.semantics { heading() })
+                Words(
+                    "Connect your phone to the PC and open \"Start separate app sound\" there. You need to do this after every restart of the phone.",
+                    15, 21, 400, Modifier.padding(top = 4.dp), Color(kit.quiet),
+                )
+            }
+            Card(inside = PaddingValues(16.dp, 4.dp)) {
+                SwitchRow("On", set.on) { save(set.copy(on = it)) }
+                val speaker = live { Sound.speaker }
+                val what = when (state) {
+                    SoundState.NO_HELPER, SoundState.OFF -> null
+                    SoundState.NO_APPS -> "Add an app first."
+                    SoundState.NO_BLUETOOTH -> "Starts as soon as a Bluetooth speaker or headphones connect."
+                    SoundState.FAILED -> "Android refused this for $speaker."
+                    SoundState.WORKS -> if (set.phone) "These apps play on the phone, the rest on $speaker."
+                    else "These apps play on $speaker, the rest on the phone."
+                }
+                if (what != null) Words(what, 14, 19, 400, Modifier.padding(bottom = 12.dp), Color(kit.quiet))
+            }
+            Card(inside = PaddingValues(8.dp)) {
+                set.apps.forEach { key ->
+                    val app = apps?.find { it.key == key }
+                    if (apps == null || app != null) key(key) {
+                        val label = app?.label.orEmpty()
+                        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (app != null) RowIcon(app) else Spacer(Modifier.size(44.dp))
+                            Words(label, 16, 22, 500, Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 6.dp))
+                            SmallButton("Remove $label", "M6.5 6.5l11 11M17.5 6.5l-11 11") { save(set.copy(apps = set.apps - key)) }
+                        }
+                    }
+                }
+                if (set.apps.size < Sound.MOST) Row(
+                    Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(20.dp))
+                        .clickable(role = Role.Button) { adding = true }.padding(horizontal = 8.dp),
+                    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(16.dp)).background(Color(kit.tile)), Alignment.Center) {
+                        Drawing("M12 6v12M6 12h12", Color(kit.icon), 1.7f, Modifier.size(24.dp))
+                    }
+                    Words("Add app", 16, 22, 500)
+                }
+            }
+            Card(inside = PaddingValues(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Words("Play on", 16, 22, 500)
+                    Row(
+                        Modifier.clip(CircleShape).background(Color(kit.control)).padding(4.dp).selectableGroup(),
+                        Arrangement.spacedBy(4.dp),
+                    ) {
+                        Segment("Bluetooth", !set.phone) { save(set.copy(phone = false)) }
+                        Segment("Phone", set.phone) { save(set.copy(phone = true)) }
+                    }
+                }
+            }
+            Card(inside = PaddingValues(16.dp, 4.dp)) {
+                SwitchRow("Play at the same time", set.together) { save(set.copy(together = it)) }
+                Words("A video on the phone doesn't stop the music on the speaker.", 14, 19, 400, Modifier.padding(bottom = 12.dp), Color(kit.quiet))
+            }
+            if (state == SoundState.WORKS) Card(inside = PaddingValues(16.dp, 2.dp)) {
+                val (phone, bluetooth) = live { Sound.volumes }
+                SliderRow("Phone", phone, 0..100) { Sound.loud(it, bluetooth) }
+                SliderRow("Bluetooth", bluetooth, 0..100) { Sound.loud(phone, it) }
+            }
+        }
+    }
+}
