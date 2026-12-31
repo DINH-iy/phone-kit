@@ -2,6 +2,9 @@ package nl.phonekit
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -44,16 +47,16 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Our own Clear all button in Google's recent apps. A tap on it presses Google's Clear all, which is hidden at the
  * far end. That needs the right to read the screen, so this is a separate service that is off until the user
  * switches it on. How little it uses that right:
- * - Android only tells it the names of the launcher's screens, nothing about other apps.
- * - It only looks for one thing, by its id: Google's own Clear all button, in the recent apps screen. Once when that
- *   opens, because without that button there is nothing to clear, and once when ours is tapped. [googles] is the only
- *   place that reads. Nothing is kept or logged.
+ * - Android only tells it the names of the launcher's screens, and while our button is there what is tapped in recent
+ *   apps, so it leaves together with Google's own buttons. Nothing about other apps.
+ * - It only looks for two things, by their id, in the recent apps screen: Google's own Clear all and Screenshot buttons.
+ *   When that screen opens or may close, because without Clear all there is nothing to clear and ours comes and goes
+ *   together with Screenshot, and when ours is tapped. [find] is the only place that reads. Nothing is kept or logged.
  */
 class ClearAllService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
@@ -64,9 +67,16 @@ class ClearAllService : AccessibilityService() {
     private var made = emptyList<Any>()
     private var window = NONE
 
+    /** Our button is on the screen and not on its way out. */
+    private var on = false
+    /** How visible it is, from 0 to 1. */
+    private var strength = 0f
+    private var fading: ValueAnimator? = null
+
     /** Recent apps is a screen of its own, that turns with the phone. Not so while Google's home screen is in use. */
     private var turns = false
     private var waitUntil = 0L
+    private var listening = false to false
     private var tapped = 0L
     private var lastTap = "none"
     private var lastLook = "none"
@@ -94,9 +104,17 @@ class ClearAllService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
-    /** Only the name of the screen is used, never the content that belongs to the event. */
+    /** Only the name of the screen, or of what was tapped, is used, never the content that belongs to the event. */
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
-        if (e.packageName != LAUNCHER || e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        if (e.packageName != LAUNCHER) return
+        if (e.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            // If it was one of the apps, that opens now. Android only tells that recent apps is gone when all is done.
+            if (on) scope.launch {
+                val what = withContext(Dispatchers.IO) { e.source?.viewIdResourceName }
+                if (what?.startsWith("$LAUNCHER:id/task_view") == true) leave()
+            }
+            return
+        }
         fun change(type: Int) = e.contentChangeTypes and type != 0
         val now = SystemClock.uptimeMillis()
         if (e.text.firstOrNull()?.toString() != recentsName()) {
@@ -108,44 +126,87 @@ class ClearAllService : AccessibilityService() {
             hide()
         } else if (now >= waitUntil) {
             turns = e.className == "com.android.quickstep.RecentsActivity"
-            if (e.windowId == window) show(window) else look(e.windowId)
+            look(e.windowId)
         }
     }
 
-    /** Shows our button as soon as Google's is there. With no apps to clear there is none. */
-    private fun look(id: Int) {
+    /** Shows our button as soon as Google's buttons are there. With no apps to clear it stays away. */
+    private fun look(id: Int, patience: Long = PATIENCE) {
         looking?.cancel()
-        listWindows(true)
+        handler.removeCallbacks(stillOpen)
+        listen(windows = true)
         val began = SystemClock.uptimeMillis()
         looking = scope.launch {
-            val found = withContext(Dispatchers.IO) {
-                withTimeoutOrNull(PATIENCE) {
-                    while (googles(id) == null) delay(30)
-                    true
-                }
-            }
-            lastLook = "${if (found == true) "something" else "nothing"} to clear after ${SystemClock.uptimeMillis() - began} ms"
-            listWindows(false)
-            if (found == true) show(id)
+            // Without any sign recent apps can have been gone in between, and ours with it. Then it comes in again.
+            if (on && !withContext(Dispatchers.IO) { googlesThere(id) }) takeOff()
+            val found = withContext(Dispatchers.IO) { appears(id, patience) }
+            lastLook = "${if (found) "something" else "nothing"} to clear after ${SystemClock.uptimeMillis() - began} ms"
+            if (found) show(id)
+            listen(taps = on)
         }
+    }
+
+    /**
+     * Waits until there is something to clear and Google shows its Screenshot button. That one comes at the end of the
+     * opening, or right away from the home screen. With two apps next to each other it doesn't come at all.
+     */
+    private suspend fun appears(id: Int, patience: Long): Boolean {
+        val end = SystemClock.uptimeMillis() + patience
+        var clear = 0L
+        while (SystemClock.uptimeMillis() < end) {
+            if (clear == 0L && find(id, "clear_all") != null) clear = SystemClock.uptimeMillis()
+            if (clear != 0L) {
+                if (googlesThere(id)) return true
+                if (SystemClock.uptimeMillis() - clear > ALONE) return true
+            }
+            delay(16)
+        }
+        return false
     }
 
     /** Google's home screen says that recent apps closes when it is already gone, so there this is the first sign. */
     private val homePressed = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            if (turns || window == NONE || i.getStringExtra("reason") != "homekey") return
-            takeOff()
-            handler.postDelayed(stillOpen, 1000)
+            if (i.getStringExtra("reason") == "homekey") leave()
         }
     }
 
-    /** Google ignores the home button while recent apps is still opening. */
-    private val stillOpen = Runnable { if (window != NONE) show(window) }
+    /** Recent apps is about to close. Our button goes along with Google's. */
+    private fun leave() {
+        if (!on) return
+        fade(0f, OUT)
+        handler.postDelayed(stillOpen, 1000)
+    }
+
+    /** After Back or Recents. Mostly recent apps closes then, but it can also be just a menu in there: Google's button tells. */
+    private fun follow() {
+        if (!on) return
+        looking?.cancel()
+        listen(windows = true)
+        looking = scope.launch {
+            val gone = withContext(Dispatchers.IO) { goes(window) }
+            listen(taps = on)
+            if (gone) leave()
+        }
+    }
+
+    private suspend fun goes(id: Int): Boolean {
+        val end = SystemClock.uptimeMillis() + 2000
+        var seen = false
+        while (SystemClock.uptimeMillis() < end) {
+            if (googlesThere(id)) seen = true else if (seen) return true
+            delay(16)
+        }
+        return !seen
+    }
+
+    /** It didn't close after all. Google ignores the home button while recent apps is still opening. */
+    private val stillOpen = Runnable { if (window != NONE) look(window, 300) }
 
     /** Dark or light mode, theme colour, text size and turning the phone. */
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
-        if (window != NONE) show(window) else current()
+        if (on) show(window) else current()
     }
 
     /** What Google calls this screen, in the language of the phone. Unknown means the button never shows. */
@@ -165,22 +226,44 @@ class ClearAllService : AccessibilityService() {
         val view = current().view as ClearAllButton
         val s = surface ?: return
         val (x, y) = place(view) ?: return takeOff()
-        SurfaceControl.Transaction().use { it.setPosition(s, x, y).setLayer(s, 1).setVisibility(s, true).apply() }
+        SurfaceControl.Transaction().use { it.setPosition(s, x, y).setLayer(s, 1).setAlpha(s, strength).setVisibility(s, true).apply() }
         attachAccessibilityOverlayToWindow(id, s)
+        if (!on) fade(1f, IN)
     }
 
     private fun hide() {
-        if (looking?.isActive == true) {
-            looking?.cancel()
-            listWindows(false)
-        }
+        looking?.cancel()
         stopTap()
+        listen()
         handler.removeCallbacks(stillOpen)
         window = NONE
-        takeOff()
+        if (on) fade(0f, OUT)
+    }
+
+    /** As fast as Google's own buttons. With animations removed it is there or gone at once. */
+    private fun fade(to: Float, time: Long) {
+        on = to > 0f
+        fading?.removeAllListeners()
+        fading?.cancel()
+        fading = ValueAnimator.ofFloat(strength, to).apply {
+            duration = time
+            addUpdateListener {
+                strength = it.animatedValue as Float
+                surface?.let { s -> SurfaceControl.Transaction().use { t -> t.setAlpha(s, strength).apply() } }
+            }
+            if (!on) addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: Animator) = takeOff()
+            })
+            start()
+        }
     }
 
     private fun takeOff() {
+        on = false
+        strength = 0f
+        fading?.removeAllListeners()
+        fading?.cancel()
+        if (looking?.isActive != true) listen()
         val s = surface ?: return
         SurfaceControl.Transaction().use { it.reparent(s, null).apply() }
     }
@@ -196,8 +279,14 @@ class ClearAllService : AccessibilityService() {
         made = now
         return build(back, words).also {
             button = it
-            surface = it.surfacePackage?.surfaceControl
+            surface = it.surfacePackage?.surfaceControl?.also(::watch)
         }
+    }
+
+    /** Recent apps can also go away without any sign, like when a notification is opened. Then nobody sees ours any more. */
+    private fun watch(s: SurfaceControl) = SurfaceControl.Transaction().use {
+        val any = SurfaceControl.TrustedPresentationThresholds(.01f, .01f, 100)
+        it.setTrustedPresentationCallback(s, any, mainExecutor) { seen -> if (!seen && on && s === surface) takeOff() }.apply()
     }
 
     /**
@@ -219,7 +308,7 @@ class ClearAllService : AccessibilityService() {
     }
 
     private fun throwAway() {
-        takeOff()
+        surface?.let { s -> SurfaceControl.Transaction().use { it.reparent(s, null).apply() } }
         button?.release()
         surface?.release()
         button = null
@@ -263,7 +352,7 @@ class ClearAllService : AccessibilityService() {
     private fun tap() {
         if (tapped != 0L) return
         tapped = SystemClock.uptimeMillis()
-        listWindows(true)
+        listen(windows = true)
         press.run()
     }
 
@@ -285,25 +374,36 @@ class ClearAllService : AccessibilityService() {
         if (tapped == 0L) return
         tapped = 0
         handler.removeCallbacks(press)
-        listWindows(false)
-    }
-
-    /** Android only gives the list of windows, needed to find recent apps again, while this is on. */
-    private fun listWindows(on: Boolean) {
-        val flag = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-        serviceInfo = serviceInfo?.apply { flags = if (on) flags or flag else flags and flag.inv() } ?: return
+        listen(taps = on)
     }
 
     /**
-     * Google's Clear all button. The only place that reads from the screen. Google's launcher itself named the window
+     * Android only gives the list of [windows], needed to find recent apps again, while this is on. And it only tells what
+     * is tapped in there with [taps].
+     */
+    private fun listen(windows: Boolean = false, taps: Boolean = false) {
+        if (windows to taps == listening) return
+        listening = windows to taps
+        val list = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        val screens = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        serviceInfo = serviceInfo?.apply {
+            flags = if (windows) flags or list else flags and list.inv()
+            eventTypes = if (taps) screens or AccessibilityEvent.TYPE_VIEW_CLICKED else screens
+        } ?: return
+    }
+
+    /**
+     * One of Google's own buttons. The only place that reads from the screen. Google's launcher itself named the window
      * with this [id], and that is checked once more before looking for the button.
      */
-    private fun googles(id: Int): AccessibilityNodeInfo? = windows.find { it.id == id }?.getRoot(0)
-        ?.takeIf { it.packageName == LAUNCHER }?.findAccessibilityNodeInfosByViewId("$LAUNCHER:id/clear_all")?.firstOrNull()
+    private fun find(id: Int, button: String): AccessibilityNodeInfo? = windows.find { it.id == id }?.getRoot(0)
+        ?.takeIf { it.packageName == LAUNCHER }?.findAccessibilityNodeInfosByViewId("$LAUNCHER:id/$button")?.firstOrNull()
+
+    private fun googlesThere(id: Int) = find(id, "action_screenshot")?.isVisibleToUser == true
 
     private fun pressGoogles(): Boolean {
         if (tapped == 0L || window == NONE) return false
-        val clear = googles(window) ?: return false
+        val clear = find(window, "clear_all") ?: return false
         if (!clear.isClickable) {
             clear.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
             clear.refresh()
@@ -313,17 +413,27 @@ class ClearAllService : AccessibilityService() {
 
     /** For checking from the computer: adb shell dumpsys activity service nl.phonekit/.ClearAllService */
     override fun dump(fd: FileDescriptor?, out: PrintWriter, args: Array<out String>?) {
-        out.println("window=$window button=${button != null} tapping=${tapped != 0L} flags=${serviceInfo?.flags} lastTap=$lastTap lastLook=$lastLook")
+        out.println("window=$window on=$on strength=$strength button=${button != null} tapping=${tapped != 0L} flags=${serviceInfo?.flags} lastTap=$lastTap lastLook=$lastLook")
     }
 
     companion object {
         private const val LAUNCHER = "com.google.android.apps.nexuslauncher"
         private const val NONE = -1
         private const val PATIENCE = 1200L
+        /** After this our button comes without Google's. */
+        private const val ALONE = 700L
+        /** How long Google's own buttons take to come and go, measured on Android 17. */
+        private const val IN = 100L
+        private const val OUT = 70L
         private var running: ClearAllService? = null
 
         /** Switches itself off in Android's settings. False when it is not running. */
         fun stop(): Boolean = running?.let { it.disableSelf(); true } ?: false
+
+        /** One of the bottom lines was used. Android tells about Home itself, but in a screen of its own that comes too late. */
+        fun key(key: Key) {
+            running?.run { if (key != Key.HOME) follow() else if (turns) leave() }
+        }
     }
 }
 

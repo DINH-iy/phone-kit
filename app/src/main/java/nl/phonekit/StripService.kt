@@ -138,6 +138,7 @@ class StripService : AccessibilityService() {
 
     private fun press(key: Key) {
         if (edgePanel?.key(key) == true) return // The side panel was open, and going back closed it.
+        ClearAllService.key(key)
         performGlobalAction(
             when (key) {
                 Key.RECENTS -> GLOBAL_ACTION_RECENTS
