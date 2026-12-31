@@ -81,7 +81,7 @@ fun SoundScreen(back: () -> Unit) {
             if (state == SoundState.NO_HELPER) Card(inside = PaddingValues(16.dp, 14.dp)) {
                 Words("Needs a start", 17, 22, 600, Modifier.semantics { heading() })
                 Words(
-                    "Connect your phone to the PC and open \"Start separate app sound\" there. You need to do this after every restart of the phone.",
+                    "Connect your phone to the PC and open \"Start separate app sound\" there. You need to do this after every restart of the phone. Keep USB debugging on: without it, this stops too.",
                     15, 21, 400, Modifier.padding(top = 4.dp), Color(kit.quiet),
                 )
             }
