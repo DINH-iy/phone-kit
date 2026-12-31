@@ -96,7 +96,8 @@ object Sound {
         listeners -= what
     }
 
-    private fun changed() = listeners.toList().forEach { it() }
+    /** For [SoundStart], when it does something else. */
+    fun changed() = listeners.toList().forEach { it() }
 
     // ---- The helper ----
 

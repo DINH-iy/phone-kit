@@ -4,6 +4,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +30,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -50,6 +56,72 @@ fun SoundRow(open: () -> Unit) {
         "Separate app sound", Quick.APART.drawing, set.on, !set.on || state != SoundState.NO_HELPER, open, open, "Needs a start",
     ) { Sound.save(c, set.copy(on = it)) }
 }
+
+/** What still has to be done before it works. */
+@Composable
+private fun StartCard() {
+    val c = LocalContext.current
+    val kit = LocalKit.current
+    val step = live { SoundStart.step }
+    val paired = live { Adb.paired(c) }
+    val wireless = live { SoundStart.wireless(c) }
+    val allowed = live { SoundStart.allowed(c) }
+    val activity = LocalActivity.current
+    var refused by rememberSaveable { mutableStateOf(false) }
+    val blocked = !allowed && (paired || refused)
+    val ask = rememberLauncherForActivityResult(RequestPermission()) { given ->
+        refused = !given
+        Sound.changed()
+        if (given && Adb.paired(c)) SoundStart.again() else if (given) SoundStart.setUp(c)
+    }
+    val allow = {
+        // After a second no, Android doesn't ask any more. Then it can only be allowed in the phone's settings.
+        if (refused && activity?.shouldShowRequestPermissionRationale(SoundStart.PERMISSION) == false) activity.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}")),
+        ) else ask.launch(SoundStart.PERMISSION)
+    }
+    // Something may have changed in Android's settings.
+    LifecycleResumeEffect(Unit) {
+        Sound.changed()
+        onPauseOrDispose { }
+    }
+    val button = Modifier.padding(top = 12.dp).fillMaxWidth().height(52.dp)
+    Card(inside = PaddingValues(16.dp, 14.dp)) {
+        val (title, text) = when {
+            !SoundStart.runs -> "Needs permission" to "Switch on Phone Kit on Android's Accessibility page first."
+            blocked -> "Needs permission" to "Allow Nearby devices. Phone Kit only uses it to find your own phone."
+            !paired -> "Set up once" to "This uses a setting of Android: Wireless debugging. You need Wi-Fi for it."
+            !wireless -> "Wireless debugging is off" to "Switch it on in Android's settings. Then this starts by itself."
+            step == SoundStart.Step.FAILED -> "It didn't start" to "Is Wi-Fi on? Try again. If it keeps going wrong, connect again."
+            else -> "Starting" to "This takes a few seconds."
+        }
+        Words(title, 17, 22, 600, Modifier.semantics { heading() })
+        Words(text, 15, 21, 400, Modifier.padding(top = 4.dp), Color(kit.quiet))
+        if (SoundStart.runs && !paired && !blocked) STEPS.forEachIndexed { i, step ->
+            Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(24.dp).clip(CircleShape).background(Color(kit.tile)), Alignment.Center) { Words("${i + 1}", 13, 17, 600, color = Color(kit.icon)) }
+                Words(step, 15, 21, 400, Modifier.weight(1f).padding(top = 1.dp))
+            }
+        }
+        when {
+            !SoundStart.runs -> RoundButton("Open Accessibility", { c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, button, kit.accent, kit.onAccent, 16)
+            blocked -> RoundButton("Allow", allow, button, kit.accent, kit.onAccent, 16)
+            !paired -> RoundButton("Open Android's settings", { if (allowed) SoundStart.setUp(c) else allow() }, button, kit.accent, kit.onAccent, 16)
+            !wireless -> RoundButton("Open Android's settings", { SoundStart.settings(c) }, button, kit.accent, kit.onAccent, 16)
+            step == SoundStart.Step.FAILED -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RoundButton("Connect again", { Adb.forget(c); Sound.changed() }, button.weight(1f), kit.control, kit.text, 16)
+                RoundButton("Try again", SoundStart::again, button.weight(1f), kit.accent, kit.onAccent, 16)
+            }
+        }
+    }
+}
+
+private val STEPS = listOf(
+    "Switch on \"Wireless debugging\". Tick \"Always allow on this network\" and tap Allow.",
+    "Tap the words \"Wireless debugging\", and then \"Pair device with pairing code\".",
+    "Phone Kit shows number keys below the code. Type the code with them.",
+    "Done. From now on it starts by itself, also after a restart, as soon as your phone is on this Wi-Fi.",
+)
 
 /** Which apps play on the Bluetooth speaker while the rest plays on the phone, or the other way around. */
 @Composable
@@ -78,13 +150,7 @@ fun SoundScreen(back: () -> Unit) {
     Column(Modifier.page().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Title("Separate app sound", back)
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
-            if (state == SoundState.NO_HELPER) Card(inside = PaddingValues(16.dp, 14.dp)) {
-                Words("Needs a start", 17, 22, 600, Modifier.semantics { heading() })
-                Words(
-                    "Connect your phone to the PC and open \"Start separate app sound\" there. You need to do this after every restart of the phone. Keep USB debugging on: without it, this stops too.",
-                    15, 21, 400, Modifier.padding(top = 4.dp), Color(kit.quiet),
-                )
-            }
+            if (state == SoundState.NO_HELPER) StartCard()
             Card(inside = PaddingValues(16.dp, 4.dp)) {
                 SwitchRow("On", set.on) { save(set.copy(on = it)) }
                 val speaker = live { Sound.speaker }
