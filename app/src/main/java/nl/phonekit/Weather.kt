@@ -64,7 +64,7 @@ data class Hour(
     val pressure: Double?, val visibility: Int?, val wind: Int?, val gusts: Int?, val from: Int?,
     val uv: Double?,
 )
-/** [rain] is the chance of rain or snow in percent, if it is known. */
+/** [sky] is how it mostly is while it is light. [rain] is the chance of rain or snow in percent, if it is known. */
 data class Day(
     val date: LocalDate, val high: Int, val low: Int, val sky: Sky, val rain: Int?, val sunrise: LocalDateTime?, val sunset: LocalDateTime?,
 )
@@ -90,9 +90,7 @@ data class Report(
     /** Yesterday, today and the six days after it. */
     fun week(today: LocalDate) = days.filter { it.date >= today.minusDays(1) && it.date < today.plusDays(7) }
     fun hoursOf(date: LocalDate) = hours.filter { it.time.toLocalDate() == date }
-    /** With the weather as it mostly is while it is light, as on the weather screen. The service itself gives the worst of the day and the night. */
-    fun nextDays(n: Int) = localTime().toLocalDate().let { t -> days.filter { it.date > t }.take(n) }
-        .map { d -> d.copy(sky = WeatherTalk.mostly(hoursOf(d.date).filter { it.light }) ?: d.sky) }
+    fun nextDays(n: Int) = localTime().toLocalDate().let { d -> days.filter { it.date > d }.take(n) }
 }
 
 /**
@@ -267,14 +265,17 @@ object WeatherBox {
         }
         /** An hour or day with a hole in it is left out. */
         fun <T : Any> JSONArray.each(make: (Int) -> T) = (0..<length()).mapNotNull { runCatching { make(it) }.getOrNull() }
+        val hours = times.each { i -> hour(times.getString(i), { h.at(it, i) }, { h.at(it, i + 1) }) }
         return Report(
             place = j.getString("place"),
             now = { name: String -> now.optDouble(name).takeIf { !it.isNaN() } }.let { hour(now.getString("time"), it, it) },
-            hours = times.each { i -> hour(times.getString(i), { h.at(it, i) }, { h.at(it, i + 1) }) },
+            hours = hours,
             days = dates.each {
+                val date = LocalDate.parse(dates.getString(it))
+                // The service itself gives the worst of the whole day and night. That would be rain for a sunny day with a shower at night.
+                val sky = WeatherTalk.mostly(hours.filter { h -> h.light && h.time.toLocalDate() == date }) ?: Sky.of(d.getJSONArray("weather_code").getInt(it))
                 Day(
-                    LocalDate.parse(dates.getString(it)), d.getJSONArray("temperature_2m_max").degrees(it),
-                    d.getJSONArray("temperature_2m_min").degrees(it), Sky.of(d.getJSONArray("weather_code").getInt(it)),
+                    date, d.getJSONArray("temperature_2m_max").degrees(it), d.getJSONArray("temperature_2m_min").degrees(it), sky,
                     d.at("precipitation_probability_max", it)?.roundToInt(), d.moment("sunrise", it), d.moment("sunset", it),
                 )
             },

@@ -325,7 +325,8 @@ class CalendarView(private val c: Context, private val scope: CoroutineScope) {
         val old = p.old
         if (old?.repeats != true || p.at == null) return write(p, Reach.ALL)
         // Another repeat can't be for one day.
-        val list = if (d.rule != p.start.rule) listOf(Reach.NEXT, Reach.ALL) else Reach.entries
+        // The later ones become a new event, and that would have no guests.
+        val list = (if (d.rule != p.start.rule) listOf(Reach.NEXT, Reach.ALL) else Reach.entries).filter { it != Reach.NEXT || old.guests < 2 }
         question = Asking("Change which?", list.map { it.label to { write(p, it) } })
     }
 

@@ -137,6 +137,8 @@ object CalendarWrite {
     fun save(c: Context, typed: Draft, old: Detail?, at: Happening?, reach: Reach): Boolean = runCatching {
         val r = c.contentResolver
         val d = if (reach == Reach.ONE && old?.repeats == true) typed else typed.onItsDay()
+        // Moving means a new event and deleting the old one, and then all its other days or its guests would be gone.
+        if (old != null && d.calendar != old.calendar && (old.repeats || old.of != null || old.guests > 1)) return@runCatching false
         val rule = d.rule?.write(d.allDay)
         if (old == null || at == null) return@runCatching new(c, d, rule) != null
         val uri = ContentUris.withAppendedId(Events.CONTENT_URI, old.id)
