@@ -70,6 +70,9 @@ class ParkZone(
     companion object { const val GRID = 100_000.0 }
 }
 
+/** A parking meter. [code] is the one of its zone, and [name] is where it stands, if that is known. */
+class ParkMeter(val manager: String, val code: String, val name: String, val at: ParkSpot)
+
 class ParkData(
     /** When this was fetched, and when its maps were. */
     val asked: Long, val drawn: Long,
@@ -81,6 +84,7 @@ class ParkData(
     /** What a special day is called, by manager and date. */
     val special: Map<String, List<String>>,
     val managers: Map<String, String>,
+    val meters: List<ParkMeter>,
 ) {
     fun write(to: java.io.OutputStream) = DataOutputStream(GZIPOutputStream(to).buffered(65536)).run {
         fun <T> all(l: Collection<T>, one: (T) -> Unit) { writeInt(l.size); l.forEach(one) }
@@ -95,13 +99,14 @@ class ParkData(
         all(parts.entries) { (k, v) -> writeUTF(k); all(v) { writeInt(it.from); writeInt(it.to); writeInt(it.start); writeInt(it.end); writeDouble(it.amount); writeInt(it.step); writeDouble(it.before) } }
         all(special.entries) { (k, v) -> writeUTF(k); all(v) { writeUTF(it) } }
         all(managers.entries) { (k, v) -> writeUTF(k); writeUTF(v) }
+        all(meters) { writeUTF(it.manager); writeUTF(it.code); writeUTF(it.name); writeDouble(it.at.lat); writeDouble(it.at.lon) }
         flush()
         close()
     }
 
     companion object {
         /** Goes up when the file changes, so an older one is not read. */
-        private const val FORM = 1
+        private const val FORM = 2
 
         fun read(from: InputStream): ParkData = DataInputStream(GZIPInputStream(from, 65536).buffered(65536)).use { d ->
             with(d) {
@@ -121,6 +126,7 @@ class ParkData(
                     all { readUTF() to all { ParkPart(readInt(), readInt(), readInt(), readInt(), readDouble(), readInt(), readDouble()) } }.toMap(),
                     all { readUTF() to all { word() } }.toMap(),
                     all { readUTF() to readUTF() }.toMap(),
+                    all { ParkMeter(word(), word(), readUTF(), ParkSpot(readDouble(), readDouble())) },
                 )
             }
         }
@@ -140,6 +146,8 @@ class ParkData(
             "ixf8-gtwq" to "\$select=areamanagerid,regulationid,startdatetimeframe,enddatetimeframe,daytimeframe,starttimetimeframe,endtimetimeframe,farecalculationcode,maxdurationright" + "&\$where=enddatetimeframe is null or enddatetimeframe>'${today}000000'",
             "534e-5vdg" to "\$where=enddatefarepart is null or enddatefarepart>$today",
             "hpi4-mynq" to "\$select=areamanagerid,datespecialday,namespecialday&\$where=datespecialday>=$today",
+            "cgqw-pfbp" to "\$select=areamanagerid,sellingpointid,sellingpointdesc,location.latitude as lat,location.longitude as lon" +
+                "&\$where=location is not null and (enddatesellingpoint is null or enddatesellingpoint>'${iso(today)}')",
         ).filter { maps || it.first != "nsk3-v9n7" }
 
         /** The maps are by far the most, and they seldom change. With the [old] data its maps are used again. */
@@ -242,9 +250,20 @@ class ParkData(
             rows("hpi4-mynq") {
                 special.getOrPut(it["areamanagerid"] + "|" + it.date("datespecialday", 0)) { ArrayList() } += it["namespecialday"].orEmpty().trim()
             }
+            // Only what belongs to a street where you pay.
+            val paid = zones.filter { it.kind == ParkKind.STREET }.flatMapTo(HashSet()) { z -> z.codes.map { z.manager + "|" + it } }
+            val meters = ArrayList<ParkMeter>()
+            rows("cgqw-pfbp") {
+                val name = it["sellingpointdesc"].orEmpty()
+                val lat = it["lat"]?.toDoubleOrNull() ?: return@rows
+                val lon = it["lon"]?.toDoubleOrNull() ?: return@rows
+                val manager = it["areamanagerid"].orEmpty()
+                val code = it["sellingpointid"].orEmpty()
+                if ("$manager|$code" in paid && !NO_METER.containsMatchIn(name)) meters += ParkMeter(manager, code, street(name), ParkSpot(lat, lon))
+            }
             // When something went wrong on their side, the old data is better.
             check(zones.count { it.kind == ParkKind.STREET } > 800 && frames.size > 800 && parts.size > 800) { "Too little" }
-            return ParkData(now, old?.drawn ?: now, zones, frames, parts, special, managers)
+            return ParkData(now, old?.drawn ?: now, zones, frames, parts, special, managers, meters)
         }
 
         /** The one that comes first is what it is called when an area is used for more than one thing. */
@@ -259,6 +278,24 @@ class ParkData(
         private val BIG = Regex("camper|touringcar|vrachtwagen", RegexOption.IGNORE_CASE)
         /** Others pay so much there that it is as good as not allowed. */
         private val ONLY = Regex("vergunning(houder|en)s?(zone|parkeren|gebied)|dagkaart vergunninghouders", RegexOption.IGNORE_CASE)
+
+        /** Points that are only a sign, or only there for the administration. */
+        private val NO_METER = Regex("_BORD|fictief|vergunning|administratief|bezoekersregeling|parkeergarage|^garage|\\(garage", RegexOption.IGNORE_CASE)
+        /** Some tell which part of town it is, or a number of their own. That doesn't help to find it. */
+        private val NO_STREET = Regex("schil|fiscaal|zone|centrum|binnenst|^[^a-z]*$|^[a-z]{0,4}[ _-]?\\d*$", RegexOption.IGNORE_CASE)
+
+        /** "KEIZERSGRACHT 739 T/O" is "Opposite Keizersgracht 739". */
+        fun street(s: String): String {
+            var t = clean(s).replace(Regex("^(zone \\d+|[A-Z]{2,4}\\d+) +", RegexOption.IGNORE_CASE), "").replace(Regex("[ _/]+(ma|zo|di|wo|do|vr|za)-(ma|zo|di|wo|do|vr|za)\\b.*", RegexOption.IGNORE_CASE), "")
+                .replace(Regex(" *\\(\\d+\\)"), "").trim()
+            val across = Regex("\\bt/o\\b|\\bt\\.o\\.|\\btegenover\\b|\\bt\\.?o\\.? (?=huisnummer)", RegexOption.IGNORE_CASE)
+            val by = Regex("\\bt/h\\b|\\bt\\.h\\.v\\.|\\bthv\\b", RegexOption.IGNORE_CASE)
+            val opposite = across.containsMatchIn(t)
+            t = t.replace(across, " ").replace(by, " ").replace("huisnummer", "").replace(Regex("\\s+"), " ").trim(' ', ',', '/', '-', '_')
+            if (NO_STREET.containsMatchIn(t)) return ""
+            if (t.none { it.isLowerCase() }) t = t.lowercase().replace(Regex("(^|[ /(-])(\\p{L})")) { it.groupValues[1] + it.groupValues[2].uppercase() }
+            return if (opposite) "Opposite $t" else t.replaceFirstChar { it.uppercase() }
+        }
 
         private fun clean(s: String) = s.replace("S\uFFFDdwest", "Súdwest").replace("\uFFFD", "").trim()
         private fun minutes(hhmm: Int) = hhmm / 100 * 60 + hhmm % 100
