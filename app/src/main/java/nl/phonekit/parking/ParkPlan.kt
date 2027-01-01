@@ -191,8 +191,8 @@ object ParkPlan {
     fun over(c: ParkChoice, ask: ParkAsk): String? {
         val all = ArrayList<String>()
         val there = c.there
-        if (ask.spend > 0 && there != null && there > ask.spend) all += euro(there - ask.spend) + " too much"
-        if (c.sort == ParkSort.RIDE) { if (ask.ride == 0) all += "with public transport" else if (c.walk > ask.ride) all += "${c.walk - ask.ride} min longer in public transport" }
+        if (ask.spend > 0 && there != null && there > ask.spend) all += euro(there - ask.spend) + " over"
+        if (c.sort == ParkSort.RIDE) { if (ask.ride == 0) all += "uses transit" else if (c.walk > ask.ride) all += "${c.walk - ask.ride} min longer" }
         else if (c.walk > ask.walk) all += "${c.walk - ask.walk} min more walking"
         return all.joinToString(", ").ifEmpty { null }
     }
@@ -211,12 +211,12 @@ object ParkPlan {
         val cheap = good.minWith(compareBy({ it.total }, { it.minutes }))
         val fast = good.minWith(compareBy({ it.minutes }, { it.total }))
         val made = LinkedHashMap<ParkChoice, MutableList<String>>()
-        made.getOrPut(best) { ArrayList() } += "Recommended"
+        made.getOrPut(best) { ArrayList() } += "Best pick"
         made.getOrPut(cheap) { ArrayList() } += "Cheapest"
         made.getOrPut(fast) { ArrayList() } += "Fastest"
         // When one is the best in everything there is room for another good one.
         good.sortedBy(::worth).forEach { if (made.size < 3) made.getOrPut(it) { arrayListOf("Also good") } }
-        return made.map { (c, why) -> ParkTip(why.mapIndexed { i, w -> if (i == 0) w else w.lowercase() }.let { if (it.size < 2) it[0] else it.dropLast(1).joinToString(", ") + " and " + it.last() }, c) }
+        return made.map { (c, why) -> ParkTip(if (why.size == 3) why[0] else why.joinToString(" · "), c) }
     }
 
     /** With the real distances, the cheapest first. What is not known for sure comes last. */

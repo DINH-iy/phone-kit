@@ -1,29 +1,24 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package nl.phonekit
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
@@ -40,9 +35,11 @@ fun DayCard(v: ParkView, one: ParkChoice?) {
     val clock24 = DateFormat.is24HourFormat(LocalContext.current)
     val first = v.come.toLocalDate()
     var day by remember(first) { mutableStateOf(first) }
-    var open by remember { mutableStateOf(one != null) }
+    var open by remember { mutableStateOf(false) }
     val to = v.to?.at
-    val p by produceState<DayPrices?>(null, d, one?.zone?.id, one?.name, one?.at, to, day, v.stay, v.car, v.come) {
+    // By road it can be further than in a straight line.
+    val far = if (one != null) emptySet() else v.choices.filter { it.ride == null && it.zone != null && it.walk > v.car.walk }.mapTo(HashSet()) { it.zone!!.id }
+    val p by produceState<DayPrices?>(null, far, d, one?.zone?.id, one?.name, one?.at, to, day, v.stay, v.car, v.come) {
         val stay = v.stay
         val car = v.car
         val come = v.come
@@ -53,66 +50,55 @@ fun DayCard(v: ParkView, one: ParkChoice?) {
             } else if (to == null) null
             else {
                 val ask = ParkAsk(to, come, stay, car.people, car.walk, car.card, null, 0.0, ride = car.ride)
-                val all = ParkDay.day(day) { ParkDay.around(d, ask, it) }
-                DayPrices(day, stay, all, ParkDay.stretches(all, 3), null, ParkDay.around(d, ask, come).cents)
+                val all = ParkDay.day(day) { ParkDay.around(d, ask, it, far) }
+                DayPrices(day, stay, all, ParkDay.stretches(all, 3), null, ParkDay.around(d, ask, come, far).cents)
             }
         }
     }
     val now = p ?: return
     if (now.all.all { it.cents == null }) return
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF222832)).padding(vertical = 14.dp), Arrangement.spacedBy(10.dp)) {
-        Say("Prices for the day", 17f, 600, Modifier.padding(horizontal = 16.dp).semantics { heading() })
+    ParkCard {
         val today = v.now.toLocalDate()
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp)) {
-            for (i in 0L..6L) today.plusDays(i).let { on ->
-                Box(
-                    Modifier.heightIn(min = 40.dp).clip(CircleShape).background(Color(if (on == day) 0xFF2F6FE4 else 0xFF38414F)).clickable(role = Role.Tab) { day = on }.semantics { selected = on == day }.padding(14.dp, 6.dp), Alignment.Center,
-                ) { Say(day(on), 14f, 600, lines = 1) }
-            }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            for (i in 0L..6L) today.plusDays(i).let { on -> FilterChip(on == day, { day = on }, { Txt(day(on), 14f, 500, lines = 1) }) }
         }
         val from = if (now.day == today) v.now else now.day.atStartOfDay()
         val says = remember(now, from, clock24) { best(now, from, clock24) }
-        Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(3.dp)) {
-            Say(says, 16f, 600)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Txt(says, 17f, 600, Modifier.semantics { heading() })
             val here = now.here.takeIf { now.day == first }
             val least = ParkDay.cheapest(now.all, from).firstOrNull()?.cents
-            if (here != null && least != null && here > least) Say("That saves ${euro(here - least)} for ${long(now.stay)}, compared with arriving ${if (v.later == null) "now" else "at ${v.come.exact(clock24)}"}.", 13.5f, 400, quiet = true)
-            else Say("For ${long(now.stay)}" + if (one == null) ", at the cheapest paid place close enough." else ".", 13.5f, 400, quiet = true)
+            if (here != null && least != null && here > least) Txt("Saves ${euro(here - least)}", 14f, 400, quiet = true)
         }
-        Bars(now, v.come, from, says) { t -> v.later = if (t.isAfter(v.now)) t else null }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.SpaceBetween) {
-            for (t in if (clock24) listOf("00:00", "06:00", "12:00", "18:00", "24:00") else listOf("12 AM", "6 AM", "12 PM", "6 PM", "12 AM")) Say(t, 11.5f, 400, quiet = true, lines = 1)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Bars(now, v.come, from, says) { t -> v.later = if (t.isAfter(v.now)) t else null }
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                for (t in if (clock24) listOf("0", "6", "12", "18", "24") else listOf("12 AM", "6 AM", "12 PM", "6 PM", "12 AM")) Txt(t, 12f, 400, quiet = true, lines = 1)
+            }
         }
-        holiday(now.day)?.let { Words("It is $it. Prices can be different.", 14, 19, 500, Modifier.padding(horizontal = 16.dp), Color(0xFFFFCB3D)) }
-        if (open && now.hours.isNotEmpty()) Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(7.dp)) {
+        holiday(now.day)?.let { Txt("$it: prices can differ.", 14f, 500, color = Color(0xFFFFCB3D)) }
+        if (open) {
             for (h in now.hours) Row(Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                    Say(if (now.hours.size == 1) "All day" else "${h.from.exact(clock24)} – ${h.to.exact(clock24)}", 14.5f, 400, quiet = true)
-                    if (h.name.isNotEmpty()) Say(h.name, 14.5f, 500, lines = 2)
-                }
-                Say(h.cents?.let { if (it == 0 || one == null) euro(it) else "${euro(it)} an hour" } ?: "Not known", 14.5f, 600)
+                Txt(if (now.hours.size == 1) "All day" else "${h.from.exact(clock24)} – ${h.to.exact(clock24).let { if (it == "00:00") "24:00" else it }}", 15f, 400, Modifier.width(118.dp), quiet = true)
+                Txt(tidy(h.name), 15f, 400, Modifier.weight(1f).padding(end = 8.dp), lines = 1)
+                Txt(h.cents?.let { if (it == 0 || one == null) euro(it) else "${euro(it)}/h" } ?: "?", 15f, 600)
             }
-            now.whole?.takeIf { it > 0 }?.let { w ->
-                Row(Modifier.fillMaxWidth()) {
-                    Say("The whole day, midnight to midnight", 14.5f, 400, Modifier.weight(1f).padding(end = 8.dp), quiet = true)
-                    Say(euro(w), 14.5f, 600)
-                }
-            }
+            now.whole?.takeIf { it > 0 }?.let { w -> Row(Modifier.fillMaxWidth()) { Txt("24 hours", 15f, 400, Modifier.weight(1f), quiet = true); Txt(euro(w), 15f, 600) } }
         }
-        if (one == null && now.hours.size > 1) ParkButton(if (open) "Show less" else "Which place at what time", Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { open = !open }
+        if (now.hours.size > 1 || now.whole != null) ParkButton(if (open) "Less" else "All times", Modifier.fillMaxWidth()) { open = !open }
     }
 }
 
 /** "Free if you arrive until 7:00 AM or from 11:00 PM". */
 private fun best(p: DayPrices, from: LocalDateTime, clock24: Boolean): String {
     val all = ParkDay.cheapest(p.all, from)
-    val cents = all.firstOrNull()?.cents ?: return "You can't park that long here, or the price isn't known."
+    val cents = all.firstOrNull()?.cents ?: return "No price for this long"
     val end = p.day.plusDays(1).atStartOfDay()
     val times = all.mapIndexed { i, s ->
         val begins = i == 0 && !s.from.isAfter(from)
         val last = s.to.minusMinutes(30)
         when {
-            begins && s.to == end -> return (if (cents == 0) "Free" else euro(cents)) + if (from == p.day.atStartOfDay()) " all day" else " for the rest of the day"
+            begins && s.to == end -> return (if (cents == 0) "Free" else euro(cents)) + if (from == p.day.atStartOfDay()) " all day" else " the rest of the day"
             begins && !last.isAfter(from) -> "now"
             begins -> "until ${last.exact(clock24)}"
             s.to == end -> "from ${s.from.exact(clock24)}"
@@ -120,7 +106,7 @@ private fun best(p: DayPrices, from: LocalDateTime, clock24: Boolean): String {
             else -> "between ${s.from.exact(clock24)} and ${last.exact(clock24)}"
         }
     }
-    return (if (cents == 0) "Free" else "Cheapest: ${euro(cents)}") + " if you arrive " + if (times.size < 2) times.joinToString() else times.dropLast(1).joinToString(", ") + " or " + times.last()
+    return (if (cents == 0) "Free" else euro(cents)) + " if you arrive " + if (times.size < 2) times.joinToString() else times.dropLast(1).joinToString(", ") + " or " + times.last()
 }
 
 /** A bar for every half hour you can arrive. A tap on one chooses that time. */
@@ -128,7 +114,7 @@ private fun best(p: DayPrices, from: LocalDateTime, clock24: Boolean): String {
 private fun Bars(p: DayPrices, come: LocalDateTime, from: LocalDateTime, says: String, choose: (LocalDateTime) -> Unit) {
     val most = p.all.maxOf { it.cents ?: 0 }.coerceAtLeast(1)
     val chosen by rememberUpdatedState(choose)
-    Canvas(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(92.dp).semantics { contentDescription = says }.pointerInput(p) {
+    Canvas(Modifier.fillMaxWidth().height(96.dp).semantics { contentDescription = says }.pointerInput(p) {
         detectTapGestures { at -> chosen(p.all[(at.x / size.width * p.all.size).toInt().coerceIn(p.all.indices)].at) }
     }) {
         val wide = size.width / p.all.size

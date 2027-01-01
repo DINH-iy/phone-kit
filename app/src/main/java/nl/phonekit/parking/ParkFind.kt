@@ -45,3 +45,12 @@ object ParkFind {
         return all.sortedWith(compareBy(::likely, ::near)).distinctBy { it.name.lowercase() + "|" + it.more.lowercase().replace(Regex("\\b\\d{4} ?[a-z]{2} "), "") }
     }
 }
+
+/** What you call a street where you can park: the one of the nearest meter, as "Tariefzone 7 ma-za 09-19" tells nobody where it is. */
+fun streetName(d: ParkData, z: ParkZone, at: ParkSpot): String {
+    val near = ParkPlan.meter(d, z, at)?.takeIf { it.at.far(at) < 250 }?.name.orEmpty().removePrefix("Opposite ").substringBefore("/").substringBefore(" hoek").replace(Regex("[ ,]+\\d.*$"), "").trim()
+    return if (near.length > 3) near else tidy(z.name).ifEmpty { "Street" }
+}
+
+/** Without the times and the code, which are shown elsewhere. */
+fun tidy(name: String): String = name.replace(Regex("\\s*\\([A-Z]*\\d[^)]*\\)"), "").replace(Regex("[ ,]+(ma|di|wo|do|vr|za|zo)(-(ma|di|wo|do|vr|za|zo))?\\s+\\d.*$", RegexOption.IGNORE_CASE), "").trim(' ', ',', '-')

@@ -15,15 +15,19 @@ Last updated: 1 January 2027, 18:06
 
 ## 2. Ready
 
-On the Pixel since 1 January 2027, 18:06 (tried on the test phone, not yet by hand on the Pixel):
+On the Pixel since 1 January 2027, 19:45 (tried on the test phone, not yet by hand on the Pixel):
 
 - [x] **Parking**, an app of its own in the list of apps.
   - A map of the Netherlands with what an hour costs in each zone, with the real prices, day tickets, free evenings and holidays.
   - Where are you going: the cheapest ways first. On the street, a free street outside the zones, a garage, or a P+R with public transport. With the walk, the drive, the fuel and the tickets.
+  - Advice within your limits: how much money, walking and public transport at most. You get the best pick, the cheapest and the fastest, with the time you are there.
+  - Prices for the day: a bar for each time you can arrive, and when it is the cheapest, for today and the next six days.
+  - Search while you type: streets, towns, postcodes, garages, and places like a museum or a station.
+  - It looks like an app of the Pixel itself: the colours of the wallpaper, Google's letters, and a panel to pull up. With as little text as possible.
   - Your car by number plate: what it uses, and if it fits in a garage.
   - Park here: remembers where the car is and warns 10 minutes before the time is over.
   - The nearest parking meter for the zone you are in, with the way to it, and all known meters as a P on the map. There you pay with your bank card, without an account or a fee. The places are from the open data of the RDW. Utrecht gives about one point for each zone, so there it is less exact.
-  - Paying is also possible in ParkBee or Q-Park, which say they ask no fee for parking on the street. The zone code is copied for you. Starting parking in the register (NPR) ourselves needs a contract with SHPV, a check by RDW and a certificate. The one open way we found is a text message to SMSParking, which costs €0.35 each time or €2.35 a month plus €0.16 (looked up 1 January 2027).
+  - Paying is also possible in ParkBee or Q-Park, which say they ask no fee for parking on the street. The zone code is copied for you. Starting parking in the register (NPR) ourselves needs a contract with SHPV, a check by RDW and a certificate. The one open way we found is a text message to SMSParking, which costs €0.35 each time or €2.35 a month plus €0.16 (looked up 1 January 2027). MoveYou sells a ready-made connection (Park API) that can start and stop parking, for companies and for a fixed amount each month that is not on its site.
 
 On the Pixel since 1 January 2027, 17:18 (tried on the test phone, not yet by hand on the Pixel):
 
