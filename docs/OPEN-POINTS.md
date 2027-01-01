@@ -15,6 +15,10 @@ Last updated: 1 January 2027, 20:37
 
 ## 2. Ready
 
+On the Pixel since 1 January 2027, 21:18 (tried on the test phone, not yet by hand on the Pixel):
+
+- [x] **Permissions** shows everything the app may do, which parts use it, and if it is on. A tap gives it or takes you to where you can take it away. Something new shows up there by itself.
+
 On the Pixel since 1 January 2027, 21:08 (tried on the test phone, not yet by hand on the Pixel):
 
 - [x] **Parking: move the car or leave it.** When it only costs money for a part of the time, the list also has "Move at 18:00", with where to go then. Each way says what it saves and how much longer it takes, there and back.

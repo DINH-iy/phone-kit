@@ -4,20 +4,23 @@
     <!-- Only for the invisible 1 pixel window that notices when an app hides the button bar. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <!-- Only for the weather. The place is only asked for while the home screen is open. -->
+    <!-- All of these are explained to the user in PermissionScreen.kt. A new one has to go there too. -->
+
+    <!-- For the weather, the rain and parking. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- For separate app sound: to hear when there is Wi-Fi, because the phone can only start it then. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Also for separate app sound: to find where this phone itself waits. Asked when you set that up. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- For the weather and the rain where you are. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- Only for the compass, which can show exactly where you are. Asked there when you want that. It stays on the phone. -->
+    <!-- For parking, and for the compass. Asked there when you want that. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- To open Android's own question when you choose Uninstall. Android always asks you first. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- To notice that a device you chose connects. Asked when you add one. It gives no location and no searching. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <!-- To see if an app is already open when something connects. The user gives it on the Open on connect page, or not. -->
+    <!-- To see if an app is already open when something connects, and for the recent apps on the home screen. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 
     <!-- For the contacts in the side panel. Only asked when you add one. They stay on the phone. -->
@@ -32,7 +35,7 @@
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- To say so when the calendar of an account isn't brought up to date. -->
     <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
-    <!-- Only asked when Phone Kit has to give the reminders. -->
+    <!-- For parking, the rain alerts and the reminders of the calendar. Only asked when you want those. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- For the temperature of the processor in Device care. Android only gives it from a PC, once. -->
