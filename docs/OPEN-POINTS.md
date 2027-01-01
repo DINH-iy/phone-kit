@@ -15,7 +15,14 @@ Last updated: 1 January 2027, 20:37
 
 ## 2. Ready
 
-Ready on 1 January 2027, 20:37, goes on the Pixel when the cable is in (tried on the test phone):
+On the Pixel since 1 January 2027, 20:49 (tried on the test phone, not yet by hand on the Pixel):
+
+- [x] **Parking: see what it is doing.** While it looks, a small bar shows Prices, Drive and Walk, each with a tick when it is done.
+- [x] **Parking: a calmer screen when you are parked.** Only until when, 30 minutes more, the way to the car, Pay, and I'm leaving. Everything about paying is behind Pay.
+- [x] **Parking: slide back to earlier today** in the prices for the day.
+- [x] **Parking: money, walking and public transport** can be set before you choose a place.
+
+On the Pixel since 1 January 2027, 20:41 (tried on the test phone, not yet by hand on the Pixel):
 
 - [x] **The home screen stays after an update.** Android showed Google's home screen then, until you pressed Home. Needs the switch Clear all, which is on.
 - [x] **Parking: hold a place on the map** to see where to park if you go there.
