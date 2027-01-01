@@ -61,11 +61,12 @@ private const val SEAT = "M6 11V7a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4M4 11a2 2 0 0 1
 fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit) {
     val c = LocalContext.current
     val d = ParkBox.data
-    LaunchedEffect(d, v.to?.at, v.come, v.stay, v.until, v.car, v.me != null, v.own) { v.plan() }
+    LaunchedEffect(d, v.to?.at, v.come, v.stay, v.until, v.car, v.me != null, v.own, v.asks) { v.plan() }
     val search = v.over == ParkOver.SEARCH || v.over == ParkOver.OWN
     BackHandler(search || v.chosen != null || v.spot != null || v.to != null) {
         when {
             search -> v.over = ParkOver.NOTHING
+            v.to != null && (v.chosen != null || v.spot != null) -> v.all()
             v.chosen != null -> v.chosen = null
             v.spot != null -> v.spot = null
             else -> v.go(null)
@@ -83,7 +84,7 @@ fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit) {
         ParkingMap(v, (if (v.panel == PanelAt.LOW) low else middle).px(), over.px())
         PullPanel(v.panel, under, minOf(low, middle), middle, maxOf(high - over + 8.dp, middle), { v.panel = it }, { Over(v, askPlace) }) { Panel(v, askPlace, told) }
         Top(v, Modifier.align(Alignment.TopCenter))
-        Finding(v, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
+        Finding(v, Modifier.align(Alignment.TopCenter).padding(top = over))
     }
     v.naming?.let { NameFavourite(v, it) }
     when (v.over) {
@@ -104,8 +105,18 @@ private fun androidx.compose.ui.unit.Dp.px() = with(LocalDensity.current) { roun
 @Composable
 private fun ParkingMap(v: ParkView, low: Int, top: Int) {
     val d = ParkBox.data
-    val labels = remember(v.shown, v.chosen) {
-        (v.chosen?.move?.let { listOf(it.first, it.next) } ?: v.shown.filter { it.total != null }).map { ch -> ParkLabel(ch.at, euro(ch.there!!).removeSuffix(".00"), v.colour(ch), ch === v.chosen) }
+    fun price(ch: ParkChoice) = euro(ch.there!!).removeSuffix(".00")
+    val near = v.near
+    val labels = remember(v.shown, v.chosen, v.tips, near) {
+        v.chosen?.move?.let { listOf(it.first, it.next).map { ch -> ParkLabel(ch.at, price(ch), v.colour(ch), false) } }
+            ?: v.shown.filter { it.total != null && it !== near }.map { ch -> ParkLabel(ch.at, listOfNotNull(v.word(ch), price(ch)).joinToString(" "), v.colour(ch), ch === v.chosen) }
+    }
+    // Where you want to be never looks like a place that was found.
+    val goal = remember(v.to, d, v.come, v.stay, v.chosen, v.tips, near, labels) {
+        val to = v.to ?: return@remember null
+        if (v.chosen?.move != null && labels.any { it.at.far(to.at) < 120 }) return@remember null
+        val best = near?.let(v::word)?.takeIf { it == "Best" }
+        ParkLabel(to.at, listOfNotNull(if (best == null) "Here" else "Here · $best", (near ?: v.at(to.at))?.takeIf { it.there != null }?.let(::price)).joinToString(" "), HERE, near != null && near === v.chosen)
     }
     val here = v.spot ?: v.me.takeIf { v.to == null }
     val zone = v.chosen?.zone ?: remember(here, d, v.come, v.stay) { here?.let(v::at)?.zone }
@@ -116,7 +127,7 @@ private fun ParkingMap(v: ParkView, low: Int, top: Int) {
         val (z, at) = if (parked != null && v.chosen == null && v.spot == null) d.zones.find { it.id == parked.zone } to parked.at else zone to (v.chosen?.at ?: here)
         if (z?.kind == ParkKind.STREET && at != null) ParkPlan.meter(d, z, at) else null
     }
-    ParkMap(d, v.come, v.me, v.to?.at, v.look, v.back, v.eye, if (v.to == null) emptyList() else labels, zone?.id, meter?.at, v.chosen?.at ?: v.spot, top, low, { p ->
+    ParkMap(d, v.come, v.me, v.to?.at, v.look, v.back, v.eye, if (v.to == null) emptyList() else labels, goal, zone?.id, meter?.at, v.chosen?.at ?: v.spot, top, low, { p ->
         // A tap on a price is for that one.
         val near = v.shown.filter { it.total != null }.minByOrNull { it.at.far(p) }?.takeIf { it.at.far(p) < 45 }
         v.chosen = near
@@ -198,8 +209,9 @@ private fun Panel(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit)
         val elsewhere = chosen != null || v.spot != null || v.to != null
         ParkTimer.now?.let { ParkedCard(v, it, elsewhere) }
         if (!elsewhere && ParkTimer.now == null && v.favourites.isNotEmpty()) Favourites(v)
+        if (!elsewhere) Trips(v)
         // From one place back to the comparison.
-        if (v.to != null && (chosen != null || v.spot != null)) TextButton({ v.chosen = null; v.spot = null }, Modifier.heightIn(min = 48.dp)) {
+        if (v.to != null && (chosen != null || v.spot != null)) TextButton(v::all, Modifier.heightIn(min = 48.dp)) {
             ParkMark(Marks.BACK, 20)
             Txt("All options", 15f, 500, Modifier.padding(start = 8.dp))
         }
@@ -239,31 +251,28 @@ private fun Fetching(v: ParkView) = Column(Modifier.fillMaxWidth().padding(16.dp
     }
 }
 
-/** What is being worked out. It floats, so the list stays where it is under your finger. */
+/** What is being worked out, in one line on the map. There it is not in the way of the list. */
 @Composable
 private fun Finding(v: ParkView, modifier: Modifier) {
     // It keeps its last look while it fades away.
     var last by remember { mutableStateOf(ParkStep.PRICES) }
     v.step?.let { last = it }
-    AnimatedVisibility(v.step != null && v.to != null && v.panel != PanelAt.LOW, modifier, fadeIn() + slideInVertically { it / 2 }, fadeOut() + slideOutVertically { it / 2 }) {
+    AnimatedVisibility(v.step != null && v.to != null && v.panel != PanelAt.HIGH, modifier, fadeIn() + slideInVertically { -it / 2 }, fadeOut() + slideOutVertically { -it / 2 }) {
         val scheme = MaterialTheme.colorScheme
         Surface(
             Modifier.semantics(true) { liveRegion = LiveRegionMode.Polite; contentDescription = if (last == ParkStep.DONE) "Found" else "Finding the best parking: ${last.label}" },
-            RoundedCornerShape(24.dp), scheme.inverseSurface, scheme.inverseOnSurface, shadowElevation = 6.dp,
+            CircleShape, scheme.surfaceContainerHigh, scheme.onSurface, shadowElevation = 4.dp,
         ) {
-            Column(Modifier.padding(20.dp, 12.dp).clearAndSetSemantics { }, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-                Txt(if (last == ParkStep.DONE) "Found" else "Finding the best parking…", 15f, 600, lines = 1)
-                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    for (s in ParkStep.entries - ParkStep.DONE) Row(Modifier.alpha(if (s > last) .5f else 1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                        Box(Modifier.size(18.dp), Alignment.Center) {
-                            when {
-                                s < last -> ParkMark("M5 12.500l4.500 4.500L19 7.500", 18, scheme.inversePrimary)
-                                s == last -> CircularProgressIndicator(Modifier.size(15.dp), scheme.inversePrimary, 2.5.dp)
-                                else -> Box(Modifier.size(7.dp).clip(CircleShape).background(scheme.inverseOnSurface))
-                            }
+            Row(Modifier.padding(14.dp, 7.dp).clearAndSetSemantics { }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                for (s in ParkStep.entries - ParkStep.DONE) Row(Modifier.alpha(if (s > last) .5f else 1f), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+                    Box(Modifier.size(16.dp), Alignment.Center) {
+                        when {
+                            s < last -> ParkMark("M5 12.500l4.500 4.500L19 7.500", 16, scheme.primary)
+                            s == last -> CircularProgressIndicator(Modifier.size(13.dp), scheme.primary, 2.dp)
+                            else -> Box(Modifier.size(6.dp).clip(CircleShape).background(scheme.onSurface))
                         }
-                        Txt(s.label, 14f, if (s == last) 600 else 400, lines = 1)
                     }
+                    Txt(s.label, 13f, if (s == last) 600 else 400, lines = 1)
                 }
             }
         }
@@ -279,6 +288,7 @@ private fun Choices(v: ParkView) {
         return
     }
     val ask = v.asked ?: return
+    if (v.lost) Warning("Your saved place isn't possible now.")
     Groups(v, ask)
     val (old, sure) = v.shown.filter { it.total != null }.partition { it.old(today) || it.over(v.stay) }
     val (fit, not) = sure.partition { ParkPlan.over(it, ask) == null }
@@ -360,8 +370,9 @@ private fun Onward(ch: ParkChoice, size: Float) {
 }
 
 @Composable
-private fun ChoiceRow(v: ParkView, ch: ParkChoice, shape: androidx.compose.ui.graphics.Shape, why: String? = null, not: String? = null, tip: ParkTip? = null) {
+private fun ChoiceRow(v: ParkView, ch: ParkChoice, shape: androidx.compose.ui.graphics.Shape, reason: String? = null, not: String? = null, tip: ParkTip? = null) {
     val scheme = MaterialTheme.colorScheme
+    val why = listOfNotNull("Here".takeIf { ch === v.near }, reason).joinToString(" · ").ifEmpty { null }
     val best = why?.contains("Best") == true
     Surface({ v.chosen = ch }, Modifier.fillMaxWidth(), shape = shape, color = if (best) scheme.primaryContainer else scheme.surfaceContainerHigh) {
         Row(Modifier.padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -426,6 +437,7 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
                 Txt(ch.there?.let(::euro) ?: "?", 26f, 600, color = Color(v.colour(ch)))
                 if (ch.total != null && ch.fuel > 0) Txt("+ ${euro(ch.fuel)} driving", 12.5f, 400, quiet = true)
             }
+            SaveTrip(v, ch, name)
         }
         if (v.chosen != null) ch.drive?.let { drive ->
             val come = ch.come ?: v.come
@@ -521,6 +533,7 @@ private fun MoveDetail(v: ParkView, ch: ParkChoice, m: ParkMove, told: (() -> Un
                 Txt(euro(ch.there ?: 0), 26f, 600, color = Color(v.colour(ch)))
                 if (ch.fuel > 0) Txt("+ ${euro(ch.fuel)} driving", 12.5f, 400, quiet = true)
             }
+            SaveTrip(v, ch, "$name → ${title(m.next)}")
         }
         Part("Until $at", name, m.first)
         Routes(v, m.first)

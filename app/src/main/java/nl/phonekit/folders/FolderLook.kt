@@ -78,7 +78,7 @@ object FolderStore {
         look(c).value = l
         prefs(c).edit().putInt("grid", l.grid).putString("shade", l.shade?.name).putInt("round", l.round)
             .apply { if (l.own != null) putInt("own", l.own) else remove("own") }
-            .apply { if (l.opacity != null) putInt("opacity", l.opacity) }
+            .apply { if (l.opacity != null) putInt("opacity", l.opacity) else remove("opacity") }
             .apply()
         if (l.grid != before.grid) HomeState.changed()
     }
