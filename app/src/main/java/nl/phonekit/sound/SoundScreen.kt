@@ -61,7 +61,7 @@ fun SoundRow(open: () -> Unit) {
     val (set, state) = live { Sound.load(c) to Sound.state(c) }
     val paired = live { Adb.paired(c) }
     PartRow(
-        "Separate app sound", Quick.APART.drawing, set.on, !set.on || state != SoundState.NO_HELPER, open, open,
+        "Separate app sound", "One app on your speaker, the rest on the phone", Quick.APART.drawing, set.on, !set.on || state != SoundState.NO_HELPER, open, open,
         if (paired) "Not started yet" else "Not set up yet", if (paired) "Fix" else "Set up",
     ) { Sound.save(c, set.copy(on = it)) }
 }

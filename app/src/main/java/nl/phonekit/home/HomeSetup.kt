@@ -36,7 +36,7 @@ fun HomeRow() {
     val c = LocalContext.current
     val ask = askForHome()
     var on by checkedOnReturn { isHomeApp(c) }
-    PartRow("Home screen", HOUSE, on, true, {}, null) {
+    PartRow("Home screen", "Pages, dock and all apps", HOUSE, on, true, {}, null) {
         if (it) ask() else {
             homeScreen(c, false)
             on = isHomeApp(c)
@@ -49,7 +49,7 @@ fun WeatherRow(fix: () -> Unit) {
     val c = LocalContext.current
     var on by remember { mutableStateOf(Switches.on(c, Part.WEATHER)) }
     PartRow(
-        "Weather", "M7.5 14.5a4 4 0 0 1 .2-8A5.5 5.5 0 0 1 18 8a3.3 3.3 0 0 1-.5 6.5zM8.5 17.5l-1 2.5M12.5 17.5l-1 2.5M16.5 17.5l-1 2.5",
+        "Weather", "Widgets, Rain and alerts", CLOUD,
         on, checkedOnReturn { WeatherBox.allowed(c) }.value, fix, null,
     ) {
         on = it
@@ -58,6 +58,7 @@ fun WeatherRow(fix: () -> Unit) {
     }
 }
 
+const val CLOUD = "M7.5 14.5a4 4 0 0 1 .2-8A5.5 5.5 0 0 1 18 8a3.3 3.3 0 0 1-.5 6.5zM8.5 17.5l-1 2.5M12.5 17.5l-1 2.5M16.5 17.5l-1 2.5"
 private const val HOUSE = "M4 11l8-7 8 7v7.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM9.5 20.5v-6h5v6"
 
 /** Asks to become the home app. */

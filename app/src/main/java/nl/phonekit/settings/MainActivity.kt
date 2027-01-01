@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,12 +35,14 @@ class MainActivity : ComponentActivity() {
             // The activity restarts on a dark, light or theme colour change, so this is always current.
             KitTheme(Kit(this)) {
                 var page by rememberSaveable { mutableStateOf(first) }
+                // Kept here, so you come back where you were.
+                val scroll = rememberScrollState()
                 val kitPage = { page = Page.KIT }
                 BackHandler(page != Page.KIT && page != first, kitPage)
                 when (page) {
                     Page.KIT -> KitScreen(
-                        access, back = ::finish, buttons = { page = Page.BUTTONS }, folders = { page = Page.FOLDERS },
-                        edge = { page = Page.EDGE }, sound = { page = Page.SOUND }, connect = { page = Page.CONNECT }, permissions = { page = Page.PERMISSIONS },
+                        access, clearAll, scroll, back = ::finish, buttons = { page = Page.BUTTONS }, folders = { page = Page.FOLDERS },
+                        edge = { page = Page.EDGE }, sound = { page = Page.SOUND }, connect = { page = Page.CONNECT }, permissions = { page = Page.PERMISSIONS }, setClearAll = ::switchClearAll,
                     )
                     Page.BUTTONS -> ButtonsScreen(clearAll, ::switchClearAll, kitPage)
                     Page.FOLDERS -> FolderScreen(kitPage)
