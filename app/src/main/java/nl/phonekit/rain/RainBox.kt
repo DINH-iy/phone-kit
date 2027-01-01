@@ -157,6 +157,6 @@ object RainTalk {
     }
 
     /** It is the weather at that time that says if it is snow. */
-    fun snow(r: Report, time: Long) = hour(r, time)?.sky == Sky.SNOW
+    fun snow(r: Report, time: Long) = hour(r, time)?.sky?.base == Sky.SNOW
     fun hour(r: Report, time: Long): Hour? = r.hours.lastOrNull { it.time.millis(r.offset) <= time }
 }

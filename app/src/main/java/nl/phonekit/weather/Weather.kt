@@ -36,17 +36,53 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 enum class Sky(val label: String) {
-    CLEAR("clear"), PARTLY("partly cloudy"), CLOUDY("cloudy"), FOG("fog"), RAIN("rain"), SNOW("snow"), THUNDER("thunder");
+    CLEAR("clear"), PARTLY("partly cloudy"), CLOUDY("cloudy"), FOG("fog"), RAIN("rain"), SNOW("snow"), THUNDER("thunder"),
+    // Two kinds of weather at the same time.
+    SLEET("rain and snow"), ICE("freezing rain"), SHOWERS("rain and sun"), SNOW_SHOWERS("snow and sun"), HAIL("thunder and hail"), THUNDER_SNOW("thunder and snow");
+
+    /** What it is most of all, for everything that doesn't need to know exactly. */
+    val base get() = when (this) {
+        SLEET, ICE, SHOWERS -> RAIN
+        SNOW_SHOWERS -> SNOW
+        HAIL, THUNDER_SNOW -> THUNDER
+        else -> this
+    }
+    val wet get() = base == RAIN || base == SNOW || base == THUNDER
+    /** There is snow on the ground or in the air. */
+    val snowy get() = base == SNOW || this == SLEET || this == THUNDER_SNOW
 
     companion object {
+        /**
+         * The same with what else is known: millimetres of [rain], centimetres of [snow], [clouds] in percent, and how
+         * warm a [wet] thermometer would be. Around one degree on that one, snow melts halfway down.
+         */
+        fun of(code: Int, rain: Double?, snow: Double?, clouds: Double?, wet: Double?): Sky {
+            val sky = of(code)
+            if (!sky.wet || sky == ICE || sky == HAIL) return sky
+            val white = (snow ?: 0.0) / .7 // In millimetres of water.
+            if (sky == THUNDER) return if (white > 0) THUNDER_SNOW else sky
+            val blue = rain ?: 0.0
+            val both = minOf(white, blue) >= .15 * (white + blue) && white > 0 && blue > 0
+            val open = clouds?.let { it <= 75 } ?: (sky == SHOWERS || sky == SNOW_SHOWERS)
+            return when {
+                both || sky.base == RAIN && wet != null && wet <= 1.5 -> SLEET
+                sky.base == SNOW -> if (open) SNOW_SHOWERS else SNOW
+                else -> if (open) SHOWERS else RAIN
+            }
+        }
+
         /** From the numbers that weather services use. */
         fun of(code: Int) = when (code) {
             0, 1 -> CLEAR
             2 -> PARTLY
             3 -> CLOUDY
             45, 48 -> FOG
-            in 71..77, 85, 86 -> SNOW
-            in 95..99 -> THUNDER
+            56, 57, 66, 67 -> ICE
+            in 71..77 -> SNOW
+            in 80..82 -> SHOWERS
+            85, 86 -> SNOW_SHOWERS
+            95 -> THUNDER
+            in 96..99 -> HAIL
             else -> RAIN
         }
     }
@@ -256,8 +292,12 @@ object WeatherBox {
         fun hour(time: String, value: (String) -> Double?, next: (String) -> Double?): Hour {
             val code = value("weather_code")!!.toInt()
             fun whole(name: String) = value(name)?.roundToInt()
+            val rain = next("rain")?.plus(next("showers") ?: 0.0)
+            val warm = value("temperature_2m")!!
+            // Near enough for weather around freezing.
+            val wet = value("dew_point_2m")?.let { warm - (warm - it) / 3 }
             return Hour(
-                LocalDateTime.parse(time), whole("temperature_2m")!!, Sky.of(code), value("is_day") == 1.0, code,
+                LocalDateTime.parse(time), warm.roundToInt(), Sky.of(code, rain, next("snowfall"), value("cloud_cover"), wet), value("is_day") == 1.0, code,
                 next("precipitation"), next("precipitation_probability")?.roundToInt(),
                 whole("apparent_temperature"), whole("dew_point_2m"), whole("relative_humidity_2m"),
                 value("pressure_msl"), whole("visibility"), whole("wind_speed_10m"), whole("wind_gusts_10m"), whole("wind_direction_10m"),
@@ -285,7 +325,7 @@ object WeatherBox {
         )
     }
 
-    private const val HOURLY = "temperature_2m,weather_code,is_day,precipitation,precipitation_probability,apparent_temperature," +
+    private const val HOURLY = "temperature_2m,weather_code,is_day,precipitation,rain,showers,snowfall,cloud_cover,precipitation_probability,apparent_temperature," +
         "dew_point_2m,relative_humidity_2m,pressure_msl,visibility,wind_speed_10m,wind_gusts_10m,wind_direction_10m,uv_index"
 
     private const val HOUR = 3_600_000L

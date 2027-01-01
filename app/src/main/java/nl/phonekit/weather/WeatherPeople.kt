@@ -85,9 +85,9 @@ object Outfits {
         // Some weather stays for weeks. Then it is somebody else every other day.
         fun turns(a: Somebody, b: Somebody) = if (date.toEpochDay() % 2 == 0L) a else b
         return when {
-            h.sky == Sky.THUNDER -> SHOCK
-            h.sky == Sky.SNOW -> turns(SNOWMAN, SNOWBOARD)
-            h.sky == Sky.RAIN -> when {
+            h.sky.base == Sky.THUNDER -> SHOCK
+            h.sky.base == Sky.SNOW -> turns(SNOWMAN, SNOWBOARD)
+            h.sky.base == Sky.RAIN -> when {
                 h.degrees >= 18 -> SNORKEL
                 season == Season.AUTUMN -> turns(GUST_LEAVES, FROG)
                 season == Season.WINTER || feels < 4 -> turns(GUST, FROG)

@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 16:52
+Last updated: 1 January 2027, evening
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -14,6 +14,13 @@ Last updated: 1 January 2027, 16:52
 
 
 ## 2. Ready
+
+Finished, but **not on the Pixel yet** (tried on the test phone). It goes on the Pixel when that is connected again:
+
+- [x] **Mixed weather**: rain and snow, rain and sun, snow and sun, freezing rain, thunder with hail, thunder with snow. With their own drawing and words.
+- [x] **Moving weather drawings** in the widgets: rain and snow fall, lightning flashes. They move for 12 seconds each time you come to the page and then stand still, to save the battery.
+- [x] **Weather is an app of its own** in the list of apps, with an icon.
+- [x] **Two fingers towards each other** on the home screen open the page editor, like on the S22.
 
 On the Pixel since 1 January 2027, 16:52 (tried on the test phone, not yet by hand on the Pixel):
 
@@ -161,7 +168,7 @@ Nothing at the moment.
 
 These can't be solved, only made less visible.
 
-- **Google Discover that slides along with your finger.** Since December 2026 the Google app refuses this for every home screen that isn't Google's or the maker's own. So the swipe opens the Google app. It works with an older Google app and our small "Discover helper".
+- **Google Discover that slides along with your finger.** Since December 2026 the Google app refuses this for every home screen that isn't Google's or the maker's own. So the swipe opens the Google app. It could work with an older Google app, but you chose to leave the Google app as it is, so our helper app is gone from the Pixel again.
 - **Separate app sound right after a restart without Wi-Fi.** It can only start on a Wi-Fi network where you allowed Wireless debugging. Once it runs, it goes on without Wi-Fi too. It stops when USB debugging goes off.
 - **Two ordinary Bluetooth speakers at the same time.** Only with newer LE Audio devices, and then both play the same.
 - **Swiping to the next page in Firefox.** Android lets an app go back in another app, but not forward. An add-on inside Firefox can do both.

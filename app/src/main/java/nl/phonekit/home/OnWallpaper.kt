@@ -120,89 +120,10 @@ fun wallStyle(size: Int, line: Int, weight: Int, align: TextAlign): TextStyle {
 
 private val SHADOW = Color(0xBF000000)
 
-/** One part of a drawing: filled, or a line of [line] wide. [tinted] parts have the theme colour. */
-private class Stroke(path: String, val line: Float = 0f, val tinted: Boolean = false) {
-    val path: Path = PathParser().parsePathString(path).toPath()
-}
-
-private object SkyParts {
-    private const val CLOUD = "M18 50a11 11 0 0 1 .6-22A15 15 0 0 1 47 31.5a9.4 9.4 0 0 1-1 18.5z"
-    private const val HIGH = "M18 38a11 11 0 0 1 .6-22A15 15 0 0 1 47 19.5a9.4 9.4 0 0 1-1 18.5z"
-
-    val moon = listOf(Stroke("M36 9a23 23 0 1 0 21.500 31A20 20 0 0 1 36 9z", tinted = true))
-    val sun = listOf(
-        Stroke("M20 32a12 12 0 1 0 24 0a12 12 0 1 0 -24 0z", tinted = true),
-        Stroke("M32 7v6M32 51v6M7 32h6M51 32h6M14.300 14.300l4.300 4.300M45.400 45.400l4.300 4.300M14.300 49.700l4.300-4.300M45.400 18.600l4.300-4.300", 4f, true),
-    )
-    val moonCloud = listOf(Stroke("M40 4a17 17 0 1 0 16 23A15 15 0 0 1 40 4z", tinted = true), Stroke(CLOUD))
-    val sunCloud = listOf(
-        Stroke("M31 20a11 11 0 1 0 22 0a11 11 0 1 0 -22 0z", tinted = true),
-        Stroke("M42 1.500v2.500M23.500 20h2.500M58 20h2.500M28.900 6.900l1.800 1.800M55.100 6.900l-1.800 1.800M55.100 33.100l-1.800-1.800", 3.5f, true),
-        Stroke(CLOUD),
-    )
-    val cloud = listOf(Stroke("M18 44a11 11 0 0 1 .6-22A15 15 0 0 1 47 25.500a9.4 9.4 0 0 1-1 18.5z"))
-    val rain = listOf(Stroke(HIGH), Stroke("M20.500 45.500l-3.500 9.500M32.500 45.500l-3.500 9.500M44.500 45.500l-3.500 9.500", 5.5f, true))
-    val snow = listOf(Stroke(HIGH), Stroke("${flake(21, 51)}${flake(42, 51)}", 2.8f))
-    val fog = listOf(Stroke(HIGH), Stroke("M14 46h36M20 55h24", 4f))
-    val thunder = listOf(Stroke(HIGH), Stroke("M34 42l-7 9h9l-5 9", 4f, true))
-
-    /** A star with six points. */
-    private fun flake(x: Int, y: Int) = "M$x ${y - 7.5}v15M${x - 6.5} ${y - 3.75}l13 7.5M${x + 6.5} ${y - 3.75}l-13 7.5"
-
-    fun of(sky: Sky, light: Boolean) = when (sky) {
-        Sky.CLEAR -> if (light) sun else moon
-        Sky.PARTLY -> if (light) sunCloud else moonCloud
-        Sky.CLOUDY -> cloud
-        Sky.FOG -> fog
-        Sky.RAIN -> rain
-        Sky.SNOW -> snow
-        Sky.THUNDER -> thunder
-    }
-}
-
-/** The sun is yellow and not in the theme colour, and [rain] is blue, so it can't be taken for snow. On a [pale] background they are a bit darker, and so is the moon. */
-@Composable
-fun SkyDrawing(
-    sky: Sky, light: Boolean, cloud: Color, size: Dp, shadow: Boolean, modifier: Modifier = Modifier, pale: Boolean = false,
-    rain: Color = if (pale) Color(0xFF1F6FE0) else Color(0xFF55A5FF),
-) {
-    val theme = when {
-        sky == Sky.RAIN -> rain
-        light || sky == Sky.THUNDER -> if (pale) DARK_SUN else SUN
-        else -> if (pale) DARK_MOON else MOON
-    }
-    Shapes(SkyParts.of(sky, light), 64f, cloud, theme, shadow, modifier.size(size))
-}
-
-private val DARK_SUN = Color(0xFFF0A500)
-private val DARK_MOON = Color(0xFF7C8AA5)
-
 private val pin = listOf(Stroke("M7 15.5C3.2 11.6 1.5 9 1.5 6.3a5.5 5.5 0 0 1 11 0C12.5 9 10.8 11.6 7 15.5zM7 4.2a2 2 0 1 0 0 4a2 2 0 0 0 0-4z"))
 
 @Composable
-fun Pin(modifier: Modifier, shadow: Boolean = true) = Shapes(pin, 14f, Color.White, Color.White, shadow, modifier.size(14.dp, 16.dp))
-
-@Composable
-private fun Shapes(parts: List<Stroke>, grid: Float, plain: Color, theme: Color, shadow: Boolean, modifier: Modifier) =
-    Box(modifier.drawWithCache {
-        val by = size.width / grid
-        val ready = parts.map { p ->
-            val path = android.graphics.Path(p.path.asAndroidPath())
-            path.transform(Matrix().apply { setScale(by, by) })
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = (if (p.tinted) theme else plain).toArgb()
-                if (p.line > 0f) {
-                    style = Paint.Style.STROKE
-                    strokeWidth = p.line * by
-                    strokeCap = Paint.Cap.ROUND
-                    strokeJoin = Paint.Join.ROUND
-                }
-                if (shadow) setShadowLayer(2 * density, 0f, density, 0x80000000.toInt())
-            }
-            path to paint
-        }
-        onDrawBehind { drawIntoCanvas { c -> ready.forEach { (path, paint) -> c.nativeCanvas.drawPath(path, paint) } } }
-    })
+fun Pin(modifier: Modifier, shadow: Boolean = true) = Shapes(pin, 14f, { Color.White }, shadow, modifier.size(14.dp, 16.dp))
 
 /** For the button that asks for new weather. */
 class Renewing(val busy: Boolean, val press: () -> Unit)
@@ -226,7 +147,7 @@ fun RenewButton(renew: Renewing, colour: Color, shadow: Boolean, modifier: Modif
         ) {
             // Without animations it gets faint instead.
             val faint = renew.busy && !ValueAnimator.areAnimatorsEnabled()
-            Shapes(RENEW, 24f, colour, colour, shadow, Modifier.size(19.dp).graphicsLayer { rotationZ = turn.value; alpha = if (faint) .4f else 1f })
+            Shapes(RENEW, 24f, { colour }, shadow, Modifier.size(19.dp).graphicsLayer { rotationZ = turn.value; alpha = if (faint) .4f else 1f })
         }
     }
 }
@@ -235,7 +156,7 @@ private val RENEW = listOf(Stroke(Marks.RENEW, 2.2f))
 
 /** The small weather, with this many of the coming [days]. */
 @Composable
-fun WeatherNow(r: Report, days: Int) {
+fun WeatherNow(r: Report, days: Int, /** The drawings move for a while. */ alive: Boolean = false) {
     val now = r.current()
     Column(Modifier, Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         // On both sides as much room as the button in the corner needs.
@@ -244,12 +165,12 @@ fun WeatherNow(r: Report, days: Int) {
             WallWords(r.place, 16, 20, 500, Modifier.weight(1f, fill = false).padding(start = 5.dp).clearAndSetSemantics { })
         }
         Row(Modifier.clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
-            SkyDrawing(now.sky, now.light, Color.White, 44.dp, true)
+            SkyDrawing(now.sky, now.light, Color.White, 44.dp, true, alive = alive)
             WallWords("${now.degrees}°", 42, 46, 400, Modifier.padding(start = 10.dp, end = if (days > 0) 18.dp else 0.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 r.nextDays(days).forEach { d ->
                     Column(Modifier.widthIn(min = 34.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-                        SkyDrawing(d.sky, true, Color.White, 30.dp, true)
+                        SkyDrawing(d.sky, true, Color.White, 30.dp, true, alive = alive)
                         WallWords(d.date.short(), 14, 17, 600)
                     }
                 }
@@ -260,7 +181,7 @@ fun WeatherNow(r: Report, days: Int) {
 
 /** The big weather: now, the next hours and the coming days, as much as there is room for. A tap on a day goes to [open]. */
 @Composable
-fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier, renew: Renewing? = null, open: ((LocalDate) -> Unit)? = null) {
+fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier, renew: Renewing? = null, alive: Boolean = false, open: ((LocalDate) -> Unit)? = null) {
     val kit = LocalKit.current
     val now = r.current()
     val quiet = Color(kit.quiet)
@@ -282,7 +203,7 @@ fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier, renew: Renewing
                 Modifier.fillMaxWidth().padding(end = if (renew != null) 28.dp else 0.dp).clearAndSetSemantics { contentDescription = spoken },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SkyDrawing(now.sky, now.light, kit.cloud, 38.dp, false, pale = !kit.dark)
+                SkyDrawing(now.sky, now.light, kit.cloud, 38.dp, false, pale = !kit.dark, alive = alive)
                 Words("${now.degrees}°", 32, 38, 400, Modifier.padding(start = 10.dp))
                 if (names) Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     BasicText(

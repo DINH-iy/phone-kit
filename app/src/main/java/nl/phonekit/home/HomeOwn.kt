@@ -14,9 +14,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,10 +36,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.collectLatest
 
 /**
  * Phone Kit's own widgets. You hold, move, resize and remove them like any other. [w] and [h] are how big a new one is,
@@ -101,9 +101,10 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
                 .clickable(null, null, onClickLabel = "Open the rain", role = Role.Button) { RainActivity.open(screen, here[0]) },
             live,
         )
+        val alive = live && inView(i, act, state, view)
         key(view.quarter) {
             if (own == Own.FORECAST) WeatherCard(
-                report, view.clock24, tap.clip(card).background(back), renew,
+                report, view.clock24, tap.clip(card).background(back), renew, alive,
             ) { WeatherActivity.open(screen, here[0], it) }
             else BoxWithConstraints(
                 tap.clip(card).background(back).semantics { contentDescription = "Weather, ${report.place}, ${report.current().degrees} degrees" }, Alignment.Center,
@@ -116,7 +117,7 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
                 val text = min(now.fontScale, (maxHeight / by - 8.dp) / 66.dp)
                 val days = ((wide / by - 145.dp * text) / (42.dp * text)).toInt().coerceIn(0, 3)
                 CompositionLocalProvider(LocalDensity provides Density(now.density * by, text)) {
-                    WeatherNow(report, days)
+                    WeatherNow(report, days, alive)
                     RenewButton(renew, Color.White, true, Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 12.dp).size(24.dp, 20.dp))
                 }
             }
@@ -124,17 +125,21 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
     }
 }
 
+/** Its page is on the screen, with nothing over it. */
+@Composable
+private fun inView(i: Item, act: HomeActivity, state: HomeState, view: HomeView): Boolean {
+    val front = act.lifecycle.currentStateFlow.collectAsState().value.isAtLeast(Lifecycle.State.RESUMED)
+    val here by remember(i.page) { derivedStateOf { !view.covered && !view.editing && view.discover.over < 1f && state.shown?.pages?.getOrNull(view.at.roundToInt())?.id == i.page } }
+    return front && here
+}
+
 /** It only measures while you can see it. */
 @Composable
 private fun LiveDevice(i: Item, act: HomeActivity, state: HomeState, view: HomeView, at: Modifier, card: RoundedCornerShape, back: Color, live: Boolean) {
     val screen = LocalView.current
     val here = remember { arrayOf(Rect.Zero) }
-    if (live) LaunchedEffect(i.page) {
-        act.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            snapshotFlow { !view.covered && view.discover.over < 1f && state.shown?.pages?.getOrNull(view.at.roundToInt())?.id == i.page }
-                .collectLatest { if (it) DeviceBox.watch(act, 5000) }
-        }
-    }
+    val seen = live && inView(i, act, state, view)
+    LaunchedEffect(seen) { if (seen) DeviceBox.watch(act, 5000) }
     DeviceWidget(
         at.onGloballyPositioned { here[0] = it.boundsInWindow() }.clip(card).background(back)
             .clickable(null, null, onClickLabel = "Open device care", role = Role.Button) { DeviceActivity.open(screen, here[0]) },

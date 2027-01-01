@@ -128,15 +128,20 @@
         <!-- Opens from the weather on the home screen. -->
         <activity
             android:name=".WeatherActivity"
-            android:autoRemoveFromRecents="true"
             android:configChanges="assetsPaths|colorMode|density|fontScale|fontWeightAdjustment|grammaticalGender|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
-            android:exported="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_weather"
             android:label="@string/weather"
             android:launchMode="singleTask"
             android:screenOrientation="portrait"
             android:taskAffinity="nl.phonekit.weather"
             android:theme="@style/Weather"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <!-- How the phone is doing. It opens from its widget. -->
         <activity
             android:name=".DeviceActivity"

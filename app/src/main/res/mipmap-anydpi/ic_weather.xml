@@ -1,0 +1,5 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/weather_back" />
+    <foreground android:drawable="@drawable/ic_weather_sky" />
+    <monochrome android:drawable="@drawable/ic_weather_sky" />
+</adaptive-icon>

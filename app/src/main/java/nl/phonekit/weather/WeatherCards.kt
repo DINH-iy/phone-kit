@@ -411,7 +411,7 @@ private fun Tiles(h: Hour) = Board(
 private fun DayTiles(d: Day, hours: List<Hour>, clock24: Boolean) {
     val feels = hours.mapNotNull { it.feels }
     val gusts = hours.mapNotNull { it.gusts }.maxOrNull()
-    val wet = if (hours.any { it.sky == Sky.SNOW }) "Rain and snow" else "Rain"
+    val wet = if (hours.any { it.sky.snowy }) "Rain and snow" else "Rain"
     val chance = d.rain?.takeIf { hours.any { h -> h.chance != null } }
     Board(
         listOfNotNull<@Composable (Modifier) -> Unit>(
