@@ -147,7 +147,9 @@ fun ParkMap(
     }
     LaunchedEffect(style, meter) { style?.getSourceAs<GeoJsonSource>("meter")?.setGeoJson(point(meter)) }
     LaunchedEffect(style, me) { style?.getSourceAs<GeoJsonSource>("me")?.setGeoJson(point(me)) }
-    LaunchedEffect(style, to) { style?.getSourceAs<GeoJsonSource>("here")?.setGeoJson(point(to)) }
+    // A price at the same place says enough. Two markers would be behind each other.
+    val alone = to?.takeIf { labels.none { l -> l.at.far(it) < 120 } }
+    LaunchedEffect(style, alone) { style?.getSourceAs<GeoJsonSource>("here")?.setGeoJson(point(alone)) }
     LaunchedEffect(style, labels) {
         val s = style ?: return@LaunchedEffect
         val all = JSONArray()
