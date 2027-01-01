@@ -165,6 +165,8 @@ class CalendarView(private val c: Context, private val scope: CoroutineScope) {
     /** Each is over the one before. */
     val pages = mutableStateListOf<CalendarPage>()
     var question by mutableStateOf<Asking?>(null)
+    /** The calendar that gets another colour. */
+    var colouring by mutableStateOf<Cal?>(null)
     var message by mutableStateOf("")
         private set
 
@@ -201,6 +203,7 @@ class CalendarView(private val c: Context, private val scope: CoroutineScope) {
 
     fun back() {
         when {
+            colouring != null -> colouring = null
             question != null -> question = null
             pages.isNotEmpty() -> close()
             menu -> menu = false

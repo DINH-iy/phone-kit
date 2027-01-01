@@ -84,7 +84,7 @@ fun CalendarScreen(view: CalendarView) {
     LaunchedEffect(view.menu) { slide.animateTo(if (view.menu) 1f else 0f, tween(300)) }
     val menuThere by remember { derivedStateOf { view.menu || slide.value > 0f } }
     val page = view.pages.lastOrNull()
-    BackHandler(view.menu || page != null || view.question != null) { view.back() }
+    BackHandler(view.menu || page != null || view.question != null || view.colouring != null) { view.back() }
     BoxWithConstraints(Modifier.fillMaxSize().background(kit.paper)) {
         val menu = min(348.dp, maxWidth * .84f)
         val wide = maxWidth > maxHeight
@@ -103,6 +103,7 @@ fun CalendarScreen(view: CalendarView) {
             if (CalendarBox.allowed && view.span != Span.YEAR && !(wide && view.span == Span.MONTH)) AddBar(view)
         }
         if (menuThere) CalendarMenu(view, menu, slide)
+        view.colouring?.let { CalendarColour(it) { view.colouring = null } }
         Box(if (view.question != null) Modifier.clearAndSetSemantics { } else Modifier) {
             AnimatedContent(
                 page,

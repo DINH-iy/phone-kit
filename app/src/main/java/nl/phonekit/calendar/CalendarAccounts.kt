@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.net.Uri
-import android.provider.CalendarContract
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,6 +42,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -176,19 +177,65 @@ private fun Accounts(view: CalendarView) {
         }
         if (open) for (cal in list) key(cal.id) {
             val on = choices.shows(cal)
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).toggleable(on, role = Role.Checkbox) { CalendarBox.show(cal, it) }.heightIn(min = 50.dp).padding(12.dp, 4.dp),
+            Row(verticalAlignment = Alignment.CenterVertically) { Row(
+                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).toggleable(on, role = Role.Checkbox) { CalendarBox.show(cal, it) }.heightIn(min = 50.dp).padding(12.dp, 4.dp),
                 Arrangement.spacedBy(20.dp), Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(24.dp), Alignment.Center) {
                     Box(Modifier.size(20.dp).clip(CircleShape).then(if (on) Modifier.background(Color(cal.colour)) else Modifier.border(2.dp, Color(cal.colour), CircleShape)), Alignment.Center) {
-                        if (on) Drawing(TICKED, Color(kit.screen), 3f, Modifier.size(12.dp))
+                        if (on) Drawing(TICKED, tickOn(cal.colour), 3f, Modifier.size(12.dp))
                     }
                 }
                 Line(cal.name, 16, 400, Modifier.weight(1f), if (on) Color(kit.text) else Color(kit.quiet), lines = 2)
             }
+                Box(
+                    Modifier.size(44.dp, 48.dp).clip(CircleShape).clickable(role = Role.Button) { view.colouring = cal }.semantics { contentDescription = "Colour of ${cal.name}" }, Alignment.Center,
+                ) { Drawing(PAINT, Color(kit.quiet), 1.8f, Modifier.size(19.dp)) }
+            }
         }
         Dotted()
+    }
+}
+
+private const val PAINT = "M12 3.500c3.500 4.200 6 7.400 6 10.500a6 6 0 0 1-12 0c0-3.100 2.500-6.300 6-10.500z"
+
+/** Dark on a light dot and the other way around. */
+private fun tickOn(colour: Int) = if (Color(colour).luminance() > .18f) Color(0xFF1B1B1B) else Color.White
+
+/** Another colour for a calendar: also for its events, in the widget too. */
+@Composable
+fun CalendarColour(cal: Cal, close: () -> Unit) {
+    val c = LocalContext.current
+    val kit = LocalKit.current
+    val now = remember(cal) { mutableIntStateOf(cal.colour) }
+    val pick = { new: Int -> now.intValue = new or 0xFF000000.toInt() }
+    Box(
+        Modifier.fillMaxSize().background(Color(0x99000000)).clickable(null, null, onClickLabel = "Close", role = Role.Button, onClick = close).semantics { contentDescription = "Close" },
+    )
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).padding(16.dp), Alignment.Center) {
+        Column(
+            Modifier.clip(RoundedCornerShape(32.dp)).background(Color(kit.screen)).clickable(null, null) { }.verticalScroll(rememberScrollState()).padding(20.dp, 18.dp).width(336.dp)
+                .semantics { paneTitle = "Colour of ${cal.name}" },
+            Arrangement.spacedBy(10.dp),
+        ) {
+            Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Box(Modifier.size(28.dp).clip(CircleShape).drawBehind { drawRect(Color(now.intValue)) }, Alignment.Center) { Drawing(TICKED, tickOn(now.intValue), 3f, Modifier.size(16.dp)) }
+                Line(cal.name, 18, 600, Modifier.weight(1f), lines = 2)
+            }
+            ColourChoice(now, pick)
+            RecentColours(now, pick)
+            Row {
+                PlainButton("Original", kit.text, Modifier.weight(1f)) { CalendarBox.colour(cal, null); close() }
+                PlainButton("Cancel", kit.text, Modifier.weight(1f), close)
+                PlainButton("Done", kit.accent, Modifier.weight(1f)) {
+                    if (now.intValue != cal.colour) {
+                        c.keepColour(now.intValue)
+                        CalendarBox.colour(cal, now.intValue)
+                    }
+                    close()
+                }
+            }
+        }
     }
 }
 

@@ -128,7 +128,6 @@ fun ColourPicker(shown: Boolean, now: MutableIntState, old: Int, view: HomeView,
     val c = LocalContext.current
     val kit = LocalKit.current
     AnimatedVisibility(shown, Modifier.graphicsLayer { alpha = view.grow.value }, fadeIn(tween(150)), fadeOut(tween(150))) {
-        var spectrum by rememberSaveable { mutableStateOf(false) }
         val pick = remember(now) { { new: Int -> now.intValue = new.opacity(now.intValue.opaque) } }
         val plain = remember(now) { derivedStateOf { now.intValue.opacity(100) } }
         // Nothing behind it can be touched.
@@ -142,11 +141,7 @@ fun ColourPicker(shown: Boolean, now: MutableIntState, old: Int, view: HomeView,
                 .semantics { paneTitle = "Folder colour" },
             Arrangement.spacedBy(8.dp),
         ) {
-            Row(Modifier.padding(bottom = 4.dp).selectableGroup()) {
-                Tab("Swatches", !spectrum, Modifier.weight(1f)) { spectrum = false }
-                Tab("Spectrum", spectrum, Modifier.weight(1f)) { spectrum = true }
-            }
-            if (spectrum) Spectrum(plain, pick) else Swatches(plain, pick)
+            ColourChoice(plain, pick)
             Opacity(now)
             // With big text the values go on over two lines.
             FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
@@ -156,16 +151,32 @@ fun ColourPicker(shown: Boolean, now: MutableIntState, old: Int, view: HomeView,
                 Value("Green") { "${green(plain.value)}" }
                 Value("Blue") { "${blue(plain.value)}" }
             }
-            Recent(plain, pick)
+            RecentColours(plain, pick)
             Row {
-                Plain("Cancel", kit.text, Modifier.weight(1f), cancel)
-                Plain("Done", kit.accent, Modifier.weight(1f)) {
-                    c.madeColours = (listOf(plain.value) + (c.madeColours - plain.value)).take(RECENT)
+                PlainButton("Cancel", kit.text, Modifier.weight(1f), cancel)
+                PlainButton("Done", kit.accent, Modifier.weight(1f)) {
+                    c.keepColour(plain.value)
                     done()
                 }
             }
         }
     }
+}
+
+/** Any colour, from a few rows or from all there are. It is as wide as [SEVEN]. */
+@Composable
+fun ColourChoice(now: State<Int>, pick: (Int) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    var spectrum by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.padding(bottom = 4.dp).selectableGroup()) {
+        Tab("Swatches", !spectrum, Modifier.weight(1f)) { spectrum = false }
+        Tab("Spectrum", spectrum, Modifier.weight(1f)) { spectrum = true }
+    }
+    if (spectrum) Spectrum(now, pick) else Swatches(now, pick)
+}
+
+/** The next time it is among the recent ones. */
+fun Context.keepColour(colour: Int) {
+    madeColours = (listOf(colour) + (madeColours - colour)).take(RECENT)
 }
 
 /** Seven buttons next to each other. */
@@ -175,7 +186,7 @@ private fun hex(colour: Int) = "#%06X".format(colour and 0xFFFFFF)
 
 /** The colours you made last, and after those white and the theme. */
 @Composable
-private fun Recent(now: State<Int>, pick: (Int) -> Unit) {
+fun RecentColours(now: State<Int>, pick: (Int) -> Unit) {
     val c = LocalContext.current
     val kit = LocalKit.current
     val all = remember(kit) {
@@ -206,7 +217,7 @@ private fun Tab(name: String, on: Boolean, modifier: Modifier, open: () -> Unit)
 }
 
 @Composable
-private fun Plain(name: String, colour: Int, modifier: Modifier, press: () -> Unit) = Box(
+fun PlainButton(name: String, colour: Int, modifier: Modifier, press: () -> Unit) = Box(
     modifier.height(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = press), Alignment.Center,
 ) { Words(name, 17, 22, 600, color = Color(colour)) }
 

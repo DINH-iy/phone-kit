@@ -52,7 +52,7 @@ class CalendarRemind : BroadcastReceiver() {
                 if (!shows(it.getLong(6), it.getString(9).orEmpty(), it.getInt(10) == 1)) continue
                 val h = Happening(
                     it.getLong(0), it.getLong(1), it.getLong(2), it.getInt(3) == 1, it.getString(4)?.trim().orEmpty().ifEmpty { "No title" }, it.getString(5)?.trim().orEmpty(),
-                    it.getInt(7), it.getLong(6), false, ZoneId.systemDefault(),
+                    CalendarBox.choices.colour(it.getLong(6), it.getString(9).orEmpty()) ?: it.getInt(7), it.getLong(6), false, ZoneId.systemDefault(),
                 )
                 val time = h.time(DateFormat.is24HourFormat(c)).let { t -> if (h.first == java.time.LocalDate.now()) t else if (h.long) t else "${h.first.withDay()}, $t" }
                 val open = PendingIntent.getActivity(c, h.key.hashCode(), CalendarActivity.event(c, h.event, h.begin), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
