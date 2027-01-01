@@ -5,6 +5,8 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -57,6 +59,7 @@ import kotlinx.coroutines.withContext
  * - It only looks for two things, by their id, in the recent apps screen: Google's own Clear all and Screenshot buttons.
  *   When that screen opens or may close, because without Clear all there is nothing to clear and ours comes and goes
  *   together with Screenshot, and when ours is tapped. [find] is the only place that reads. Nothing is kept or logged.
+ * It also brings our home screen back when Google's comes instead, see [oursAgain]. That only needs the name of the screen.
  */
 class ClearAllService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
@@ -89,6 +92,33 @@ class ClearAllService : AccessibilityService() {
         registerReceiver(homePressed, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), Context.RECEIVER_NOT_EXPORTED)
         running = this
         current() // Making it takes a moment, and then the first time it would come too late.
+        scope.launch {
+            delay(600) // Right after an update Android is still putting screens back.
+            if (!HomeFront.ready && withContext(Dispatchers.IO) { googlesHomeInFront() }) oursAgain()
+        }
+    }
+
+    private var broughtBack = 0L
+
+    /**
+     * An update of this app takes our home screen out of Android's memory. Google's is still there from before, so Android
+     * shows that one after the next app closes or after unlocking, until you press Home. This does that for you.
+     */
+    private fun oursAgain() {
+        val now = SystemClock.uptimeMillis()
+        if (HomeFront.ready || now - broughtBack < 2000 || !isHomeApp(this)) return
+        broughtBack = now
+        performGlobalAction(GLOBAL_ACTION_HOME)
+    }
+
+    /** Google's home screen can have come before this service was there to hear it. Without the right to see which apps are used it stays away. */
+    private fun googlesHomeInFront(): Boolean {
+        val now = System.currentTimeMillis()
+        val all = getSystemService(UsageStatsManager::class.java).queryEvents(now - 30_000, now) ?: return false
+        val e = UsageEvents.Event()
+        var last: String? = null
+        while (all.getNextEvent(e)) if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED) last = e.className
+        return last == GOOGLES_HOME
     }
 
     override fun onDestroy() {
@@ -107,6 +137,7 @@ class ClearAllService : AccessibilityService() {
     /** Only the name of the screen, or of what was tapped, is used, never the content that belongs to the event. */
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         if (e.packageName != LAUNCHER) return
+        if (e.className == GOOGLES_HOME) oursAgain()
         if (e.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             // If it was one of the apps, that opens now. Android only tells that recent apps is gone when all is done.
             if (on) scope.launch {
@@ -418,6 +449,7 @@ class ClearAllService : AccessibilityService() {
 
     companion object {
         private const val LAUNCHER = "com.google.android.apps.nexuslauncher"
+        private const val GOOGLES_HOME = "$LAUNCHER.NexusLauncherActivity"
         private const val NONE = -1
         private const val PATIENCE = 1200L
         /** After this our button comes without Google's. */
