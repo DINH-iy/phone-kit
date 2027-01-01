@@ -153,8 +153,8 @@ fun ParkMap(
     var first by remember { mutableStateOf(true) }
     LaunchedEffect(map, look, back, labels.map { it.at }) {
         val m = map ?: return@LaunchedEffect
-        // Places with a P+R are far apart. What is the nearest is enough then.
-        val near = labels.filter { it.at.far(look) < 2500 }
+        // Places with a P+R are far apart. What is the nearest is enough, unless there is nothing else.
+        val near = labels.filter { it.at.far(look) < 2500 }.ifEmpty { labels }
         val move = if (near.isNotEmpty()) CameraUpdateFactory.newLatLngBounds(
             LatLngBounds.Builder().include(LatLng(look.lat, look.lon)).apply { near.forEach { include(LatLng(it.at.lat, it.at.lon)) } }.include(LatLng(look.lat + .002, look.lon + .003)).include(LatLng(look.lat - .002, look.lon - .003)).build(),
             (34 * dp).toInt(), top + (48 * dp).toInt(), (34 * dp).toInt(), low + (24 * dp).toInt(),

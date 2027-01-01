@@ -97,9 +97,12 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
     var over by mutableStateOf(ParkOver.NOTHING)
     var choices by mutableStateOf<List<ParkChoice>>(emptyList())
         private set
-    /** The best ones of [choices], for what was asked then. */
-    var tips by mutableStateOf<List<ParkTip>>(emptyList())
-        private set
+    /** Only streets, garages or P+R, or all of them. */
+    var group by mutableStateOf(ParkGroup.ALL)
+    /** What is in the list and on the map. */
+    val shown by derivedStateOf { choices.filter(group::has) }
+    /** The best ones of [shown], for what was asked then. */
+    val tips by derivedStateOf { asked?.let { ParkPlan.tips(shown, it) }.orEmpty() }
     var asked by mutableStateOf<ParkAsk?>(null)
         private set
     var busy by mutableStateOf(false)
@@ -137,7 +140,7 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         chosen = null
         spot = null
         choices = emptyList()
-        tips = emptyList()
+        group = ParkGroup.ALL
         over = ParkOver.NOTHING
         back++
     }
@@ -153,7 +156,6 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         if (!busy && last != null && to != null && d != null && d === planned && choices.isNotEmpty() && last.to == to.at && last.copy(walk = car.walk, spend = car.spend, ride = car.ride) ==
             last.copy(come = come, stay = stay, people = car.people, walk = car.walk, card = car.card, leave = later == null, spend = car.spend, ride = car.ride) && car.walk <= last.walk && cost == car.fuel to car.uses) {
             asked = last.copy(spend = car.spend, ride = car.ride, walk = car.walk)
-            tips = ParkPlan.tips(choices, asked!!)
             return
         }
         planning?.cancel()
@@ -175,7 +177,6 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
     /** What was chosen stays chosen, with its new price. When it isn't there any more at the [end], the list comes back. */
     private fun renew(all: List<ParkChoice>, end: Boolean) {
         choices = all
-        tips = asked?.let { ParkPlan.tips(all, it) }.orEmpty()
         chosen?.let { c -> chosen = all.find { it.sort == c.sort && it.zone?.id == c.zone?.id && it.name == c.name } ?: c.takeIf { !end } }
     }
 

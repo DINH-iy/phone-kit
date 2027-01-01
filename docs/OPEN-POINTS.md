@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 19:51
+Last updated: 1 January 2027, 20:00
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -15,11 +15,12 @@ Last updated: 1 January 2027, 19:51
 
 ## 2. Ready
 
-On the Pixel since 1 January 2027, 19:45 (tried on the test phone, not yet by hand on the Pixel):
+On the Pixel since 1 January 2027, 20:00 (tried on the test phone, not yet by hand on the Pixel):
 
 - [x] **Parking**, an app of its own in the list of apps.
   - A map of the Netherlands with what an hour costs in each zone, with the real prices, day tickets, free evenings and holidays.
   - Where are you going: the cheapest ways first. On the street, a free street outside the zones, a garage, or a P+R with public transport. With the walk, the drive, the fuel and the tickets.
+  - Buttons above the list for all, street, garage or P+R, each with its cheapest price. The list, the map and the prices for the day then only show that kind. A "~" means the price is old, as with most garages.
   - Advice within your limits: how much money, walking and public transport at most. You get the best pick, the cheapest and the fastest, with the time you are there.
   - Prices for the day: a bar for each time you can arrive, and when it is the cheapest, for today and the next six days.
   - Search while you type: streets, towns, postcodes, garages, and places like a museum or a station.

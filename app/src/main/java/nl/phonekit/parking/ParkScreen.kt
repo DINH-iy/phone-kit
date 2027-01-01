@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -87,8 +88,8 @@ private fun Over(v: ParkView, low: Int, top: Int, above: Modifier, askPlace: () 
     val c = LocalContext.current
     val d = ParkBox.data
     val look = v.spot ?: v.to?.at ?: v.me ?: ParkSpot(52.15, 5.35)
-    val labels = remember(v.choices, v.chosen) {
-        v.choices.filter { it.total != null }.map { ch -> ParkLabel(ch.at, euro(ch.there!!).removeSuffix(".00"), v.colour(ch), ch === v.chosen) }
+    val labels = remember(v.shown, v.chosen) {
+        v.shown.filter { it.total != null }.map { ch -> ParkLabel(ch.at, euro(ch.there!!).removeSuffix(".00"), v.colour(ch), ch === v.chosen) }
     }
     val here = v.spot ?: v.me.takeIf { v.to == null }
     val zone = v.chosen?.zone ?: remember(here, d, v.come, v.stay) { here?.let(v::at)?.zone }
@@ -101,7 +102,7 @@ private fun Over(v: ParkView, low: Int, top: Int, above: Modifier, askPlace: () 
     }
     ParkMap(d, v.come, v.me, v.to?.at, look, v.back, if (v.to == null) emptyList() else labels, zone?.id, meter?.at, top, low, { p ->
         // A tap on a price is for that one.
-        val near = v.choices.filter { it.total != null }.minByOrNull { it.at.far(p) }?.takeIf { it.at.far(p) < 45 }
+        val near = v.shown.filter { it.total != null }.minByOrNull { it.at.far(p) }?.takeIf { it.at.far(p) < 45 }
         v.chosen = near
         v.spot = if (near == null) p else null
     }, Modifier.fillMaxSize())
@@ -200,20 +201,47 @@ private fun Choices(v: ParkView) {
     val today = v.come.toLocalDate().number()
     if (v.choices.isEmpty()) return Txt(if (v.busy) "Looking…" else "No paid parking known here. Probably free.", 16f, 500, Modifier.padding(8.dp))
     val ask = v.asked ?: return
-    val (old, sure) = v.choices.filter { it.total != null }.partition { it.old(today) || it.over(v.stay) }
+    Groups(v, ask)
+    val (old, sure) = v.shown.filter { it.total != null }.partition { it.old(today) || it.over(v.stay) }
     val (fit, not) = sure.partition { ParkPlan.over(it, ask) == null }
     if (v.tips.isEmpty()) {
-        Txt("Nothing fits. Closest:", 17f, 600, Modifier.padding(horizontal = 8.dp).semantics { heading() })
-        not.sortedBy { it.total!! + 30 * it.minutes }.take(3).let { l -> Block(l.size) { i, shape -> ChoiceRow(v, l[i], shape, not = ParkPlan.over(l[i], ask)) } }
+        if (not.isNotEmpty()) Txt("Nothing fits. Closest:", 17f, 600, Modifier.padding(horizontal = 8.dp).semantics { heading() })
+        not.sortedBy { it.total!! + 30 * it.minutes }.take(3).takeIf { it.isNotEmpty() }?.let { l -> Block(l.size) { i, shape -> ChoiceRow(v, l[i], shape, not = ParkPlan.over(l[i], ask)) } }
     } else Block(v.tips.size) { i, shape -> ChoiceRow(v, v.tips[i].choice, shape, v.tips[i].why) }
     val first = if (v.tips.isEmpty()) not.sortedBy { it.total!! + 30 * it.minutes }.take(3) else v.tips.map { it.choice }
     val more = fit.filter { it !in first }.map { it to null } + not.filter { it !in first }.map { it to ParkPlan.over(it, ask) } +
-        old.map { it to if (it.over(v.stay)) "Shorter stay only" else "Old price" } + v.choices.filter { it.total == null }.map { it to "No price known" }
-    var open by remember(v.to) { mutableStateOf(false) }
+        old.map { it to if (it.over(v.stay)) "Shorter stay only" else "Old price" } + v.shown.filter { it.total == null }.map { it to "No price known" }
+    if (v.shown.isEmpty()) Txt("None here.", 16f, 500, Modifier.padding(8.dp))
+    var open by remember(v.to, v.group) { mutableStateOf(v.group != ParkGroup.ALL) }
     if (more.isNotEmpty() && !open) ParkButton("${more.size} more", Modifier.fillMaxWidth()) { open = true }
     if (open) Block(more.size) { i, shape -> ChoiceRow(v, more[i].first, shape, not = more[i].second) }
     if (ParkBox.guessed && !v.busy) Txt("No roads found, so times are a guess.", 12f, 400, Modifier.padding(horizontal = 8.dp), quiet = true)
     DayCard(v, null)
+}
+
+/** All of them, or only one kind. With what the cheapest one costs. */
+@Composable
+private fun Groups(v: ParkView, ask: ParkAsk) {
+    val all = ParkGroup.entries.map { g -> g to v.choices.filter(g::has) }.filter { (g, l) -> l.isNotEmpty() || g == v.group }
+    if (all.size < 3) return
+    val scheme = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(3.dp)) {
+        all.forEachIndexed { i, (g, l) ->
+            val on = g == v.group
+            val least = ParkPlan.least(l, ask)
+            val left = if (on || i == 0) 24.dp else 8.dp
+            val right = if (on || i == all.lastIndex) 24.dp else 8.dp
+            Surface(
+                selected = on, onClick = { v.group = g }, modifier = Modifier.weight(1f).fillMaxHeight().semantics { role = Role.RadioButton },
+                shape = RoundedCornerShape(left, right, right, left), color = if (on) scheme.primary else scheme.surfaceContainerHighest, contentColor = if (on) scheme.onPrimary else scheme.onSurface,
+            ) {
+                Column(Modifier.padding(4.dp, 8.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+                    Txt(g.label, 13f, 500, quiet = !on, lines = 1)
+                    Txt(least?.let { (if (it.sure) "" else "~") + euro(it.cents) } ?: "?", 16f, 600, lines = 1, color = if (least?.fits == false && !on) WARN else Color.Unspecified)
+                }
+            }
+        }
+    }
 }
 
 /** Rows that belong together. */

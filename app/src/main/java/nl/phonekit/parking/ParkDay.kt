@@ -19,11 +19,10 @@ object ParkDay {
     }
 
     /** The cheapest way near a place when you arrive at [t], from what is sure. Streets where nothing is known are left out. */
-    fun around(d: ParkData, ask: ParkAsk, t: LocalDateTime, /** Zones that are too far on foot after all. */ far: Set<String> = emptySet()): ParkMoment {
+    fun around(d: ParkData, ask: ParkAsk, t: LocalDateTime, /** Zones that are too far on foot after all. */ far: Set<String> = emptySet(), group: ParkGroup = ParkGroup.ALL): ParkMoment {
         val a = ask.copy(come = t)
         val best = ParkPlan.start(d, a).filter { c ->
-            // Without a price at night a garage is probably closed, not free.
-            c.sort != ParkSort.FREE && !(c.there == 0 && (c.sort == ParkSort.GARAGE || c.sort == ParkSort.LOT)) && c.there != null && c.zone?.id !in far && !c.over(a.stay) && !c.old(t.toLocalDate().number()) && ParkPlan.over(c, a.copy(spend = 0)) == null
+            group.has(c) && c.sort != ParkSort.FREE && c.there != null && c.zone?.id !in far && !c.over(a.stay) && !c.old(t.toLocalDate().number()) && ParkPlan.over(c, a.copy(spend = 0)) == null
         }.minWithOrNull(compareBy({ it.there }, { it.walk }))
         return ParkMoment(t, best?.there, best?.let { b -> b.name.ifEmpty { b.sort.label } }.orEmpty())
     }
