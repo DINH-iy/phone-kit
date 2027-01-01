@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 23:24
+Last updated: 1 January 2027, 23:28
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -15,6 +15,10 @@ Last updated: 1 January 2027, 23:24
 - [ ] **Ticket prices need renewing** on 1 June 2027 (NS) and 1 January 2028 (all). Until that is done the app shows them with a "~" by itself. How: tools/fares/make.cjs. The prices of the P+Rs themselves are in ParkRides.kt, each with its source.
 
 ## 2. Ready
+
+On the Pixel since 1 January 2027, 23:28 (tried on the test phone, not yet by hand on the Pixel):
+
+- [x] **Parking: searching without internet** says so, instead of "Nothing with that name". Also in the app for the family (version 1.5).
 
 On the Pixel since 1 January 2027, 23:24 (tried on the test phone, not yet by hand on the Pixel):
 
