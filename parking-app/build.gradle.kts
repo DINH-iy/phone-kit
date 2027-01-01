@@ -20,7 +20,7 @@ val take = tasks.register<Sync>("take") {
         into("res")
     }
     from(big.resolve("assets")) {
-        include("map/**", "parkmap.json", "fares.txt")
+        include("map/**", "parkmap.json", "fares.txt", "parking/*.json")
         into("assets")
     }
 }
@@ -34,8 +34,8 @@ android {
         minSdk = 29
         targetSdk = 37
         // A higher number with each new one that they get.
-        versionCode = 8
-        versionName = "1.7"
+        versionCode = 9
+        versionName = "1.8"
         // The cheaper phones of Samsung still need the old kind.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") + if (providers.gradleProperty("emulator").isPresent) listOf("x86_64") else emptyList() }
     }

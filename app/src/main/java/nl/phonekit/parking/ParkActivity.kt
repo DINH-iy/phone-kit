@@ -67,7 +67,7 @@ class ParkActivity : ComponentActivity() {
 enum class ParkOver { NOTHING, SEARCH, /** To find a place to compare with. */ OWN, TIME, CAR, LIMITS, PAY, /** To change when the parked car leaves. */ UNTIL }
 
 /** What it takes to find the best place, in this order. */
-enum class ParkStep(val label: String) { PRICES("Prices"), DRIVE("Drive"), WALK("Walk"), DONE("") }
+enum class ParkStep(private val word: String) { PRICES("Prices"), DRIVE("Drive"), WALK("Walk"), DONE(""); val label get() = say(word) }
 
 /** What the parking screen shows. */
 class ParkView(private val c: Context, private val scope: CoroutineScope) {
@@ -210,7 +210,7 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
 
     /** You want to go to this place on the map. Its address comes a moment later. */
     fun point(at: ParkSpot) {
-        val new = ParkPlace("Point on the map", at)
+        val new = ParkPlace(say("Point on the map"), at)
         go(new)
         scope.launch { ParkBox.address(at)?.let { if (to === new) to = it } }
     }
@@ -406,22 +406,24 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
     }
 }
 
-fun euro(cents: Int): String = if (cents == 0) "Free" else "€" + String.format(Locale.ROOT, "%.2f", cents / 100.0)
+fun euro(cents: Int): String = if (cents == 0) say("Free") else "€" + String.format(ParkWords.locale, "%.2f", cents / 100.0)
+/** Without the cents when those are 0. */
+fun whole(amount: String) = amount.removeSuffix(".00").removeSuffix(",00")
 fun long(minutes: Int) = when {
-    minutes < 60 -> "$minutes min"
-    minutes % 60 == 0 -> "${minutes / 60} h"
-    else -> "${minutes / 60} h %02d".format(Locale.ROOT, minutes % 60)
+    minutes < 60 -> say("{n} min", minutes)
+    minutes % 60 == 0 -> say("{n} h", minutes / 60)
+    else -> say("{h} h {min}", minutes / 60, "%02d".format(Locale.ROOT, minutes % 60))
 }
 
 /** As [long], with days. */
 fun lasts(minutes: Int): String {
     val days = minutes / 1440
     val hours = minutes % 1440 / 60
-    return if (days == 0) long(minutes) else (if (days == 1) "1 day" else "$days days") + if (hours == 0) "" else " $hours h"
+    return if (days == 0) long(minutes) else (if (days == 1) say("1 day") else say("{n} days", days)) + if (hours == 0) "" else " " + say("{n} h", hours)
 }
 
 fun day(d: LocalDate): String = when (ChronoUnit.DAYS.between(LocalDate.now(), d)) {
-    0L -> "Today"
-    1L -> "Tomorrow"
-    else -> "${d.short()} ${d.dayOfMonth} ${d.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH)}"
+    0L -> say("Today")
+    1L -> say("Tomorrow")
+    else -> java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", ParkWords.locale).format(d).replace(".", "")
 }

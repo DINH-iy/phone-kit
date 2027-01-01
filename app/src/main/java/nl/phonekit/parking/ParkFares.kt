@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 class ParkFare(val cents: Int, val sure: Boolean, val by: String, val to: String = "", val deal: Boolean = false)
 
 /** An amount, with a "~" when it is [rough]: then it is an estimate. */
-fun price(cents: Int?, rough: Boolean): String = if (cents == null) "?" else if (!rough) euro(cents) else if (cents == 0) "Free?" else "~" + euro(cents)
+fun price(cents: Int?, rough: Boolean): String = if (cents == null) "?" else if (!rough) euro(cents) else if (cents == 0) say("Free?") else "~" + euro(cents)
 
 /**
  * The prices of public transport that the companies publish themselves: NS between all its stations, and GVB and RET from
@@ -58,7 +58,7 @@ object ParkFares {
             if (least <= NEAR) return near.filter { it.second <= least + 150 }.minBy { it.first.cents }.first.let { ParkFare(it.cents, !day.isAfter(city.until), it.by, it.name) }
         }
         if (r.by == RideBy.TRAIN) train(at, to, day)?.let { return it }
-        return ParkFare(ParkRides.ticket(r.by, at.far(to) / 1000), false, r.by.label.replaceFirstChar { it.uppercase() })
+        return ParkFare(ParkRides.ticket(r.by, at.far(to) / 1000), false, r.by.word.replaceFirstChar { it.uppercase() })
     }
 
     /** Its metro, tram or bus gets near [to]. True when we don't have its stops. */

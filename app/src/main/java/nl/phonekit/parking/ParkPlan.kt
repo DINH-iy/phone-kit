@@ -35,7 +35,7 @@ data class ParkAsk(
     fun at(t: LocalDateTime) = if (until == null) this else copy(stay = ChronoUnit.MINUTES.between(t, until).toInt().coerceAtLeast(1))
 }
 
-enum class ParkSort(val label: String) { FREE("Free street"), STREET("Street"), BLUE("Blue zone"), GARAGE("Garage"), LOT("Car park"), RIDE("P+R") }
+enum class ParkSort(private val word: String) { FREE("Free street"), STREET("Street"), BLUE("Blue zone"), GARAGE("Garage"), LOT("Car park"), RIDE("P+R"); val label get() = say(word) }
 
 /** What belongs together in the row of buttons above the list. */
 enum class ParkGroup(val label: String, private vararg val sorts: ParkSort) {
@@ -254,10 +254,10 @@ object ParkPlan {
     fun over(c: ParkChoice, ask: ParkAsk): String? {
         val all = ArrayList<String>()
         val there = c.there
-        if (ask.spend > 0 && there != null && there > ask.spend) all += euro(there - ask.spend) + " over"
+        if (ask.spend > 0 && there != null && there > ask.spend) all += say("{price} over", euro(there - ask.spend))
         if (c.move != null) Unit // Both places were looked at already.
-        else if (c.sort == ParkSort.RIDE && c.ride?.by != RideBy.FOOT) { if (ask.ride == 0) all += "uses transit" else if (c.walk > ask.ride) all += "${c.walk - ask.ride} min longer" }
-        else if (c.walk > ask.walk) all += "${c.walk - ask.walk} min more walking"
+        else if (c.sort == ParkSort.RIDE && c.ride?.by != RideBy.FOOT) { if (ask.ride == 0) all += say("uses transit") else if (c.walk > ask.ride) all += say("{n} min longer", c.walk - ask.ride) }
+        else if (c.walk > ask.walk) all += say("{n} min more walking", c.walk - ask.walk)
         return all.joinToString(", ").ifEmpty { null }
     }
 

@@ -89,7 +89,7 @@ private fun zonesAt(d: ParkData, all: List<ZoneShape>, come: LocalDateTime, chos
         val z = s.zone
         val cents = if (z.kind == ParkKind.BLUE) null else d.price(z, come, 60)?.cents
         val colour = if (z.kind == ParkKind.BLUE) 0x5A9BFF else parkColour(cents) and 0xFFFFFF
-        val price = if (cents == null) "" else if (cents == 0) euro(0) else euro(cents).removeSuffix(".00") + "/h"
+        val price = if (cents == null) "" else if (cents == 0) euro(0) else whole(euro(cents)) + say("/h")
         for (area in if (far) s.rough else s.areas) {
             if (!first) b.append(',')
             first = false

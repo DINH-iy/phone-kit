@@ -54,7 +54,7 @@ object ParkFind {
 /** What you call a street where you can park: the one of the nearest meter, as "Tariefzone 7 ma-za 09-19" tells nobody where it is. */
 fun streetName(d: ParkData, z: ParkZone, at: ParkSpot): String {
     val near = ParkPlan.meter(d, z, at)?.takeIf { it.at.far(at) < 250 }?.name.orEmpty().removePrefix("Opposite ").substringBefore("/").substringBefore(" hoek").replace(Regex("[ ,]+\\d.*$"), "").trim()
-    return if (near.length > 3) near else tidy(z.name).ifEmpty { "Street" }
+    return if (near.length > 3) near else tidy(z.name).ifEmpty { say("Street") }
 }
 
 /** Without the times and the code, which are shown elsewhere. */

@@ -56,6 +56,7 @@ class ParkTimer : BroadcastReceiver() {
         fun allowed(c: Context) = Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
         fun load(c: Context) {
+            ParkWords.load(c)
             val p = ParkBox.prefs(c)
             now = if (!p.contains("until")) null else Parked(
                 p.getString("where", "")!!, p.getString("code", "")!!, p.getString("zone", "")!!,
@@ -105,21 +106,21 @@ class ParkTimer : BroadcastReceiver() {
         private fun show(c: Context, p: Parked) {
             if (!allowed(c)) return
             val walk = PendingIntent.getActivity(c, 1, Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=${p.at.lat},${p.at.lon}&mode=w")), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val code = if (p.code.isEmpty()) "" else "Zone ${p.code}, "
-            c.getSystemService(NotificationManager::class.java).notify(QUIET, 1, make(c, QUIET, "Parked car", NotificationManager.IMPORTANCE_LOW)
-                .setContentTitle("Parked: ${p.name}").setContentText("${code}reminder at ${clock(c, p.until)}")
+            val text = clock(c, p.until).let { if (p.code.isEmpty()) say("Reminder at {time}", it) else say("Zone {code}, reminder at {time}", p.code, it) }
+            c.getSystemService(NotificationManager::class.java).notify(QUIET, 1, make(c, QUIET, say("Parked car"), NotificationManager.IMPORTANCE_LOW)
+                .setContentTitle(say("Parked: {place}", p.name)).setContentText(text)
                 .setOngoing(true).setShowWhen(true).setWhen(p.from).setUsesChronometer(true).setCategory(Notification.CATEGORY_STATUS)
-                .addAction(Notification.Action.Builder(null, "Walk to the car", walk).build())
-                .addAction(Notification.Action.Builder(null, "I'm leaving", send(c, STOP)).build()).build())
+                .addAction(Notification.Action.Builder(null, say("Walk to the car"), walk).build())
+                .addAction(Notification.Action.Builder(null, say("I'm leaving"), send(c, STOP)).build()).build())
         }
 
         private fun warn(c: Context, p: Parked) {
             if (!allowed(c)) return
             val left = ((p.until - System.currentTimeMillis() + 30_000) / 60_000).toInt()
-            c.getSystemService(NotificationManager::class.java).notify(LOUD, 1, make(c, LOUD, "Parking time is over", NotificationManager.IMPORTANCE_HIGH)
-                .setContentTitle(if (left > 0) "$left minutes left to park" else "Your parking time is over")
-                .setContentText("Don't forget to stop it in the app you paid with.").setCategory(Notification.CATEGORY_ALARM).setAutoCancel(true)
-                .addAction(Notification.Action.Builder(null, "I'm leaving", send(c, STOP)).build()).build())
+            c.getSystemService(NotificationManager::class.java).notify(LOUD, 1, make(c, LOUD, say("Parking time is over"), NotificationManager.IMPORTANCE_HIGH)
+                .setContentTitle(if (left > 0) say("{n} minutes left to park", left) else say("Your parking time is over"))
+                .setContentText(say("Don't forget to stop it in the app you paid with.")).setCategory(Notification.CATEGORY_ALARM).setAutoCancel(true)
+                .addAction(Notification.Action.Builder(null, say("I'm leaving"), send(c, STOP)).build()).build())
         }
     }
 }

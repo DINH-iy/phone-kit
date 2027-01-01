@@ -2,6 +2,9 @@
 
 package nl.phonekit
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -59,22 +62,22 @@ private val STAYS = listOf(30, 60, 90, 120, 150, 180, 240, 300, 360, 480, 600, 7
 @Composable
 fun TimeSheet(v: ParkView) {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        listOf("Only prices" to true, "Arrive and leave" to false).forEachIndexed { i, (name, peek) ->
+        listOf(say("Only prices") to true, say("Arrive and leave") to false).forEachIndexed { i, (name, peek) ->
             SegmentedButton(v.peek == peek, { v.peek(peek) }, SegmentedButtonDefaults.itemShape(i, 2), Modifier.heightIn(min = 48.dp), icon = {}) { Txt(name, 15f, 500, lines = 1) }
         }
     }
     if (v.peek) {
-        DayAndTime("Prices at", v.come, v.now, v.later != null, { PickChip("Now", v.later == null) { v.arrive(null) } }, true) { t -> v.arrive(t.takeIf { it.isAfter(v.now) }) }
-        Txt("What an hour costs then.", 14f, 400, quiet = true)
+        DayAndTime(say("Prices at"), v.come, v.now, v.later != null, { PickChip(say("Now"), v.later == null) { v.arrive(null) } }, true) { t -> v.arrive(t.takeIf { it.isAfter(v.now) }) }
+        Txt(say("What an hour costs then."), 14f, 400, quiet = true)
         return
     }
-    Txt("Arrive", 16f, 400)
-    DayAndTime("Arrive at", v.come, v.now, v.later != null, { PickChip("Now", v.later == null) { v.arrive(null) } }) { t -> v.arrive(t.takeIf { it.isAfter(v.now) }) }
-    Txt("Leave", 16f, 400, Modifier.padding(top = 4.dp))
-    DayAndTime("Leave at", v.come.plusMinutes(v.stay.toLong()), v.come, v.until != null, set = v::leave)
+    Txt(say("Arrive"), 16f, 400)
+    DayAndTime(say("Arrive at"), v.come, v.now, v.later != null, { PickChip(say("Now"), v.later == null) { v.arrive(null) } }) { t -> v.arrive(t.takeIf { it.isAfter(v.now) }) }
+    Txt(say("Leave"), 16f, 400, Modifier.padding(top = 4.dp))
+    DayAndTime(say("Leave at"), v.come.plusMinutes(v.stay.toLong()), v.come, v.until != null, set = v::leave)
     val stay = STAYS.indices.minBy { abs(STAYS[it] - v.stay) }
     Spacer(Modifier.height(4.dp))
-    SlideLine("Park for", lasts(v.stay), STAYS.size, stay) { v.stay = STAYS[it] }
+    SlideLine(say("Park for"), lasts(v.stay), STAYS.size, stay) { v.stay = STAYS[it] }
 }
 
 /** A day and a time to choose, not before [least]. With [on] they are chosen now. With [both] the time comes right after the day. */
@@ -94,19 +97,19 @@ fun DayAndTime(title: String, at: LocalDateTime, least: LocalDateTime, on: Boole
             override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis / 86_400_000 in from.toEpochDay()..from.toEpochDay() + 31
             override fun isSelectableYear(year: Int) = year in from.year..from.year + 1
         })
-        DatePickerDialog({ pick = 0 }, { TextButton({ days.selectedDateMillis?.let { set(LocalDate.ofEpochDay(it / 86_400_000).atTime(at.toLocalTime())) }; pick = if (both) 2 else 0 }) { Text(if (both) "Next" else "OK") } }, dismissButton = { TextButton({ pick = 0 }) { Text("Cancel") } }) { DatePicker(days) }
+        DatePickerDialog({ pick = 0 }, { TextButton({ days.selectedDateMillis?.let { set(LocalDate.ofEpochDay(it / 86_400_000).atTime(at.toLocalTime())) }; pick = if (both) 2 else 0 }) { Text(if (both) say("Next") else say("OK")) } }, dismissButton = { TextButton({ pick = 0 }) { Text(say("Cancel")) } }) { DatePicker(days) }
     }
     if (pick == 2) {
         val clock = rememberTimePickerState(at.hour, at.minute, clock24)
         TimePickerDialog(
-            onDismissRequest = { pick = 0 }, title = { Txt(title, 14f, 500, Modifier.padding(bottom = 16.dp), quiet = true) }, dismissButton = { TextButton({ pick = 0 }) { Text("Cancel") } },
+            onDismissRequest = { pick = 0 }, title = { Txt(title, 14f, 500, Modifier.padding(bottom = 16.dp), quiet = true) }, dismissButton = { TextButton({ pick = 0 }) { Text(say("Cancel")) } },
             confirmButton = {
                 TextButton({
                     val t = at.toLocalDate().atTime(LocalTime.of(clock.hour, clock.minute))
                     // A time that is over already is for the next day.
                     set(if (t.isBefore(least)) t.plusDays(1) else t)
                     pick = 0
-                }) { Text("OK") }
+                }) { Text(say("OK")) }
             },
         ) { TimePicker(clock) }
     }
@@ -122,41 +125,57 @@ fun LimitSheet(v: ParkView) {
     // The last one is no limit.
     val money = listOf(100, 200, 300, 400, 500, 600, 750, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 0)
     val rides = listOf(0, 10, 15, 20, 30, 45, 60, Int.MAX_VALUE)
-    Steps("People", "${car.people}", if (car.people > 1) ({ v.change(car.copy(people = car.people - 1)) }) else null, if (car.people < 9) ({ v.change(car.copy(people = car.people + 1)) }) else null)
-    Txt("Tickets are counted for everyone.", 13.5f, 400, quiet = true)
-    Txt("What counts more", 16f, 400, Modifier.padding(top = 8.dp))
+    Steps(say("People"), "${car.people}", if (car.people > 1) ({ v.change(car.copy(people = car.people - 1)) }) else null, if (car.people < 9) ({ v.change(car.copy(people = car.people + 1)) }) else null)
+    Txt(say("Tickets are counted for everyone."), 13.5f, 400, quiet = true)
+    Txt(say("What counts more"), 16f, 400, Modifier.padding(top = 8.dp))
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         ParkCar.EASE.forEachIndexed { i, (name, _) ->
-            SegmentedButton(i == car.ease, { v.change(car.copy(ease = i)) }, SegmentedButtonDefaults.itemShape(i, ParkCar.EASE.size), Modifier.heightIn(min = 48.dp), icon = {}) { Txt(name, 15f, 500, lines = 1) }
+            SegmentedButton(i == car.ease, { v.change(car.copy(ease = i)) }, SegmentedButtonDefaults.itemShape(i, ParkCar.EASE.size), Modifier.heightIn(min = 48.dp), icon = {}) { Txt(say(name), 15f, 500, lines = 1) }
         }
     }
-    Txt("An hour less on the way may cost €${car.minute * 60 / 100}.", 13.5f, 400, quiet = true)
-    Txt("At most", 20f, 500, Modifier.padding(top = 8.dp).semantics { heading() })
-    SlideLine("Parking and tickets", if (car.spend == 0) "Any price" else euro(car.spend).removeSuffix(".00"), money.size, money.indexOf(car.spend).let { if (it < 0) money.lastIndex else it }) { v.change(car.copy(spend = money[it])) }
-    SlideLine("Walking", "${car.walk} min", 8, (car.walk / 5 - 1).coerceIn(0, 7)) { v.change(car.copy(walk = (it + 1) * 5)) }
-    SlideLine("Public transport", when (car.ride) { 0 -> "None"; Int.MAX_VALUE -> "Any time"; else -> "${car.ride} min" }, rides.size, rides.indexOf(car.ride).coerceAtLeast(0)) { v.change(car.copy(ride = rides[it])) }
+    Txt(say("An hour less on the way may cost €{euros}.", car.minute * 60 / 100), 13.5f, 400, quiet = true)
+    Txt(say("At most"), 20f, 500, Modifier.padding(top = 8.dp).semantics { heading() })
+    SlideLine(say("Parking and tickets"), if (car.spend == 0) say("Any price") else whole(euro(car.spend)), money.size, money.indexOf(car.spend).let { if (it < 0) money.lastIndex else it }) { v.change(car.copy(spend = money[it])) }
+    SlideLine(say("Walking"), say("{n} min", car.walk), 8, (car.walk / 5 - 1).coerceIn(0, 7)) { v.change(car.copy(walk = (it + 1) * 5)) }
+    SlideLine(say("Public transport"), when (car.ride) { 0 -> say("None"); Int.MAX_VALUE -> say("Any time"); else -> say("{n} min", car.ride) }, rides.size, rides.indexOf(car.ride).coerceAtLeast(0)) { v.change(car.copy(ride = rides[it])) }
 }
 
 /** A minus and a plus around a value. */
 @Composable
 private fun Steps(label: String, value: String, less: (() -> Unit)?, more: (() -> Unit)?) = Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
     Txt(label, 16f, 400, Modifier.weight(1f).padding(end = 8.dp))
-    FilledTonalIconButton({ less?.invoke() }, Modifier.semantics { contentDescription = "$label, less" }, less != null) { ParkMark("M6 12h12") }
+    FilledTonalIconButton({ less?.invoke() }, Modifier.semantics { contentDescription = say("{what}, less", label) }, less != null) { ParkMark("M6 12h12") }
     Txt(value, 16f, 600, Modifier.width(64.dp), align = TextAlign.Center)
-    FilledTonalIconButton({ more?.invoke() }, Modifier.semantics { contentDescription = "$label, more" }, more != null) { ParkMark("M6 12h12M12 6v12") }
+    FilledTonalIconButton({ more?.invoke() }, Modifier.semantics { contentDescription = say("{what}, more", label) }, more != null) { ParkMark("M6 12h12M12 6v12") }
 }
 
 /** Which car you take, and below it what the app knows about that one. */
 @Composable
 fun CarSheet(v: ParkView) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        if (v.cars.size > 1) v.cars.forEachIndexed { i, o -> PickChip(o.plate.ifEmpty { "New car" }, i == v.which) { v.drive(i) } }
-        if (v.cars.any { it.plate.isNotEmpty() } && v.cars.none { it.plate.isEmpty() }) PickChip("+ Car", false) { v.addCar() }
+        if (v.cars.size > 1) v.cars.forEachIndexed { i, o -> PickChip(o.plate.ifEmpty { say("New car") }, i == v.which) { v.drive(i) } }
+        if (v.cars.any { it.plate.isNotEmpty() } && v.cars.none { it.plate.isEmpty() }) PickChip(say("+ Car"), false) { v.addCar() }
     }
     key(v.which, v.cars.size) { OneCar(v) }
-    if (v.cars.size > 1) ParkButton("Remove this car", Modifier.fillMaxWidth()) { v.removeCar() }
-    PARK_SOURCES?.let { Txt(it, 12f, 400, Modifier.fillMaxWidth().padding(top = 8.dp), quiet = true, align = TextAlign.Center) }
+    if (v.cars.size > 1) ParkButton(say("Remove this car"), Modifier.fillMaxWidth()) { v.removeCar() }
+    Languages()
+    PARK_SOURCES?.let { Txt(say(it), 12f, 400, Modifier.fillMaxWidth().padding(top = 8.dp), quiet = true, align = TextAlign.Center) }
 }
+
+/** Only there when there is more than English. */
+@Composable
+private fun Languages() {
+    if (!ParkWords.some) return
+    val c = LocalContext.current
+    val now = ParkWords.chosen(c)
+    Txt(say("Language"), 16f, 400, Modifier.padding(top = 8.dp))
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+        for ((language, name) in listOf("" to say("Like the phone"), ParkWords.DUTCH to "Nederlands", ParkWords.ENGLISH to "English"))
+            PickChip(name, language == now) { if (language != now) { ParkWords.choose(c, language); c.findActivity()?.recreate() } }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = this as? Activity ?: (this as? ContextWrapper)?.baseContext?.findActivity()
 
 @Composable
 private fun OneCar(v: ParkView) {
@@ -168,37 +187,37 @@ private fun OneCar(v: ParkView) {
     val look = {
         if (plate.isNotBlank() && !busy) scope.launch {
             busy = true
-            says = "Looking it up…"
+            says = say("Looking it up…")
             val found = runCatching { ParkBox.car(plate, v.car) }
             found.getOrNull()?.let { plate = it.plate; v.found(it) }
-            says = if (found.isFailure) "No internet. Try again later." else if (found.getOrNull() == null) "No car with that number plate." else null
+            says = if (found.isFailure) say("No internet. Try again later.") else if (found.getOrNull() == null) say("No car with that number plate.") else null
             busy = false
         }
         Unit
     }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         BasicTextField(
-            plate, { plate = it.uppercase().take(9) }, Modifier.weight(1f).semantics { contentDescription = "Number plate" }, singleLine = true,
+            plate, { plate = it.uppercase().take(9) }, Modifier.weight(1f).semantics { contentDescription = say("Number plate") }, singleLine = true,
             textStyle = TextStyle(Color(0xFF14181E), 22.sp, FontWeight(600), fontFamily = pixelFace, textAlign = TextAlign.Center), cursorBrush = SolidColor(Color(0xFF14181E)),
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions { look() },
             decorationBox = { text ->
                 Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFFFFCB3D)).heightIn(min = 52.dp).padding(horizontal = 12.dp), Alignment.Center) {
-                    if (plate.isEmpty()) Txt("Number plate", 17f, 500, color = Color(0x9914181E))
+                    if (plate.isEmpty()) Txt(say("Number plate"), 17f, 500, color = Color(0x9914181E))
                     text()
                 }
             },
         )
-        ParkButton("Look up", main = true, press = look)
+        ParkButton(say("Look up"), main = true, press = look)
     }
-    Txt(says ?: car.name.ifEmpty { "Looked up at the RDW. The rest stays on the phone." }, 14f, if (says == null && car.name.isNotEmpty()) 600 else 400, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, quiet = says != null || car.name.isEmpty())
+    Txt(says ?: car.name.ifEmpty { say("Looked up at the RDW. The rest stays on the phone.") }, 14f, if (says == null && car.name.isNotEmpty()) 600 else 400, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, quiet = says != null || car.name.isEmpty())
     val electric = car.fuel == ParkCar.ELECTRIC
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-        for (f in ParkCar.FUELS) PickChip(f, f == car.fuel) { v.change(car.copy(fuel = f, uses = if ((f == ParkCar.ELECTRIC) == electric) car.uses else if (f == ParkCar.ELECTRIC) 18.0 else 6.5)) }
+        for (f in ParkCar.FUELS) PickChip(say(f), f == car.fuel) { v.change(car.copy(fuel = f, uses = if ((f == ParkCar.ELECTRIC) == electric) car.uses else if (f == ParkCar.ELECTRIC) 18.0 else 6.5)) }
     }
     fun uses(by: Double) = v.change(car.copy(uses = ((car.uses + by) * 10).roundToInt() / 10.0))
-    Steps(if (electric) "kWh per 100 km" else "Litres per 100 km", "${car.uses}", if (car.uses > 1) ({ uses(-.5) }) else null) { uses(.5) }
-    SwitchLine("OV card", car.card) { v.change(car.copy(card = it)) }
-    if (!car.card) Txt("P+R is often only cheap with one.", 13.5f, 400, quiet = true)
+    Steps(if (electric) say("kWh per 100 km") else say("Litres per 100 km"), "${car.uses}", if (car.uses > 1) ({ uses(-.5) }) else null) { uses(.5) }
+    SwitchLine(say("OV card"), car.card) { v.change(car.copy(card = it)) }
+    if (!car.card) Txt(say("P+R is often only cheap with one."), 13.5f, 400, quiet = true)
 }
 
 /** What you call a favourite. */
@@ -209,9 +228,9 @@ fun NameFavourite(v: ParkView, f: ParkFavourite) {
     val field = remember { FocusRequester() }
     LaunchedEffect(f) { field.requestFocus() }
     AlertDialog(
-        { v.naming = null }, { TextButton({ v.name(f, name.text) }) { Text("Save") } }, dismissButton = { TextButton({ v.unstar(f) }) { Text("Remove") } },
-        title = { Txt("Favourite", 22f, 500) },
-        text = { OutlinedTextField(name, { if (it.text.length <= 60) name = it }, Modifier.focusRequester(field), label = { Text("Name") }, singleLine = true, keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { v.name(f, name.text) }) },
+        { v.naming = null }, { TextButton({ v.name(f, name.text) }) { Text(say("Save")) } }, dismissButton = { TextButton({ v.unstar(f) }) { Text(say("Remove")) } },
+        title = { Txt(say("Favourite"), 22f, 500) },
+        text = { OutlinedTextField(name, { if (it.text.length <= 60) name = it }, Modifier.focusRequester(field), label = { Text(say("Name")) }, singleLine = true, keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { v.name(f, name.text) }) },
     )
 }
 
@@ -235,7 +254,7 @@ fun ParkSearch(v: ParkView, title: String, pick: (ParkPlace) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     var name by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<List<ParkPlace>?>(null) }
-    var message by remember { mutableStateOf(HINT) }
+    var message by remember { mutableStateOf(say(HINT)) }
     val field = remember { FocusRequester() }
     val favourites = v.favourites.map { it.place }
     val before = remember { ParkBox.before(c).filter { v.favourite(it) == null } }
@@ -243,9 +262,9 @@ fun ParkSearch(v: ParkView, title: String, pick: (ParkPlace) -> Unit) {
     LaunchedEffect(Unit) { field.requestFocus() }
     LaunchedEffect(name) {
         val typed = name.trim()
-        if (typed.length < 2) return@LaunchedEffect Unit.also { found = null; message = HINT }
+        if (typed.length < 2) return@LaunchedEffect Unit.also { found = null; message = say(HINT) }
         delay(200) // Not for every letter.
-        if (found == null) message = "Looking…"
+        if (found == null) message = say("Looking…")
         val known = favourites.filter { ParkFind.fits(ParkFind.words(typed), it.name + " " + it.more) } + before.filter { ParkFind.fits(ParkFind.words(typed), it.name) }.take(2)
         var some = false
         fun show(new: List<ParkPlace>) {
@@ -254,19 +273,19 @@ fun ParkSearch(v: ParkView, title: String, pick: (ParkPlace) -> Unit) {
         }
         show(emptyList())
         val asked = ParkBox.find(c, typed, v.me, ::show)
-        if (!some) { found = null; message = if (asked) "Nothing with that name." else "No internet. Try again later." }
+        if (!some) { found = null; message = if (asked) say("Nothing with that name.") else say("No internet. Try again later.") }
     }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime))) {
         Surface(Modifier.fillMaxWidth().padding(16.dp, 8.dp), CircleShape, scheme.surfaceContainerHigh) {
             Row(Modifier.height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                MarkButton(Marks.BACK, "Back") { v.over = ParkOver.NOTHING }
+                MarkButton(Marks.BACK, say("Back")) { v.over = ParkOver.NOTHING }
                 BasicTextField(
                     name, { name = it }, Modifier.weight(1f).padding(horizontal = 4.dp).focusRequester(field).semantics { contentDescription = title },
                     singleLine = true, textStyle = TextStyle(scheme.onSurface, 17.sp, fontFamily = pixelFace), cursorBrush = SolidColor(scheme.primary),
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions { found?.firstOrNull()?.let(go) },
                     decorationBox = { text -> Box(contentAlignment = Alignment.CenterStart) { if (name.isEmpty()) Txt(title, 17f, 400, quiet = true); text() } },
                 )
-                if (name.isNotEmpty()) MarkButton(Marks.CLOSE, "Clear") { name = "" }
+                if (name.isNotEmpty()) MarkButton(Marks.CLOSE, say("Clear")) { name = "" }
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp, 4.dp), Arrangement.spacedBy(2.dp)) {

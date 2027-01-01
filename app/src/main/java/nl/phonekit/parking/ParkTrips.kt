@@ -90,7 +90,7 @@ data class ParkTrip(
 @Composable
 fun SaveTrip(v: ParkView, trip: ParkTrip) {
     val old = v.trips.find { it.same(trip) }
-    IconButton({ if (old != null) v.drop(old) else v.save(trip) }, Modifier.semantics { contentDescription = if (old != null) "Saved. Remove" else if (trip.whole) "Save trip with all options" else "Save trip" }) {
+    IconButton({ if (old != null) v.drop(old) else v.save(trip) }, Modifier.semantics { contentDescription = if (old != null) say("Saved. Remove") else if (trip.whole) say("Save trip with all options") else say("Save trip") }) {
         ParkMark(ParkMarks.SAVE, 24, if (old != null) MaterialTheme.colorScheme.primary else LocalContentColor.current, old != null)
     }
 }
@@ -105,24 +105,24 @@ fun Trips(v: ParkView) {
     if (v.trips.isEmpty() && gone == null) return
     val shown = if (open) v.trips else v.trips.take(3)
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(2.dp)) {
-        Txt("Saved", 14f, 600, Modifier.padding(start = 8.dp, bottom = 6.dp).semantics { heading() }, color = scheme.primary)
+        Txt(say("Saved"), 14f, 600, Modifier.padding(start = 8.dp, bottom = 6.dp).semantics { heading() }, color = scheme.primary)
         shown.forEachIndexed { i, t ->
             Surface({ v.open(t) }, Modifier.fillMaxWidth(), shape = piece(i, shown.size), color = scheme.surfaceContainerHigh) {
                 Row(Modifier.heightIn(min = 72.dp).padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                         Txt(t.title, 16f, 600, lines = 1)
-                        if (t.whole) Txt("All options", 13.5f, 500, lines = 1, color = scheme.primary) else t.to?.let { Txt("To " + it.name, 13.5f, 400, quiet = true, lines = 1) }
+                        if (t.whole) Txt(say("All options"), 13.5f, 500, lines = 1, color = scheme.primary) else t.to?.let { Txt(say("To {place}", it.name), 13.5f, 400, quiet = true, lines = 1) }
                         // The price was for this time.
                         val at = t.come ?: t.saved
-                        Txt("${day(at.toLocalDate())} ${at.exact(clock24)} · ${lasts(t.stay)}" + if (t.people > 1) " · ${t.people} people" else "", 13.5f, 400, quiet = true, lines = 1)
+                        Txt("${day(at.toLocalDate())} ${at.exact(clock24)} · ${lasts(t.stay)}" + if (t.people > 1) " · " + say("{n} people", t.people) else "", 13.5f, 400, quiet = true, lines = 1)
                     }
-                    if (t.whole && t.cents != null) Txt("from", 13.5f, 400, quiet = true)
+                    if (t.whole && t.cents != null) Txt(say("from"), 13.5f, 400, quiet = true)
                     Txt(price(t.cents, t.rough), 17f, 600)
-                    MarkButton(Marks.CLOSE, "Remove ${t.title}") { gone = t; v.drop(t) }
+                    MarkButton(Marks.CLOSE, say("Remove {name}", t.title)) { gone = t; v.drop(t) }
                 }
             }
         }
-        gone?.let { t -> TextButton({ v.save(t); gone = null }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Txt("Undo", 15f, 500) } }
-        if (!open && v.trips.size > 3) ParkButton("${v.trips.size - 3} more", Modifier.fillMaxWidth().padding(top = 6.dp)) { open = true }
+        gone?.let { t -> TextButton({ v.save(t); gone = null }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Txt(say("Undo"), 15f, 500) } }
+        if (!open && v.trips.size > 3) ParkButton(say("{n} more", v.trips.size - 3), Modifier.fillMaxWidth().padding(top = 6.dp)) { open = true }
     }
 }
