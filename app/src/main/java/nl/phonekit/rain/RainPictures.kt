@@ -5,21 +5,14 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.FileNotFoundException
-import java.io.IOException
 import java.time.LocalDateTime
 import java.time.ZoneOffset
-import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.pow
 import okhttp3.Cache
-import okhttp3.Dispatcher
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
 import okhttp3.Request
-import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 
@@ -38,37 +31,6 @@ private val worldly = Interceptor { chain ->
     else answer.newBuilder().body(RainPictures.worldly(answer.body!!.bytes()).toResponseBody(answer.body!!.contentType())).build()
 }
 
-/**
- * The map of the Netherlands and around it is in the app, in assets/map, so it is there at once and also without internet.
- * Only what is further away or closer by is fetched. tools/map/strip.js makes those files.
- */
-private class MapPieces(private val c: Context) : Interceptor {
-    /** The address of the newest map. It changes every week. */
-    private var newest: String? = null
-
-    override fun intercept(chain: Interceptor.Chain): Response {
-        val ask = chain.request()
-        if (ask.url.host != HOST) return chain.proceed(ask)
-        val path = ask.url.pathSegments
-        val file = if (path[0] == "fonts") path.drop(1).joinToString("-").removeSuffix(".pbf") else if (path.getOrNull(1) == "now") path.drop(2).joinToString("-").removeSuffix(".pbf") else null
-        if (file != null) try {
-            return Response.Builder().request(ask).protocol(Protocol.HTTP_1_1).code(200).message("OK").header("Cache-Control", "max-age=604800")
-                .body(c.assets.open("map/$file").use { it.readBytes() }.toResponseBody()).build()
-        } catch (_: FileNotFoundException) {
-        }
-        if (path.getOrNull(1) != "now") return chain.proceed(ask)
-        return chain.proceed(ask.newBuilder().url(newest(chain) + path.drop(2).joinToString("/")).build())
-    }
-
-    @Synchronized
-    private fun newest(chain: Interceptor.Chain) = newest ?: chain.proceed(Request.Builder().url("https://$HOST/planet").header("User-Agent", "Android").build()).use {
-        if (!it.isSuccessful) throw IOException("No map")
-        JSONObject(it.body!!.string()).getJSONArray("tiles").getString(0).substringBefore("{z}")
-    }.also { check(it.startsWith("https://$HOST/")) { "Another address" }; newest = it }
-
-    private companion object { const val HOST = "tiles.openfreemap.org" }
-}
-
 /** The pictures that go over the map. Slow things here: call them away from the main thread. */
 object RainPictures {
     private var made: OkHttpClient? = null
@@ -78,13 +40,7 @@ object RainPictures {
      * changes under the same address, so it is kept for a few hours and not fetched again.
      */
     @Synchronized
-    fun client(c: Context): OkHttpClient = made ?: OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
-        .dispatcher(Dispatcher().apply { maxRequestsPerHost = 10 })
-        .cache(Cache(File(c.cacheDir, "rain"), 60L shl 20))
-        // By itself it would say which app and which phone this is.
-        .addInterceptor { it.proceed(it.request().newBuilder().header("User-Agent", "Android").build()) }
-        .addInterceptor(MapPieces(c.applicationContext)).addInterceptor(worldly)
+    fun client(c: Context): OkHttpClient = made ?: MapSetup.builder(c, "rain").addInterceptor(worldly)
         .addNetworkInterceptor {
             val answer = it.proceed(it.request())
             if (!it.request().url.host.endsWith("buienradar.nl") || "metadata" in it.request().url.encodedPath || answer.code >= 400) answer

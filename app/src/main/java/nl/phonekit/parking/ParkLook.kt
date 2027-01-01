@@ -3,6 +3,7 @@
 package nl.phonekit
 
 import android.graphics.Typeface
+import android.os.Build
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -11,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -36,6 +38,8 @@ val pixelFace: FontFamily by lazy {
 @Composable
 fun ParkTheme(content: @Composable () -> Unit) {
     val c = LocalContext.current
+    // Other colours or another font size: look again.
+    LocalConfiguration.current
     val letters = remember {
         fun TextStyle.own() = copy(fontFamily = pixelFace)
         Typography().run {
@@ -45,7 +49,7 @@ fun ParkTheme(content: @Composable () -> Unit) {
             )
         }
     }
-    MaterialExpressiveTheme(colorScheme = dynamicDarkColorScheme(c), typography = letters) {
+    MaterialExpressiveTheme(colorScheme = if (Build.VERSION.SDK_INT >= 31) dynamicDarkColorScheme(c) else darkColorScheme(), typography = letters) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
     }
 }

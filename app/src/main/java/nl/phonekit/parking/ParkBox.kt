@@ -7,9 +7,15 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.location.Address
 import android.location.Geocoder
+import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.location.LocationRequest
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.AtomicFile
 import androidx.compose.runtime.getValue
@@ -189,8 +195,11 @@ object ParkBox {
     private suspend fun places(c: Context, typed: String): List<ParkPlace> {
         if (typed.length < 3 || !Geocoder.isPresent()) return emptyList()
         val found = withTimeoutOrNull(8000) {
-            suspendCancellableCoroutine<List<Address>> { answer ->
-                Geocoder(c, Locale.forLanguageTag("nl-NL")).getFromLocationName(typed, 8, 50.7, 3.2, 53.6, 7.3, object : Geocoder.GeocodeListener {
+            val search = Geocoder(c, Locale.forLanguageTag("nl-NL"))
+            @Suppress("DEPRECATION") // Before Android 13 it was asked like this.
+            if (Build.VERSION.SDK_INT < 33) withContext(Dispatchers.IO) { runCatching { search.getFromLocationName(typed, 8, 50.7, 3.2, 53.6, 7.3) }.getOrNull().orEmpty() }
+            else suspendCancellableCoroutine<List<Address>> { answer ->
+                search.getFromLocationName(typed, 8, 50.7, 3.2, 53.6, 7.3, object : Geocoder.GeocodeListener {
                     override fun onGeocode(all: MutableList<Address>) { if (answer.isActive) answer.resume(all) }
                     override fun onError(message: String?) { if (answer.isActive) answer.resume(mutableListOf()) }
                 })
@@ -229,16 +238,43 @@ object ParkBox {
     /** Where you are, as exactly as it may be, and how many metres it can be wrong. Only when you look at the screen. */
     @SuppressLint("MissingPermission")
     suspend fun where(c: Context): Pair<ParkSpot, Int>? {
-        if (!allowed(c) && !WeatherBox.allowed(c)) return null
+        if (!allowed(c) && c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null
         val places = c.getSystemService(LocationManager::class.java)
-        val by = listOf(LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).find { places.hasProvider(it) } ?: return null
+        // Before Android 12 there is none that picks the best by itself. Indoors GPS finds nothing, so there the network goes first.
+        val by = if (Build.VERSION.SDK_INT >= 31) listOf(LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).find { places.hasProvider(it) } ?: return null
+        else listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).find { runCatching { places.isProviderEnabled(it) }.getOrDefault(false) } ?: return null
         val last = runCatching { places.getLastKnownLocation(by) }.getOrNull()
         val fresh = last != null && SystemClock.elapsedRealtimeNanos() - last.elapsedRealtimeNanos < 30_000_000_000
         val at = if (fresh) last else suspendCancellableCoroutine { answer ->
-            val ask = LocationRequest.Builder(0).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).setDurationMillis(10_000).build()
-            runCatching { places.getCurrentLocation(by, ask, null, c.mainExecutor) { if (answer.isActive) answer.resume(it) } }.onFailure { if (answer.isActive) answer.resume(null) }
+            runCatching {
+                if (Build.VERSION.SDK_INT >= 31) {
+                    val ask = LocationRequest.Builder(0).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).setDurationMillis(10_000).build()
+                    places.getCurrentLocation(by, ask, null, c.mainExecutor) { if (answer.isActive) answer.resume(it) }
+                } else once(places, by) { if (answer.isActive) answer.resume(it) }
+            }.onFailure { if (answer.isActive) answer.resume(null) }
         } ?: last
         return at?.let { ParkSpot(it.latitude, it.longitude) to it.accuracy.roundToInt() }
+    }
+
+    /** One place, or null after 10 seconds. For before Android 12. */
+    @SuppressLint("MissingPermission")
+    private fun once(places: LocationManager, by: String, got: (Location?) -> Unit) {
+        val main = Handler(Looper.getMainLooper())
+        val ear = object : LocationListener {
+            fun done(at: Location?) {
+                places.removeUpdates(this)
+                main.removeCallbacksAndMessages(null)
+                got(at)
+            }
+            override fun onLocationChanged(at: Location) = done(at)
+            // These have to be here: older phones call them and have none of their own.
+            override fun onProviderEnabled(p: String) {}
+            override fun onProviderDisabled(p: String) = done(null)
+            @Deprecated("Older phones still call it")
+            override fun onStatusChanged(p: String?, status: Int, more: Bundle?) {}
+        }
+        places.requestLocationUpdates(by, 0, 0f, ear, Looper.getMainLooper())
+        main.postDelayed({ ear.done(null) }, 10_000)
     }
 
     /** What the Dutch register of cars knows about a number plate. Null when there is no such car. */

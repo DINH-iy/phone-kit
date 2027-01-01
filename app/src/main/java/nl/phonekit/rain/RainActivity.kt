@@ -292,7 +292,7 @@ class RainView(private val c: Context, private val scope: CoroutineScope) {
 
     /** On Wi-Fi all pictures are already fetched while you look at the graph, otherwise only the first. */
     fun ahead() {
-        MapSetup.run(c)
+        MapSetup.run(c, RainPictures.client(c.applicationContext))
         if (map || !c.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) load(600_000)
         else if (!world) scope.launch(Dispatchers.IO) { RainPictures.warm(c) }
     }

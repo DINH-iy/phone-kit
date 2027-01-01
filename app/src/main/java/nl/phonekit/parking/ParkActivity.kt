@@ -3,9 +3,9 @@ package nl.phonekit
 import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Color.TRANSPARENT
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -30,7 +30,6 @@ import kotlinx.coroutines.withContext
 /** Where you can park, what it costs, and what the cheapest way is to get somewhere. It is an app of its own in the list of apps. */
 class ParkActivity : ComponentActivity() {
     private lateinit var view: ParkView
-    private var kit by mutableStateOf<Kit?>(null)
     private val askPlace = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { got ->
         if (got.values.any { it }) view.locate() else if (!shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)) startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
     }
@@ -41,15 +40,10 @@ class ParkActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(TRANSPARENT), SystemBarStyle.dark(TRANSPARENT))
         window.isNavigationBarContrastEnforced = false
-        kit = Kit(this)
         ParkTimer.load(this)
         view = ParkView(applicationContext, lifecycleScope)
         setContent {
-            kit?.let {
-                KitTheme(it) { ParkTheme {
-                    ParkScreen(view, { askPlace.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }, ::told)
-                } }
-            }
+            ParkTheme { ParkScreen(view, { askPlace.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }, ::told) }
         }
     }
 
@@ -57,17 +51,12 @@ class ParkActivity : ComponentActivity() {
     private fun told(go: () -> Unit) {
         if (ParkTimer.allowed(this)) return go()
         then = go
-        askTell.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= 33) askTell.launch(Manifest.permission.POST_NOTIFICATIONS) else go()
     }
 
     override fun onStart() {
         super.onStart()
         view.seen()
-    }
-
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        kit = Kit(this)
     }
 
     companion object {

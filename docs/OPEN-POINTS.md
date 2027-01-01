@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 20:37
+Last updated: 1 January 2027, 21:58
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -14,6 +14,13 @@ Last updated: 1 January 2027, 20:37
 
 
 ## 2. Ready
+
+Ready, but not on the Pixel yet, because it wasn't connected (1 January 2027, 21:58):
+
+- [x] **Parking: leave at a day and time you choose**, up to a month ahead. Also when you are parked: tap the time.
+- [x] **Parking: the way back.** The times show when to go back, and when you are at the car and home. Prices include the way back.
+- [x] **Folders:** the line about the colour for all folders is always there.
+- [x] **Parking as an app of its own, for the family.** Android 10 and newer, not for iPhone. It has no automatic updates: a new version has to be sent and installed again. Build it with `gradlew :parking:assembleRelease`, and make `versionCode` in parking-app/build.gradle.kts one higher each time.
 
 On the Pixel since 1 January 2027, 21:33 (tried on the test phone, not yet by hand on the Pixel):
 

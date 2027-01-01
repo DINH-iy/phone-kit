@@ -143,6 +143,7 @@ fun CarSheet(v: ParkView) {
     }
     key(v.which, v.cars.size) { OneCar(v) }
     if (v.cars.size > 1) ParkButton("Remove this car", Modifier.fillMaxWidth()) { v.removeCar() }
+    PARK_SOURCES?.let { Txt(it, 12f, 400, Modifier.fillMaxWidth().padding(top = 8.dp), quiet = true, align = TextAlign.Center) }
 }
 
 @Composable

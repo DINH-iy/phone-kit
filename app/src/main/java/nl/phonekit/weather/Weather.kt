@@ -336,13 +336,10 @@ object WeatherBox {
     private val KNMI_LON = 0.0..11.2
 }
 
-private val DAY = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
-private val CLOCK_24 = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 private val CLOCK_12 = DateTimeFormatter.ofPattern("h a", Locale.ENGLISH)
-private val EXACT_12 = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
 
-fun LocalDate.short(): String = DAY.format(this)
+
 fun LocalDate.long(): String = dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)
 /** For whole hours. */
 fun LocalDateTime.clock(clock24: Boolean): String = (if (clock24) CLOCK_24 else CLOCK_12).format(this)
-fun LocalDateTime.exact(clock24: Boolean): String = (if (clock24) CLOCK_24 else EXACT_12).format(this)
+

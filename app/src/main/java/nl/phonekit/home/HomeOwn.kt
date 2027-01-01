@@ -176,4 +176,4 @@ fun SearchPill(modifier: Modifier, press: () -> Unit) = Row(
     Arrangement.Start, Alignment.CenterVertically,
 ) { Drawing(GLASS, Color(LocalKit.current.text), 2f, Modifier.size(22.dp)) }
 
-const val GLASS = "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.3 15.3L20 20"
+

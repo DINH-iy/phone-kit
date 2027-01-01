@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.text.format.DateFormat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,7 +53,7 @@ class ParkTimer : BroadcastReceiver() {
         var now by mutableStateOf<Parked?>(null)
             private set
 
-        fun allowed(c: Context) = c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        fun allowed(c: Context) = Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
         fun load(c: Context) {
             val p = ParkBox.prefs(c)
@@ -87,7 +88,10 @@ class ParkTimer : BroadcastReceiver() {
         private fun wake(c: Context, p: Parked) {
             val t = System.currentTimeMillis()
             val at = listOf(p.until - AHEAD, p.until).firstOrNull { it > t + 1000 } ?: return
-            c.getSystemService(AlarmManager::class.java).setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, send(c, SOON))
+            val clock = c.getSystemService(AlarmManager::class.java)
+            // On Android 12 this can be switched off for an app. Then it may come a little late.
+            if (Build.VERSION.SDK_INT >= 31 && !clock.canScheduleExactAlarms()) clock.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, send(c, SOON))
+            else clock.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, send(c, SOON))
         }
 
         private fun clock(c: Context, t: Long) = LocalDateTime.ofInstant(Instant.ofEpochMilli(t), ZoneId.systemDefault()).exact(DateFormat.is24HourFormat(c))
