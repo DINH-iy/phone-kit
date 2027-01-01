@@ -83,13 +83,14 @@ fun DayCard(v: ParkView, one: ParkChoice?) {
             Column(Modifier.alpha(if (held == null) 1f else 0f), Arrangement.spacedBy(2.dp)) {
                 Txt(says, 17f, 600, Modifier.semantics { heading() })
                 val here = now.here.takeIf { now.day == first && !v.come.isBefore(from) }
-                val least = ParkDay.cheapest(now.all, from).firstOrNull()?.cents
-                if (here != null && least != null && here > least) Txt("Saves ${euro(here - least)}", 14f, 400, quiet = true)
+                val least = ParkDay.cheapest(now.all, from).firstOrNull()
+                val cents = least?.cents
+                if (here != null && cents != null && here > cents) Txt("Saves ${price(here - cents, least.rough || now.all.any { it.rough && it.cents == here })}", 14f, 400, quiet = true)
             }
             held?.let { now.all.getOrNull(it) }?.let { m ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Txt(m.at.exact(clock24), 17f, 600, lines = 1)
-                    Txt(m.cents?.let(::euro) ?: "?", 17f, 600, lines = 1, color = Color(hourColour(m, now.stay)))
+                    Txt(price(m.cents, m.rough), 17f, 600, lines = 1, color = Color(hourColour(m, now.stay)))
                     if (one == null) Txt(tidy(m.name), 17f, 400, quiet = true, lines = 1)
                 }
             }
@@ -105,7 +106,7 @@ fun DayCard(v: ParkView, one: ParkChoice?) {
             for (h in now.hours) Row(Modifier.fillMaxWidth()) {
                 Txt(if (now.hours.size == 1) "All day" else "${h.from.exact(clock24)} – ${h.to.exact(clock24).let { if (it == "00:00") "24:00" else it }}", 15f, 400, Modifier.width(118.dp), quiet = true)
                 Txt(tidy(h.name), 15f, 400, Modifier.weight(1f).padding(end = 8.dp), lines = 1)
-                Txt(h.cents?.let { if (it == 0 || one == null) euro(it) else "${euro(it)}/h" } ?: "?", 15f, 600)
+                Txt(price(h.cents, h.rough) + if (one == null || (h.cents ?: 0) == 0) "" else "/h", 15f, 600)
             }
             now.whole?.takeIf { it > 0 }?.let { w -> Row(Modifier.fillMaxWidth()) { Txt("24 hours", 15f, 400, Modifier.weight(1f), quiet = true); Txt(euro(w), 15f, 600) } }
         }
@@ -117,12 +118,13 @@ fun DayCard(v: ParkView, one: ParkChoice?) {
 private fun best(p: DayPrices, from: LocalDateTime, clock24: Boolean): String {
     val all = ParkDay.cheapest(p.all, from)
     val cents = all.firstOrNull()?.cents ?: return "No price for this long"
+    val what = price(cents, all.any { it.rough })
     val end = p.day.plusDays(1).atStartOfDay()
     val times = all.mapIndexed { i, s ->
         val begins = i == 0 && !s.from.isAfter(from)
         val last = s.to.minusMinutes(30)
         when {
-            begins && s.to == end -> return (if (cents == 0) "Free" else euro(cents)) + if (from == p.day.atStartOfDay()) " all day" else " the rest of the day"
+            begins && s.to == end -> return what + if (from == p.day.atStartOfDay()) " all day" else " the rest of the day"
             begins && !last.isAfter(from) -> "now"
             begins -> "until ${last.exact(clock24)}"
             s.to == end -> "from ${s.from.exact(clock24)}"
@@ -130,7 +132,7 @@ private fun best(p: DayPrices, from: LocalDateTime, clock24: Boolean): String {
             else -> "between ${s.from.exact(clock24)} and ${last.exact(clock24)}"
         }
     }
-    return (if (cents == 0) "Free" else euro(cents)) + " if you arrive " + if (times.size < 2) times.joinToString() else times.dropLast(1).joinToString(", ") + " or " + times.last()
+    return what + " if you arrive " + if (times.size < 2) times.joinToString() else times.dropLast(1).joinToString(", ") + " or " + times.last()
 }
 
 private fun hourColour(m: ParkMoment, stay: Int) = parkColour(m.cents?.let { it * 60 / stay.coerceAtLeast(60) })

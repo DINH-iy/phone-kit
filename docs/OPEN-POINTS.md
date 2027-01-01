@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 22:47
+Last updated: 1 January 2027, 23:00
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -13,7 +13,13 @@ Last updated: 1 January 2027, 22:47
 - [ ] In a full-screen app, like a video, the first swipe down still shows Google's buttons for about 2 seconds. Android doesn't tell apps about that.
 
 
+- [ ] **Ticket prices need renewing** on 1 June 2027 (NS) and 1 January 2028 (all). Until that is done the app shows them with a "~" by itself. How: tools/fares/make.cjs.
+
 ## 2. Ready
+
+On the Pixel since 1 January 2027, 23:00 (tried on the test phone, not yet by hand on the Pixel):
+
+- [x] **Parking: real ticket prices.** NS between all its stations, and GVB (Amsterdam) and RET (Rotterdam) from each P+R to every stop without changing, from the files the companies publish themselves. Everything that is not a real price for sure has a "~": trips where you change, P+Rs without a price for 2027, old garage prices, holidays. Also in the app for the family (version 1.3).
 
 On the Pixel since 1 January 2027, 22:47 (tried on the test phone, not yet by hand on the Pixel):
 

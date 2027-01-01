@@ -87,12 +87,15 @@ object ParkBox {
     var failed by mutableStateOf(false)
         private set
     private val one = Mutex()
+    private var fares = false
 
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("parking", Context.MODE_PRIVATE)
     private fun file(c: Context) = AtomicFile(File(c.filesDir, "parking.bin"))
 
     /** First what is on the phone. The prices are asked again once a day, and the maps, which are ten times as much, once a week. */
     suspend fun ask(c: Context, again: Boolean = false) = one.withLock {
+        if (!fares) withContext(Dispatchers.IO) { runCatching { c.assets.open("fares.txt").use(ParkFares::read) } }
+        fares = true
         if (data == null) data = withContext(Dispatchers.IO) { runCatching { file(c).openRead().use { ParkData.read(it) } }.getOrNull() }
         val now = System.currentTimeMillis()
         val old = data

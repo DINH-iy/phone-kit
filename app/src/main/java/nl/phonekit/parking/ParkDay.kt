@@ -4,10 +4,10 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 
 /** What parking costs when you arrive at [at]. Null when that isn't known, or you can't stay that long. */
-class ParkMoment(val at: LocalDateTime, val cents: Int?, val name: String)
+class ParkMoment(val at: LocalDateTime, val cents: Int?, val name: String, /** It is an estimate. */ val rough: Boolean = false)
 
 /** From [from] until [to] it stays the same. */
-class ParkStretch(val from: LocalDateTime, val to: LocalDateTime, val cents: Int?, val name: String)
+class ParkStretch(val from: LocalDateTime, val to: LocalDateTime, val cents: Int?, val name: String, val rough: Boolean = false)
 
 object ParkDay {
     private const val STEP = 15L
@@ -15,7 +15,9 @@ object ParkDay {
     /** What [stay] minutes cost in one place when you arrive at [t]. */
     fun place(d: ParkData, c: ParkChoice, t: LocalDateTime, stay: Int, people: Int, card: Boolean, to: ParkSpot?): ParkMoment {
         val cost = cost(d, c, t, stay)
-        return ParkMoment(t, if (c.ride != null && c.ride.own) cost?.cents.let { p -> (if (c.zone == null) 0 else p)?.plus(c.ov) } else if (c.ride != null && to != null) ParkRides.cost(c.ride, t, stay, people, card, ParkSpot(c.ride.lat, c.ride.lon).far(to) / 1000)?.let { it.first + it.second } else cost?.takeIf { it.longest == 0 || it.longest >= stay }?.cents, c.name)
+        val date = t.toLocalDate().number()
+        if (c.ride != null && !c.ride.own && to != null) return ParkRides.cost(c.ride, t, stay, people, card, to).let { ParkMoment(t, it?.let { p -> p.park + p.ov }, c.name, it?.rough == true) }
+        return ParkMoment(t, if (c.ride != null && c.ride.own) cost?.cents.let { p -> (if (c.zone == null) 0 else p)?.plus(c.ov) } else cost?.takeIf { it.longest == 0 || it.longest >= stay }?.cents, c.name, if (cost == null) c.about(date) else cost.unsure || c.old(date) || c.fare?.sure == false)
     }
 
     /** The cheapest way near a place when you arrive at [t], from what is sure. Streets where nothing is known are left out. */
@@ -24,7 +26,7 @@ object ParkDay {
         val best = ParkPlan.start(d, a).filter { c ->
             group.has(c) && c.sort != ParkSort.FREE && c.there != null && (c.ride != null || c.zone?.id !in far) && !c.over(a.stay) && !c.old(t.toLocalDate().number()) && ParkPlan.over(c, a.copy(spend = 0)) == null
         }.minWithOrNull(compareBy({ it.there }, { it.walk }))
-        return ParkMoment(t, best?.there, best?.let { b -> b.name.ifEmpty { b.sort.label } }.orEmpty())
+        return ParkMoment(t, best?.there, best?.let { b -> b.name.ifEmpty { b.sort.label } }.orEmpty(), best?.about(t.toLocalDate().number()) == true)
     }
 
     /** What one hour costs, from midnight to midnight. */
@@ -52,13 +54,13 @@ object ParkDay {
         val kept = ArrayList<MutableList<ParkMoment>>()
         for (r in long) if (kept.lastOrNull()?.last()?.let { it.cents == r[0].cents && it.name == r[0].name } == true) kept.last() += r else kept += r
         val end = all.last().at.toLocalDate().plusDays(1).atStartOfDay()
-        return kept.mapIndexed { i, r -> ParkStretch(if (i == 0) all[0].at else r[0].at, kept.getOrNull(i + 1)?.get(0)?.at ?: end, r[0].cents, r[0].name) }
+        return kept.mapIndexed { i, r -> ParkStretch(if (i == 0) all[0].at else r[0].at, kept.getOrNull(i + 1)?.get(0)?.at ?: end, r[0].cents, r[0].name, r.any { it.rough }) }
     }
 
     /** When it is the cheapest to arrive, after [now]. */
     fun cheapest(all: List<ParkMoment>, now: LocalDateTime): List<ParkStretch> {
         val rest = all.filter { it.at.plusMinutes(30).isAfter(now) }
         val least = rest.mapNotNull { it.cents }.minOrNull() ?: return emptyList()
-        return stretches(rest.map { ParkMoment(it.at, if (it.cents == least) least else null, "") }).filter { it.cents != null }
+        return stretches(rest.map { ParkMoment(it.at, if (it.cents == least) least else null, "", it.rough) }).filter { it.cents != null }
     }
 }
