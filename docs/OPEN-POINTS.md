@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 18:06
+Last updated: 1 January 2027, 19:51
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -181,7 +181,16 @@ These were only tested on the test phone on the computer.
 
 - **Parking: exact public transport times.** Now the time and price of public transport are an estimate, and "See the trip" opens Google Maps. A free planner (Transitous) can give the exact trip inside the app, but only for apps whose code is public, and it wants a contact address. Do you want that?
 
-## 5. What Android doesn't allow
+## 5. Put aside
+
+- [ ] **Parking: Google's times.** Driving times with traffic, and real public transport times for P+R. Put aside on 1 January 2027, because the page to set up the account was blocked by Cloudflare. Nothing is built yet. Parking works without it, with times without traffic and an estimate for public transport. To go on:
+  1. Set up [Google Maps Platform](https://developers.google.com/maps/get-started) with **Pay as you go**, not a subscription, and with a Dutch address.
+  2. Turn on only **Routes API**.
+  3. Lock the key to Android app `nl.phonekit`, SHA-1 `49:9D:56:9D:7B:2A:BE:73:7E:80:31:3A:8F:E1:EA:E9:C2:54:52:A9`, and to Routes API.
+  4. Set the quota of Routes API to **150 requests a day**. That stays below the 5,000 free requests a month with traffic (looked up 1 January 2027).
+  5. Put the key in `local.properties` as `googleRoutesKey=...`. That file doesn't go to GitHub.
+
+## 6. What Android doesn't allow
 
 These can't be solved, only made less visible.
 
