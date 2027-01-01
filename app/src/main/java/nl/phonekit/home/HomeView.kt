@@ -306,6 +306,9 @@ class HomeView(private val state: HomeState, val discover: Discover) {
     /** Choosing something to put on the page. */
     var picking by mutableStateOf<Pick?>(null)
 
+    /** Two fingers are on the pages, so this is not a swipe. */
+    var pinching = false
+
     fun edit() {
         editing = true
     }
