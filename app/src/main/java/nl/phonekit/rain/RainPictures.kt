@@ -5,13 +5,20 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import okhttp3.Cache
 import okhttp3.Dispatcher
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 
 /** One picture of the radar, or of what it will be like at that [time]. */
@@ -20,6 +27,37 @@ class RainPicture(val time: Long, val picture: Bitmap)
 /** What you can see on the map. [type] is the name Buienradar has for it. The wind is not from there, see [WindField]. */
 enum class RainKind(val label: String, val type: String) {
     RAIN("Rain", "RadarMapRainWebmercatorNL"), SNOW("Snow", "RadarMapSnowWebmercatorNL"), CLOUDS("Clouds", "RadarMapCloudWebmercatorNL"), WIND("Wind", "")
+}
+
+/**
+ * The map of the Netherlands and around it is in the app, in assets/map, so it is there at once and also without internet.
+ * Only what is further away or closer by is fetched. tools/map/strip.js makes those files.
+ */
+private class MapPieces(private val c: Context) : Interceptor {
+    /** The address of the newest map. It changes every week. */
+    private var newest: String? = null
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val ask = chain.request()
+        if (ask.url.host != HOST) return chain.proceed(ask)
+        val path = ask.url.pathSegments
+        val file = if (path[0] == "fonts") path.drop(1).joinToString("-").removeSuffix(".pbf") else if (path.getOrNull(1) == "now") path.drop(2).joinToString("-").removeSuffix(".pbf") else null
+        if (file != null) try {
+            return Response.Builder().request(ask).protocol(Protocol.HTTP_1_1).code(200).message("OK").header("Cache-Control", "max-age=604800")
+                .body(c.assets.open("map/$file").use { it.readBytes() }.toResponseBody()).build()
+        } catch (_: FileNotFoundException) {
+        }
+        if (path.getOrNull(1) != "now") return chain.proceed(ask)
+        return chain.proceed(ask.newBuilder().url(newest(chain) + path.drop(2).joinToString("/")).build())
+    }
+
+    @Synchronized
+    private fun newest(chain: Interceptor.Chain) = newest ?: chain.proceed(Request.Builder().url("https://$HOST/planet").header("User-Agent", "Android").build()).use {
+        if (!it.isSuccessful) throw IOException("No map")
+        JSONObject(it.body!!.string()).getJSONArray("tiles").getString(0).substringBefore("{z}")
+    }.also { check(it.startsWith("https://$HOST/")) { "Another address" }; newest = it }
+
+    private companion object { const val HOST = "tiles.openfreemap.org" }
 }
 
 /** The pictures that go over the map. Slow things here: call them away from the main thread. */
@@ -37,6 +75,7 @@ object RainPictures {
         .cache(Cache(File(c.cacheDir, "rain"), 60L shl 20))
         // By itself it would say which app and which phone this is.
         .addInterceptor { it.proceed(it.request().newBuilder().header("User-Agent", "Android").build()) }
+        .addInterceptor(MapPieces(c.applicationContext))
         .addNetworkInterceptor {
             val answer = it.proceed(it.request())
             if (!it.request().url.host.endsWith("buienradar.nl") || "metadata" in it.request().url.encodedPath || answer.code >= 400) answer
@@ -45,6 +84,7 @@ object RainPictures {
 
     @Synchronized
     fun forget() {
+        lists.clear()
         runCatching { made?.cache?.evictAll() }
     }
 
@@ -53,12 +93,27 @@ object RainPictures {
         it.body!!.bytes()
     }
 
+    private val lists = java.util.concurrent.ConcurrentHashMap<RainKind, Pair<Long, List<Pair<Long, String>>>>()
+
+    /** The last [list] when it is not [older] than this many milliseconds. */
+    fun kept(kind: RainKind, older: Long) = lists[kind]?.takeIf { System.currentTimeMillis() - it.first in 0..older }?.second
+
+    /** Fetches what the map shows first, so that it is there already when you open the map. */
+    fun warm(c: Context) {
+        val now = System.currentTimeMillis()
+        runCatching { (kept(RainKind.RAIN, FRESH) ?: list(c, RainKind.RAIN, now)).minByOrNull { abs(it.first - now) }?.let { get(c, it.second) } }
+    }
+
+    /** There are new pictures every 5 minutes. */
+    const val FRESH = 240_000L
+
     /** The time and address of each picture, from now until two hours ahead. */
     fun list(c: Context, kind: RainKind, now: Long): List<Pair<Long, String>> {
         val times = JSONObject(String(get(c, "https://image.buienradar.nl/2.0/metadata/sprite/${kind.type}?history=1&forecast=24"))).getJSONArray("times")
         return (0..<times.length()).map { times.getJSONObject(it) }
             .map { LocalDateTime.parse(it.getString("timestamp")).toInstant(ZoneOffset.UTC).toEpochMilli() to it.getString("url") }
             .filter { (t, url) -> t > now - 900_000 && t < now + 7_800_000 && url.startsWith("https://image.buienradar.nl/") }
+            .also { if (it.isNotEmpty()) lists[kind] = now to it }
     }
 
     /** In our own colours. */

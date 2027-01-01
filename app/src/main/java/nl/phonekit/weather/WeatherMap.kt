@@ -25,7 +25,6 @@ import org.json.JSONObject
  * it is our own drawing, made with the outlines of Natural Earth. Slow things here: call them away from the main thread.
  */
 object WeatherMap {
-    const val CREDIT = "https://www.rainviewer.com/"
 
     /**
      * The rain of a few minutes ago as a see-through picture of [W] x [H], or null where no radar looks. Asks when what is

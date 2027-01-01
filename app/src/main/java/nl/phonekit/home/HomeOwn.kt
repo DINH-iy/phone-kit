@@ -73,15 +73,16 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
     val own = i.own ?: return
     val hand = LocalHand.current
     val hold = if (!live) Modifier else Modifier.semantics { onLongClick("Options") { hand.options(i.id); true } }
-    val percent = hand.tinting?.takeIf { it.first == i.id }?.second ?: i.solid
-    val back = own.back?.of(LocalKit.current, percent) ?: Color.Transparent
+    val look = hand.tinting?.takeIf { it.id == i.id } ?: i
+    val back = own.back?.of(LocalKit.current, look.solid) ?: Color.Transparent
+    val card = RoundedCornerShape((look.round ?: ROUND).dp)
     val at = modifier.then(hold).padding(horizontal = Widgets.side(places))
     if (own == Own.SEARCH) Box(at, Alignment.Center) { SearchPill(Modifier.fillMaxWidth()) { view.openAll(typing = true) } }
     else if (own == Own.PICTURE) PictureWidget(i, i.picture?.let(state.pictures::get), at, live)
-    else if (own == Own.CALENDAR) CalendarWidget(at, back, live)
+    else if (own == Own.CALENDAR) CalendarWidget(at, card, back, live)
     else {
         val report = WeatherBox.report
-        if (report == null || !view.weatherOn) return NoWeather(own, back, act, view, at)
+        if (report == null || !view.weatherOn) return NoWeather(own, card, back, act, view, at)
         val screen = LocalView.current
         val here = remember { arrayOf(Rect.Zero) }
         val tap = at.onGloballyPositioned { here[0] = it.boundsInWindow() }
@@ -89,16 +90,16 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
         val renew = Renewing(view.asking) { if (live) view.newWeather(act) }
         if (own == Own.RAIN) return RainWidget(
             report, view.clock24,
-            at.onGloballyPositioned { here[0] = it.boundsInWindow() }.clip(CARD).background(back)
+            at.onGloballyPositioned { here[0] = it.boundsInWindow() }.clip(card).background(back)
                 .clickable(null, null, onClickLabel = "Open the rain", role = Role.Button) { RainActivity.open(screen, here[0]) },
             live,
         )
         key(view.quarter) {
             if (own == Own.FORECAST) WeatherCard(
-                report, view.clock24, tap.clip(CARD).background(back), renew,
+                report, view.clock24, tap.clip(card).background(back), renew,
             ) { WeatherActivity.open(screen, here[0], it) }
             else BoxWithConstraints(
-                tap.clip(CARD).background(back).semantics { contentDescription = "Weather, ${report.place}, ${report.current().degrees} degrees" }, Alignment.Center,
+                tap.clip(card).background(back).semantics { contentDescription = "Weather, ${report.place}, ${report.current().degrees} degrees" }, Alignment.Center,
             ) {
                 // With more room everything gets bigger, with less there are fewer days.
                 val by = min(maxWidth / 290.dp, maxHeight / Places.CELL).coerceIn(1f, 1.8f)
@@ -107,20 +108,24 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
                 // Big letters only as far as they fit in the height. They also leave room for fewer days.
                 val text = min(now.fontScale, (maxHeight / by - 8.dp) / 66.dp)
                 val days = ((wide / by - 145.dp * text) / (42.dp * text)).toInt().coerceIn(0, 3)
-                CompositionLocalProvider(LocalDensity provides Density(now.density * by, text)) { WeatherNow(report, days, renew) }
+                CompositionLocalProvider(LocalDensity provides Density(now.density * by, text)) {
+                    WeatherNow(report, days)
+                    RenewButton(renew, Color.White, true, Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 12.dp).size(24.dp, 20.dp))
+                }
             }
         }
     }
 }
 
-private val CARD = RoundedCornerShape(28.dp)
+/** How round the corners of a widget are when you haven't changed that, in dp. */
+const val ROUND = 28
 
 /** Behind white words on the wallpaper, so they can be read on any picture. */
 private val WHITE_ON = Color(0x99141414)
 
 /** Says what is missing. A tap on it solves that, if you can. */
 @Composable
-private fun NoWeather(own: Own, back: Color, act: HomeActivity, view: HomeView, modifier: Modifier) {
+private fun NoWeather(own: Own, card: RoundedCornerShape, back: Color, act: HomeActivity, view: HomeView, modifier: Modifier) {
     val ask = askForPlace()
     val (words, press) = when {
         !view.weatherOn -> "Weather is off" to act::openSettings
@@ -129,7 +134,7 @@ private fun NoWeather(own: Own, back: Color, act: HomeActivity, view: HomeView, 
         else -> "No weather yet" to null
     }
     val tap = if (press == null) Modifier else Modifier.clickable(null, null, role = Role.Button) { press() }
-    Box(modifier.clip(CARD).background(back).then(tap).padding(horizontal = 12.dp), Alignment.Center) {
+    Box(modifier.clip(card).background(back).then(tap).padding(horizontal = 12.dp), Alignment.Center) {
         if (own != Own.WEATHER) Words(words, 15, 20, 500, align = TextAlign.Center) else WallWords(words, 15, 20, 500)
     }
 }

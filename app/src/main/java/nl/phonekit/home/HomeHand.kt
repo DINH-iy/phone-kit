@@ -70,8 +70,8 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
     var sizing by mutableStateOf<String?>(null)
         private set
 
-    /** The [Item.id] of the widget that gets another background, and how solid that is now, in percent. */
-    var tinting by mutableStateOf<Pair<String, Int>?>(null)
+    /** The widget that gets another background or other corners, the way it looks now. */
+    var tinting by mutableStateOf<Item?>(null)
         private set
 
     private var ready: Held? = null
@@ -180,7 +180,7 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
                 rows += Menu.Row(if (h.item.hidden) "Unblur" else "Blur", if (h.item.hidden) Marks.EYE else EYE_OFF) { hide(h.item.id, !h.item.hidden) }
                 rows += Menu.Row("Change picture", PEN) { changePicture(h.item.id) }
             }
-            h.item.own?.back?.let { if (placed) rows += Menu.Row("Background", TINT) { tinting = h.item.id to (h.item.solid ?: it.percent(act)) } }
+            if (placed && h.item.own?.back != null) rows += Menu.Row("Appearance", TINT) { tinting = h.item }
             if (placed && sizes(h.item)) rows += Menu.Row("Resize", RESIZE) { sizing = h.item.id; sizeFrom = state.desk }
             if (h.item.isFolder) rows += Menu.Row("Take apart", APART) { apart(h.item) }
             if (placed || h.folder != null) rows += Menu.Row("Remove", CROSS) { remove(h) }
@@ -458,16 +458,20 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
     }
 
     fun tint(percent: Int) {
-        tinting = tinting?.copy(second = percent)
+        tinting = tinting?.look(solid = percent)
+    }
+
+    fun round(dp: Int) {
+        tinting = tinting?.look(round = dp)
     }
 
     /** What you see stays. Nothing is written when it is the same as before. */
     fun doneTinting() {
-        val (id, percent) = tinting ?: return
+        val now = tinting ?: return
         tinting = null
         val desk = state.desk ?: return
-        val i = desk.item(id) ?: return
-        if (percent != (i.solid ?: i.own?.back?.percent(act))) state.change(desk.copy(items = desk.items.map { if (it.id == id) it.solid(percent) else it }))
+        val i = desk.item(now.id) ?: return
+        if (now.solid != i.solid || now.round != i.round) state.change(desk.copy(items = desk.items.map { if (it.id == i.id) it.look(now.solid, now.round) else it }))
     }
 
     /** Going home or to another app: whatever was held goes back. */

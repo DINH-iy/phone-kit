@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -147,7 +148,7 @@ fun WindOver(map: MapLibreMap, field: WindField, at: () -> Long) {
     var frame by remember { mutableLongStateOf(0L) }
     val last = remember { longArrayOf(0) }
     LaunchedEffect(Unit) { while (true) withFrameNanos { frame = it } }
-    val ink = remember(c) { GraphInk(c, Color.White, Color.White).paint.apply { textAlign = Paint.Align.CENTER; setShadowLayer(4f, 0f, 1f, 0xB0000000.toInt()) } }
+    val ink = remember(c) { GraphInk(c, Color(0xCCFFFFFF), Color.White).paint.apply { textAlign = Paint.Align.CENTER; setShadowLayer(5f, 0f, 1f, 0x60000000) } }
     Canvas(Modifier.fillMaxSize().clipToBounds()) {
         val seconds = ((frame - last[0]) / 1e9f).coerceIn(0f, .05f)
         last[0] = frame
@@ -188,7 +189,7 @@ fun WindOver(map: MapLibreMap, field: WindField, at: () -> Long) {
             val wind = field.at(time, latAt(wy), lonAt(wx))
             arrow(Offset(((wx - left) * world).toFloat(), ((wy - top) * world).toFloat()), wind)
             drawContext.canvas.nativeCanvas.drawText(
-                "${hypot(wind.x, wind.y).roundToInt()}", ((wx - left) * world).toFloat(), ((wy - top) * world).toFloat() + 23 * density, ink.apply { textSize = 11.5f * density },
+                "${hypot(wind.x, wind.y).roundToInt()}", ((wx - left) * world).toFloat(), ((wy - top) * world).toFloat() + 21 * density, ink.apply { textSize = 11f * density },
             )
         }
     }
@@ -197,12 +198,16 @@ fun WindOver(map: MapLibreMap, field: WindField, at: () -> Long) {
 /** How far the arrows are apart. */
 private const val ARROWS = 72 / 512.0
 
-private val HEAD = Path().apply { moveTo(0f, -10f); lineTo(6.5f, 8f); lineTo(0f, 4.5f); lineTo(-6.5f, 8f); close() }
+private val HEAD = Path().apply { moveTo(0f, -7f); lineTo(4.3f, 5.5f); lineTo(0f, 3.2f); lineTo(-4.3f, 5.5f); close() }
+private val SOFT = androidx.compose.ui.graphics.Paint().apply { alpha = .62f }
 
 private fun DrawScope.arrow(at: Offset, wind: Offset) = translate(at.x, at.y) {
     rotateRad(atan2(wind.y, wind.x) + PI.toFloat() / 2, Offset.Zero) {
         drawContext.transform.scale(density, density, Offset.Zero)
-        drawPath(HEAD, Color(0x80102030), style = Stroke(2.4f, join = StrokeJoin.Round))
+        // One see-through colour with round corners, so it lies softly on the map.
+        drawContext.canvas.saveLayer(Rect(-12f, -12f, 12f, 12f), SOFT)
+        drawPath(HEAD, Color.White, style = Stroke(2.6f, join = StrokeJoin.Round))
         drawPath(HEAD, Color.White)
+        drawContext.canvas.restore()
     }
 }

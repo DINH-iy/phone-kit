@@ -1,7 +1,5 @@
 package nl.phonekit
 
-import android.content.Intent
-import android.net.Uri
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -579,17 +577,6 @@ private fun MapCard(r: Report, rain: android.graphics.Bitmap, spot: String?, tex
             value = withContext(Dispatchers.Default) { WeatherMap.paint(c, r, rain, w, h, dp).asImageBitmap() }
         }
         map?.let { Image(it, "Map with the rain around ${r.place}", Modifier.fillMaxSize()) }
-        Box(
-            // Only the words themselves: a tap anywhere else opens the map.
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp)
-                .clickable(null, null, role = Role.Button) { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WeatherMap.CREDIT))) } },
-            Alignment.BottomCenter,
-        ) {
-            BasicText(
-                "Weather data by RainViewer", Modifier.clip(CircleShape).background(Color(0xB3FFFFFF)).padding(8.dp, 1.dp),
-                TextStyle(Color(0xFF2E2E2E), 10.sp, FontWeight(500), fontFamily = figtree), maxLines = 1,
-            )
-        }
     }
     Say(text, 13.5f, 500, Modifier.padding(29.dp, 9.dp, 25.dp, 15.dp))
 }

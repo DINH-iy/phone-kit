@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 15:14
+Last updated: 1 January 2027, 15:32
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -13,6 +13,15 @@ Last updated: 1 January 2027, 15:14
 - [ ] In a full-screen app, like a video, the first swipe down still shows Google's buttons for about 2 seconds. Android doesn't tell apps about that.
 
 ## 2. Ready
+
+Finished on 1 January 2027, 15:32 (tried on the test phone):
+
+- [x] **Corners of a widget**: hold a calendar, weather or rain widget, Appearance, and move the sliders for the background and the corners.
+- [x] **Reload button** in the top right corner of the weather widgets.
+- [x] **The map is in the app**, so it opens faster. The rain you look at is fetched first. Every moment is one sharp picture.
+- [x] **Rain in the graph is deep blue, snow is white.** Falling rain and snow are easier to see.
+- [x] **Softer arrows** on the wind map.
+- [x] **Where the maps and the weather come from** is only at the bottom of the settings now.
 
 Finished on 1 January 2027, 15:05, on the Pixel since 15:14 (tried on the test phone, not yet by hand on the Pixel):
 

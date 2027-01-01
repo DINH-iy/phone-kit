@@ -54,7 +54,7 @@ fun RainWidget(r: Report, clock24: Boolean, modifier: Modifier, live: Boolean) {
             )
         }
         if (soon != null) BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val g = RainGraphic(soon.line, now, soon.line.end, r.offset, clock24)
+            val g = RainGraphic(soon.line, now, soon.line.end, r.offset, clock24) { RainTalk.snow(r, it) }
             if (maxHeight > 26.dp) RainGraph(g, Modifier.fillMaxSize(), Color(kit.quiet), Color(kit.border), 11f, maxHeight > 88.dp, words)
         }
     }
@@ -77,7 +77,7 @@ fun RainSoonCard(r: Report, clock24: Boolean, spot: String?) {
         Say(words, 15f, 600)
         // Without rain the words say it all.
         if (RainTalk.next(soon.line, now) != null) RainGraph(
-            RainGraphic(soon.line, now, soon.line.end, r.offset, clock24), Modifier.fillMaxWidth().height(96.dp), Color(0xDDFFFFFF), Color(0x40FFFFFF), 11.5f, true, words, Water.CLEAR,
+            RainGraphic(soon.line, now, soon.line.end, r.offset, clock24) { RainTalk.snow(r, it) }, Modifier.fillMaxWidth().height(96.dp), Color(0xDDFFFFFF), Color(0x40FFFFFF), 11.5f, true, words, Water.CLEAR,
         )
     }
 }

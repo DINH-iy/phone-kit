@@ -165,8 +165,8 @@ private fun DrawScope.rain(all: List<Speck>, t: Float, many: Int) {
         val long = (13 + 12 * d.size) * density
         val y = ((d.y + t * (.75f + .5f * d.pace)) % 1f) * (deep + long) - long
         val x = d.x * size.width * 1.1f - y * .09f
-        val strength = (.1f + .2f * d.size) * (1 - y / deep).coerceIn(0f, 1f)
-        drawLine(Color.White.copy(alpha = strength), Offset(x, y), Offset(x - long * .09f, y + long), (1 + .6f * d.size) * density, StrokeCap.Round)
+        val strength = (.24f + .36f * d.size) * (1 - y / deep).coerceIn(0f, 1f)
+        drawLine(Color.White.copy(alpha = strength), Offset(x, y), Offset(x - long * .09f, y + long), (1.3f + .8f * d.size) * density, StrokeCap.Round)
     }
 }
 
@@ -175,7 +175,7 @@ private fun DrawScope.snow(all: List<Speck>, t: Float) {
     for (f in all.take(60)) {
         val y = ((f.y + t * (.05f + .06f * f.pace)) % 1f) * deep
         val x = f.x * size.width + 14 * density * sin(t * (.5f + f.pace) + f.x * TURN)
-        drawCircle(Color.White.copy(alpha = (.25f + .45f * f.size) * (1 - y / deep)), (1.1f + 2.1f * f.size) * density, Offset(x, y))
+        drawCircle(Color.White.copy(alpha = (.5f + .45f * f.size) * (1 - y / deep)), (1.5f + 2.4f * f.size) * density, Offset(x, y))
     }
 }
 

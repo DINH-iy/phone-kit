@@ -14,8 +14,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -125,12 +126,12 @@ fun Toggle(on: Boolean) {
 
 /** A [plain] one shows no number. */
 @Composable
-fun SliderRow(label: String, value: Int, range: IntRange, plain: Boolean = false, change: (Int) -> Unit) {
+fun SliderRow(label: String, value: Int, range: IntRange, plain: Boolean = false, wide: Dp = 96.dp, change: (Int) -> Unit) {
     val kit = LocalKit.current
     val send by rememberUpdatedState(change)
     val set = { v: Int -> send(v.coerceIn(range)) }
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-        Words(label, 16, 22, 500, (if (plain) Modifier.padding(end = 12.dp) else Modifier.width(96.dp)).clearAndSetSemantics { })
+        Words(label, 16, 22, 500, (if (plain) Modifier.padding(end = 12.dp) else Modifier.width(wide)).clearAndSetSemantics { })
         Canvas(
             Modifier.weight(1f).height(48.dp)
                 .semantics {

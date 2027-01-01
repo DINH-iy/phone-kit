@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -160,27 +161,37 @@ fun Sizing(state: HomeState, hand: HomeHand, view: HomeView, places: Places) {
     }
 }
 
-/** A slider for how solid the background of a widget is. The widget shows it right away, so it stands where it doesn't cover that. */
+/** Sliders for how solid the background of a widget is and how round its corners. The widget shows it right away, so it stands where it doesn't cover that. */
 @Composable
 fun Tinting(state: HomeState, hand: HomeHand, places: Places) {
-    val (id, percent) = hand.tinting ?: return
-    val i = state.desk?.item(id) ?: return
+    val now = hand.tinting ?: return
+    val i = state.desk?.item(now.id) ?: return
+    val percent = now.solid ?: now.own?.back?.percent(LocalContext.current) ?: return
+    val round = now.round ?: ROUND
     val kit = LocalKit.current
     Box(Modifier.fillMaxSize().clickable(null, null, role = Role.Button) { hand.doneTinting() }.semantics { contentDescription = "Done" })
     val low = i.y + i.h / 2f > Desk.ROWS / 2f
     Box(Modifier.fillMaxSize().padding(20.dp, 64.dp), if (low) Alignment.TopCenter else Alignment.BottomCenter) {
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(kit.card)).clickable(null, null) { }.padding(20.dp, 10.dp, 20.dp, 12.dp)
-                .semantics { paneTitle = "Background" },
+                .semantics { paneTitle = "Appearance" },
         ) {
-            SliderRow("Background", percent, 0..100, plain = true, change = hand::tint)
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Words("See-through", 13, 18, 400, color = Color(kit.quiet))
-                Words("$percent%", 13, 18, 600)
-                Words("Solid", 13, 18, 400, color = Color(kit.quiet))
-            }
+            // Both as wide, also with big letters, so the sliders stand under each other.
+            val wide = 96.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+            SliderRow("Background", percent, 0..100, wide = wide, change = hand::tint)
+            Ends("See-through", "Solid")
+            SliderRow("Corners", round, 0..32, wide = wide, change = hand::round)
+            Ends("Square", "Round")
         }
     }
+}
+
+/** Under a slider: what its ends are. */
+@Composable
+private fun Ends(from: String, to: String) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+    val quiet = Color(LocalKit.current.quiet)
+    Words(from, 13, 18, 400, color = quiet)
+    Words(to, 13, 18, 400, color = quiet)
 }
 
 private enum class Side(val at: Alignment, val dx: Int, val dy: Int) {
