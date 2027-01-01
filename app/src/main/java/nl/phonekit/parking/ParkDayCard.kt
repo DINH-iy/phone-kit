@@ -39,7 +39,8 @@ fun DayCard(v: ParkView, one: ParkChoice?) {
     val to = v.to?.at
     // By road it can be further than in a straight line.
     val far = if (one != null) emptySet() else v.choices.filter { it.ride == null && it.zone != null && it.walk > v.car.walk }.mapTo(HashSet()) { it.zone!!.id }
-    val p by produceState<DayPrices?>(null, far, d, one?.zone?.id, one?.name, one?.at, to, day, v.stay, v.car, v.come) {
+    val group = if (one != null) ParkGroup.ALL else v.group
+    val p by produceState<DayPrices?>(null, group, far, d, one?.zone?.id, one?.name, one?.at, to, day, v.stay, v.car, v.come) {
         val stay = v.stay
         val car = v.car
         val come = v.come
@@ -50,8 +51,8 @@ fun DayCard(v: ParkView, one: ParkChoice?) {
             } else if (to == null) null
             else {
                 val ask = ParkAsk(to, come, stay, car.people, car.walk, car.card, null, 0.0, ride = car.ride)
-                val all = ParkDay.day(day) { ParkDay.around(d, ask, it, far) }
-                DayPrices(day, stay, all, ParkDay.stretches(all, 3), null, ParkDay.around(d, ask, come, far).cents)
+                val all = ParkDay.day(day) { ParkDay.around(d, ask, it, far, group) }
+                DayPrices(day, stay, all, ParkDay.stretches(all, 3), null, ParkDay.around(d, ask, come, far, group).cents)
             }
         }
     }

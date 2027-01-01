@@ -29,6 +29,16 @@ data class ParkAsk(
 
 enum class ParkSort(val label: String) { FREE("Free street"), STREET("Street"), BLUE("Blue zone"), GARAGE("Garage"), LOT("Car park"), RIDE("P+R") }
 
+/** What belongs together in the row of buttons above the list. */
+enum class ParkGroup(val label: String, private vararg val sorts: ParkSort) {
+    ALL("All", *ParkSort.entries.toTypedArray()), STREET("Street", ParkSort.STREET, ParkSort.FREE, ParkSort.BLUE), GARAGE("Garage", ParkSort.GARAGE, ParkSort.LOT), RIDE("P+R", ParkSort.RIDE);
+
+    fun has(c: ParkChoice) = c.sort in sorts
+}
+
+/** What the cheapest one costs, if it [fits] in the limits, and if the price is [sure] or from years ago. */
+data class ParkLeast(val cents: Int, val fits: Boolean, val sure: Boolean)
+
 /** One way to park. */
 class ParkChoice(
     val sort: ParkSort, val name: String, val at: ParkSpot, val zone: ParkZone?, val ride: ParkRide?, val cost: ParkCost?,
@@ -146,7 +156,7 @@ object ParkPlan {
 
         d.zones.filter { (it.kind == ParkKind.GARAGE || it.kind == ParkKind.LOT) && near(ParkSpot(it.lat, it.lon), ask.to, reach) }.forEach { z ->
             val at = ParkSpot(z.lat, z.lon)
-            val cost = d.price(z, ask.come, ask.stay)
+            val cost = inside(d, z, ask.come, ask.stay)
             made += ParkChoice(if (z.kind == ParkKind.LOT) ParkSort.LOT else ParkSort.GARAGE, z.name, at, z, null, cost, cost?.cents, walk = walk(at, ask.to))
         }
 
@@ -181,7 +191,7 @@ object ParkPlan {
         fun new(zone: ParkZone?, cost: ParkCost?, park: Int?, ov: Int) = ParkChoice(c.sort, zone?.name ?: c.name, c.at, zone, c.ride, cost, park, ov, c.walk, c.km, c.drive, c.fuel, come)
         return when (c.sort) {
             ParkSort.STREET -> here(d, c.at, come, ask.stay)?.let { (z, cost) -> new(z, cost, cost?.cents, 0) } ?: new(c.zone, c.cost, c.park, 0)
-            ParkSort.GARAGE, ParkSort.LOT -> d.price(c.zone!!, come, ask.stay).let { new(c.zone, it, it?.cents, 0) }
+            ParkSort.GARAGE, ParkSort.LOT -> inside(d, c.zone!!, come, ask.stay).let { new(c.zone, it, it?.cents, 0) }
             ParkSort.RIDE -> ParkRides.cost(c.ride!!, come, ask.stay, ask.people, ask.card, c.at.far(ask.to) / 1000)?.let { new(null, null, it.first, it.second) } ?: new(null, null, c.park, c.ov)
             else -> new(c.zone, c.cost, c.park, c.ov)
         }
@@ -219,6 +229,18 @@ object ParkPlan {
         return made.map { (c, why) -> ParkTip(if (why.size == 3) why[0] else why.joinToString(" · "), c) }
     }
 
+    /** The cheapest of [all] without the driving. Rather one that fits in the limits, and rather one with a price of now. */
+    fun least(all: List<ParkChoice>, ask: ParkAsk): ParkLeast? {
+        val date = ask.come.toLocalDate().number()
+        return all.filter { it.there != null && !it.over(ask.stay) }.map { ParkLeast(it.there!!, over(it, ask) == null, !it.old(date)) }
+            .minWithOrNull(compareBy({ !it.sure }, { !it.fits }, { it.cents }))
+    }
+
+    /** What a garage or a car park costs. When only this time is free, its price is missing or it is closed: then it isn't known. */
+    private fun inside(d: ParkData, z: ParkZone, come: LocalDateTime, stay: Int): ParkCost? = d.price(z, come, stay)?.takeUnless { c ->
+        c.cents == 0 && (0L..6L).any { d.price(z, come.toLocalDate().plusDays(it).atStartOfDay(), 1440)?.cents != 0 }
+    }
+
     /** With the real distances, the cheapest first. What is not known for sure comes last. */
     fun finish(d: ParkData, all: List<ParkChoice>, ask: ParkAsk): List<ParkChoice> {
         val today = ask.come.toLocalDate().number()
@@ -230,8 +252,9 @@ object ParkPlan {
         val free = good.filter { it.sort == ParkSort.FREE }.sortedBy { it.walk }.distinctBy { it.name }.take(2)
         val rides = good.filter { it.sort == ParkSort.RIDE }.sortedBy { it.total }
         val rest = good.filter { it.sort != ParkSort.FREE && it.sort != ParkSort.RIDE }.sortedWith(compareBy({ it.total ?: Int.MAX_VALUE }, { it.walk }))
-        val known = rest.filter { it.total != null }
-        return (free + rides + known.take(12) + rest.filter { it.total == null }.sortedBy { it.walk }.take(3))
+        // Garages are often dearer than all streets, but they have to stay in the list.
+        val (inside, street) = rest.filter { it.total != null }.partition { ParkGroup.GARAGE.has(it) }
+        return (free + rides + street.take(8) + inside.take(8) + rest.filter { it.total == null }.sortedBy { it.walk }.take(5))
             .sortedWith(compareBy({ it.total == null }, { it.over(ask.stay) }, { it.old(today) }, { it.total ?: 0 }, { it.minutes }))
     }
 }
