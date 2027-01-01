@@ -11,6 +11,7 @@ import android.os.IBinder
 import android.os.Parcel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
@@ -23,7 +24,7 @@ class Discover(private val act: HomeActivity) {
     var over by mutableFloatStateOf(0f)
         private set
     /** Switched on. */
-    var on = false
+    var on by mutableStateOf(Switches.on(act, Part.DISCOVER))
         private set
     /** The Google app says it can slide in. */
     val ready get() = on && google && allowed
@@ -84,6 +85,11 @@ class Discover(private val act: HomeActivity) {
             if (!there) unlink()
         }
         state()
+    }
+
+    fun switch(on: Boolean) {
+        Switches.set(act, Part.DISCOVER, on)
+        start()
     }
 
     fun stop() {
