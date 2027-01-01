@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -103,7 +104,7 @@ fun AllApps(state: HomeState, view: HomeView, hand: HomeHand, places: Places, st
                     GridCells.Fixed(Desk.COLUMNS), Modifier.padding(top = TOP + 64.dp).fillMaxSize().nestedScroll(pull), list,
                     PaddingValues(12.dp, 12.dp, 12.dp, 72.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    val cell = Modifier.fillMaxWidth().height(Places.CELL)
+                    val cell = Modifier.fillMaxWidth().heightIn(min = Places.CELL)
                     if (query.isEmpty()) {
                         fun row(apps: List<HomeApp>, why: String) = items(apps, key = { HomeHand.TOP + it.app.key }) {
                             AppButton(it, cell.semantics { stateDescription = why }, Label.WALL, HomeHand.TOP + it.app.key, start)

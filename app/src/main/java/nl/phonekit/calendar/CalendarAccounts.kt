@@ -321,7 +321,7 @@ fun OutlookSteps(view: CalendarView) {
     val there = back().let { remember(it) { installed(c, OUTLOOK) } }
     Steps("Outlook", view, { isOutlook(it.type) }, listOf(
         Step(
-            if (there) "Sign in to the Outlook app" else "Get the Outlook app", "Sign in there with your Outlook, Hotmail, work or school address. Phone Kit never sees your password.",
+            if (there) "Sign in to the Outlook app" else "Get the Outlook app", "Sign in there with your Outlook, Hotmail, work or school address. This app never sees your password.",
             if (there) "Open Outlook" else "Get Outlook",
         ) { c.start(OUTLOOK) },
         Step("Switch on Sync calendars", "In Outlook: tap your picture, then the gear. Tap your account, Calendar, and switch on “Sync calendars”. Allow it to use your calendar.", if (there) "Open Outlook" else null) { c.start(OUTLOOK) },
@@ -401,7 +401,7 @@ fun CalendarSettings(view: CalendarView) = Sheet("Calendar settings", view) {
             SwitchRow("Weather", choices.weather) { choices.weather = it }
         }
         Card {
-            SwitchRow("Reminders from Phone Kit", choices.remind) { on ->
+            SwitchRow("Reminders from this app", choices.remind) { on ->
                 if (on && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
                 else CalendarRemind.switch(c, on)
             }

@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -47,7 +48,7 @@ fun SetupScreen(access: Boolean, onTop: Boolean, allowAccess: () -> Unit, allowO
     val kit = LocalKit.current
     Column(Modifier.page().padding(horizontal = 20.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Words("Set up Phone Kit", 28, 40, 500, Modifier.padding(4.dp, 8.dp, 0.dp, 24.dp).semantics { heading() })
+            Words("Set up " + stringResource(R.string.app_name), 28, 40, 500, Modifier.padding(4.dp, 8.dp, 0.dp, 24.dp).semantics { heading() })
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 HomeAppPermission()
                 Permission(

@@ -21,12 +21,15 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -38,15 +41,20 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,12 +67,37 @@ val Kit.folder get() = Color(if (dark) 0x9E181818 else 0xBDE8E8E8)
 val Kit.veil get() = Color(if (dark) 0x73141414 else 0x9EDEDEDE)
 val Kit.cloud get() = Color(if (dark) 0xFFF2F2F2 else 0xFF959595)
 
-/** The name of an app or folder. It never takes more than one line. */
+/** The name of an app or folder, on a screen of our own. */
 @Composable
-fun NameWords(text: String, modifier: Modifier) = BasicText(
-    text, modifier, TextStyle(Color(LocalKit.current.text), 13.sp, FontWeight(500), fontFamily = figtree, lineHeight = 17.sp),
-    overflow = TextOverflow.Ellipsis, maxLines = 1,
+fun NameWords(text: String, modifier: Modifier = Modifier) = IconName(
+    text, TextStyle(Color(LocalKit.current.text), 13.sp, FontWeight(500), fontFamily = figtree, lineHeight = 17.sp, textAlign = TextAlign.Center), 3, modifier,
 )
+
+/**
+ * The name under an icon, on two lines when it needs them. When that isn't enough, or when one word is wider than the
+ * place, the letters get a bit smaller, and then there can be a third line. There are never more than [lines]. It may
+ * stick out below the place of the icon.
+ */
+@Composable
+fun IconName(text: String, style: TextStyle, lines: Int, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer(SIZES.size + 1)
+    val drawn = remember { mutableStateOf<TextLayoutResult?>(null) }
+    Layout({}, modifier.padding(horizontal = 2.dp).wrapContentHeight(Alignment.Top, unbounded = true).drawBehind { drawn.value?.let { drawText(it) } }) { _, room ->
+        fun fit(most: Int, size: Float) = measurer.measure(
+            text, style.copy(fontSize = style.fontSize * size, lineHeight = style.lineHeight * size), TextOverflow.Ellipsis, maxLines = most,
+            constraints = Constraints(maxWidth = room.maxWidth),
+        )
+        fun TextLayoutResult.whole() = !hasVisualOverflow && (0 until lineCount - 1).none {
+            val end = getLineEnd(it)
+            text[end - 1].isLetterOrDigit() && text[end].isLetterOrDigit()
+        }
+        val words = if (lines == 1) fit(1, 1f) else SIZES.firstNotNullOfOrNull { size -> fit(2, size).takeIf { it.whole() } } ?: fit(lines, SIZES.last())
+        drawn.value = words
+        layout(words.size.width, words.size.height) {}
+    }
+}
+
+private val SIZES = listOf(1f, .94f, .88f)
 
 /** White text straight on the wallpaper. The dark edge keeps it readable on any picture. */
 @Composable

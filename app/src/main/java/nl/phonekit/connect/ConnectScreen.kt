@@ -159,7 +159,7 @@ private fun ListPage(
             )
             if (!sees && (set.auto.isNotEmpty() || set.devices.any { it.apps.isNotEmpty() })) Box(Modifier.padding(top = 4.dp)) {
                 Permission(
-                    "Usage access", "Lets Phone Kit see if the app is already open. Then it leaves that app alone.",
+                    "Usage access", "To see if the app is already open. Then that app is left alone.",
                     "M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z", false,
                     allow = {
                         activity?.startActivity(

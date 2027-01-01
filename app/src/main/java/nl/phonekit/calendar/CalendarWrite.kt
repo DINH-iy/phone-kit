@@ -292,5 +292,6 @@ object CalendarWrite {
         c.contentResolver.delete(ContentUris.withAppendedId(adapter(Calendars.CONTENT_URI, cal.account), cal.id), null, null) > 0
     }.getOrDefault(false)
 
+    /** The first name of the app. It stays, because calendars that were made before are kept under it. */
     private const val PHONE = "Phone Kit"
 }

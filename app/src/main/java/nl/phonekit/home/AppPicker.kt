@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -85,7 +86,7 @@ private fun Picker(title: String, state: HomeState, close: () -> Unit, app: @Com
 private fun Tick(a: HomeApp, on: Boolean, number: String? = null, turn: () -> Unit) {
     val kit = LocalKit.current
     Column(
-        Modifier.fillMaxWidth().height(Places.CELL).toggleable(on, null, null, role = Role.Checkbox) { turn() }
+        Modifier.fillMaxWidth().heightIn(min = Places.CELL).toggleable(on, null, null, role = Role.Checkbox) { turn() }
             .semantics { contentDescription = a.app.label },
         Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
     ) {
@@ -100,6 +101,6 @@ private fun Tick(a: HomeApp, on: Boolean, number: String? = null, turn: () -> Un
                 }
             }
         }
-        NameWords(a.app.label, Modifier.clearAndSetSemantics { })
+        NameWords(a.app.label)
     }
 }

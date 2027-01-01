@@ -24,7 +24,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 fun HomeAppPermission() {
     val c = LocalContext.current
     var on by checkedOnReturn { isHomeApp(c) }
-    Permission("Home app", "Opens Phone Kit when you go home.", HOUSE, on, askForHome()) {
+    Permission("Home app", "Opens this home screen when you go home.", HOUSE, on, askForHome()) {
         homeScreen(c, false)
         on = isHomeApp(c)
     }
