@@ -153,7 +153,8 @@ object ParkBox {
     /**
      * Places in the Netherlands with a name that starts like [typed]. Garages are in our own data, streets and towns come from the
      * Kadaster, and shops, museums and stations from the search of Android itself. Only what is typed goes there. Each time there
-     * is more it goes to [some]. False when nothing could be asked.
+     * is more it goes to [some]. False when the addresses couldn't be asked. Android's own search doesn't say that: without
+     * internet it just finds nothing.
      */
     suspend fun find(c: Context, typed: String, me: ParkSpot?, some: (List<ParkPlace>) -> Unit): Boolean = coroutineScope {
         val words = ParkFind.words(typed)
@@ -167,7 +168,7 @@ object ParkBox {
         fun show() = some(ParkFind.order(typed, all, me).let { l -> l.filter { it.sort != ParkFound.GARAGE } .let { rest -> rest.take(3) + l.filter { it.sort == ParkFound.GARAGE }.take(3) + rest.drop(3) } }.take(25))
         if (own.isNotEmpty()) show()
         val asks = listOf(async { runCatching { streets(typed) } }, async { runCatching { places(c, typed) } })
-        asks.map { ask -> async { ask.await().onSuccess { new -> all += new.filter { n -> n.sort != ParkFound.PLACE || all.none { it.name.equals(n.name, true) && it.at.far(n.at) < 3000 } }; show() }.isSuccess } }.awaitAll().any { it }
+        asks.map { ask -> async { ask.await().onSuccess { new -> all += new.filter { n -> n.sort != ParkFound.PLACE || all.none { it.name.equals(n.name, true) && it.at.far(n.at) < 3000 } }; show() }.isSuccess } }.awaitAll().first()
     }
 
     private suspend fun streets(typed: String): List<ParkPlace> = withContext(Dispatchers.IO) {
