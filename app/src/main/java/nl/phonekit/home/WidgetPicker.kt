@@ -217,6 +217,7 @@ private fun OwnPreview(own: Own, places: Places) {
         }
         own == Own.PICTURE -> Drawing(WALL, Color(kit.icon), 1.7f, Modifier.size(40.dp))
         own == Own.CALENDAR -> Drawing(Span.MONTH.mark, Color(kit.icon), 1.5f, Modifier.size(48.dp))
+        own == Own.RAIN -> SkyDrawing(Sky.RAIN, true, kit.cloud, 56.dp, false, pale = !kit.dark)
         own == Own.FORECAST && report != null -> {
             val width = Widgets.width(places, own.w)
             val height = Widgets.height(places, own.h)

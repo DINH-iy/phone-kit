@@ -60,6 +60,7 @@ fun KitScreen(
             PartRow(Part.EDGE, "Edge Panel", PANEL, access, permissions, edge)
             SoundRow(sound)
             WeatherRow(permissions)
+            PartRow("Rain", Marks.UMBRELLA, true, true, {}, { c.startActivity(RainActivity.intent(c)) }, change = null)
             PartRow("Calendar", Span.MONTH.mark, true, true, {}, { c.startActivity(Intent(c, CalendarActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, change = null)
             PartRow(
                 Part.CONNECT, "Open on connect",

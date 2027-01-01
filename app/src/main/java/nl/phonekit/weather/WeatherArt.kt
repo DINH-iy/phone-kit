@@ -52,7 +52,7 @@ val MOONLIGHT = Color(0xFFF1EDE2)
 /** The weather as on the home screen, in the colours of this screen. */
 @Composable
 fun Sky.Small(light: Boolean, size: Dp, modifier: Modifier = Modifier) =
-    SkyDrawing(this, light, Color.White, size, false, modifier)
+    SkyDrawing(this, light, Color.White, size, false, modifier, rain = Color(0xFFA6E6FF)) // The screen itself is blue.
 
 /** The drop is as full as the [chance] of rain in percent. */
 @Composable

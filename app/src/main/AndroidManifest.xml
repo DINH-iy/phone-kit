@@ -35,6 +35,11 @@
     <!-- Only asked when Phone Kit has to give the reminders. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- So the rain alerts go on after a restart. Android itself starts them, and only when they are on. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- The map asks for this, but works without it. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
+
     <!-- Google's button bar is part of this app. Only used to look up where it puts its buttons. -->
     <queries>
         <package android:name="com.google.android.apps.nexuslauncher" />
@@ -122,6 +127,28 @@
             android:taskAffinity="nl.phonekit.weather"
             android:theme="@style/Weather"
             android:windowSoftInputMode="adjustResize" />
+        <!-- The rain of the next two hours. Also an app of its own in the list of apps. -->
+        <activity
+            android:name=".RainActivity"
+            android:configChanges="assetsPaths|colorMode|density|fontScale|fontWeightAdjustment|grammaticalGender|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:exported="true"
+            android:icon="@mipmap/ic_rain"
+            android:label="@string/rain"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:taskAffinity="nl.phonekit.rain"
+            android:theme="@style/Rain"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Looks if rain is coming. Only while you have that on. -->
+        <service
+            android:name=".RainWatch"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- An app of its own in the list of apps. Other apps can also give it an event to add or to show. -->
         <activity
             android:name=".CalendarActivity"
