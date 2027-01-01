@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 enum class Pick { APPS, WIDGETS, FAVOURITES }
 
 /** Where you are on the home screen: which page, which folder is open, what is typed in the search field. */
-class HomeView(private val state: HomeState) {
+class HomeView(private val state: HomeState, val discover: Discover) {
     /** The page on the screen. In between two pages while swiping. */
     var at by mutableFloatStateOf((state.desk?.homeIndex ?: 1).toFloat())
         private set
@@ -68,6 +68,8 @@ class HomeView(private val state: HomeState) {
     private var talking: Job? = null
     private var from = 0
     private var toward = 0f
+    /** How far the finger pulled Google Discover over the first page. Null when it doesn't. */
+    private var pulled: Float? = null
 
     /** Almost there doesn't count, so an app can be tapped right after a swipe. */
     val isMoving get() = moving?.isActive == true && abs(at - from) > .03f
@@ -98,19 +100,39 @@ class HomeView(private val state: HomeState) {
         if (!isMoving) from = at.roundToInt() // Otherwise this is still the page it was going to.
         moving?.cancel()
         toward = 0f
+        pulled = null
     }
 
     /** [by] is a part of the page width. */
     fun drag(by: Float) {
+        if (pull(by)) return
         // Past the first and last page it only gives way a little.
         val out = at < 0f || at > last
         if (by != 0f) toward = sign(by)
         at = (at + if (out) by / 3 else by).coerceIn(-.15f, last + .15f)
     }
 
+    /** Left of the first page is Google Discover, when that is on. True when this part of the swipe was for that. */
+    private fun pull(by: Float): Boolean {
+        if (pulled == null) {
+            if (from != 0 || at + by >= 0f || !discover.ready) return false
+            pulled = at
+            at = 0f
+            discover.grab()
+        }
+        toward = if (by != 0f) sign(by) else toward
+        pulled = ((pulled ?: 0f) - by).coerceIn(0f, 1f)
+        discover.drag(pulled ?: 0f)
+        return true
+    }
+
     /** [measured] is in pages per second, [time] is how many milliseconds the finger was on the screen. */
     fun letGo(measured: Float, time: Long) {
         if (toward == 0f) return go(from) // Only touched, not dragged: finish what was going on.
+        if (pulled != null) {
+            pulled = null
+            return discover.letGo() // The Google app decides if it opens or goes back.
+        }
         val way = at - from
         // When the phone is busy, only a few touches of a quick swipe arrive and the speed can't be measured well.
         val speed = when {
@@ -123,6 +145,7 @@ class HomeView(private val state: HomeState) {
             abs(way) > .4f -> from + sign(way).toInt()
             else -> from
         }
+        if (to < 0 && discover.on) discover.open()
         go(to, speed)
     }
 
@@ -152,6 +175,11 @@ class HomeView(private val state: HomeState) {
         closeBig(animate)
         editing = false
         picking = null
+        if (discover.over > 0f) {
+            // The pages can't be seen now, so they slide in with the main page.
+            discover.close(animate)
+            if (discover.over > .9f) return jump(home)
+        }
         if (animate) go(home) else jump(home)
     }
 

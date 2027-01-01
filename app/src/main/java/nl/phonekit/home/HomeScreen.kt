@@ -162,6 +162,7 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView, hand: HomeHa
             alpha = (1f - maxOf(view.grow.value, view.all.value, small.value, view.bigger.value))
             scaleX = 1f - .2f * small.value
             scaleY = scaleX
+            translationX = view.discover.over * size.width
         }) {
             desk.pages.forEachIndexed { i, page ->
                 key(page.id) {

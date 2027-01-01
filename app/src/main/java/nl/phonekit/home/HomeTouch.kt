@@ -109,7 +109,7 @@ fun Modifier.touches(view: HomeView, hand: HomeHand, count: Int): Modifier {
     }.semantics {
         horizontalScrollAxisRange = ScrollAxisRange({ view.at }, { count - 1f })
         scrollBy { x, _ -> view.go(view.at.roundToInt() + sign(x).toInt()); true }
-        pageLeft { view.go(view.at.roundToInt() - 1); true }
+        pageLeft { if (view.at.roundToInt() == 0 && view.discover.on) view.discover.open() else view.go(view.at.roundToInt() - 1); true }
         pageRight { view.go(view.at.roundToInt() + 1); true }
         customActions = listOf(
             CustomAccessibilityAction("All apps") { view.openAll(); true },

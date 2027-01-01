@@ -36,6 +36,7 @@ class HomeActivity : ComponentActivity() {
     private lateinit var state: HomeState
     private lateinit var view: HomeView
     private lateinit var hand: HomeHand
+    private lateinit var discover: Discover
     private var kit by mutableStateOf<Kit?>(null)
     private var hiding = false
     private var gone = true
@@ -45,7 +46,8 @@ class HomeActivity : ComponentActivity() {
         window.setDecorFitsSystemWindows(false)
         kit = Kit(this)
         state = HomeState.get(this)
-        view = HomeView(state)
+        discover = Discover(this)
+        view = HomeView(state, discover)
         hand = HomeHand(this, state, view)
         HomeFront.ready = true
         WeatherBox.load(this)
@@ -81,6 +83,7 @@ class HomeActivity : ComponentActivity() {
 
     override fun onDestroy() {
         HomeFront.ready = false
+        discover.unlink()
         Widgets.close()
         if (isFinishing) HomeState.close() // Switched off on the Phone Kit page.
         getSystemService(WallpaperManager::class.java).removeOnColorsChangedListener(wallpaperChanged)
@@ -123,6 +126,7 @@ class HomeActivity : ComponentActivity() {
         HomeFront.visible = true
         lookAtWallpaper()
         state.check()
+        discover.start()
         Widgets.seen(this, true)
     }
 
@@ -148,6 +152,7 @@ class HomeActivity : ComponentActivity() {
         stopPushing()
         hand.letGo()
         view.left()
+        discover.stop()
         Widgets.seen(this, false)
         super.onStop()
     }
@@ -180,6 +185,7 @@ class HomeActivity : ComponentActivity() {
         super.onConfigurationChanged(newConfig)
         kit = Kit(this)
         state.check()
+        discover.changed()
         Widgets.changed(this)
     }
 
