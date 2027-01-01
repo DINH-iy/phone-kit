@@ -40,13 +40,15 @@ private fun zonesAt(d: ParkData, come: LocalDateTime, chosen: String?): String {
     var first = true
     for (z in d.zones) {
         if (z.rings.isEmpty() || (z.kind != ParkKind.STREET && z.kind != ParkKind.BLUE) || z.ticket) continue
-        val colour = if (z.kind == ParkKind.BLUE) 0x5A9BFF else parkColour(d.price(z, come, 60)?.cents) and 0xFFFFFF
+        val cents = if (z.kind == ParkKind.BLUE) null else d.price(z, come, 60)?.cents
+        val colour = if (z.kind == ParkKind.BLUE) 0x5A9BFF else parkColour(cents) and 0xFFFFFF
+        val price = if (cents == null) "" else if (cents == 0) euro(0) else euro(cents).removeSuffix(".00") + "/h"
         // A ring in a ring is a hole. Each other one is an area of its own.
         val outer = z.rings.filter { r -> z.rings.none { it !== r && within(r, it) } }
         for (o in outer) {
             if (!first) b.append(',')
             first = false
-            b.append("""{"type":"Feature","properties":{"on":${if (z.id == chosen) 1 else 0},"colour":"#%06X"},"geometry":{"type":"Polygon","coordinates":[""".format(colour))
+            b.append("""{"type":"Feature","properties":{"on":${if (z.id == chosen) 1 else 0},"price":"$price","cents":${cents ?: 0},"colour":"#%06X"},"geometry":{"type":"Polygon","coordinates":[""".format(colour))
             ring(b, o)
             for (r in z.rings) if (r !== o && within(r, o)) { b.append(','); ring(b, r) }
             b.append("]}}")

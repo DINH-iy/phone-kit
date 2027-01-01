@@ -4,19 +4,26 @@ package nl.phonekit
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -65,14 +72,25 @@ fun DayCard(v: ParkView, one: ParkChoice?) {
         }
         val from = if (now.day == today) v.now else now.day.atStartOfDay()
         val says = remember(now, from, clock24) { best(now, from, clock24) }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Txt(says, 17f, 600, Modifier.semantics { heading() })
-            val here = now.here.takeIf { now.day == first }
-            val least = ParkDay.cheapest(now.all, from).firstOrNull()?.cents
-            if (here != null && least != null && here > least) Txt("Saves ${euro(here - least)}", 14f, 400, quiet = true)
+        // The bar under the finger. Its price comes over the other words, so the chart stays where it is.
+        var held by remember(now) { mutableStateOf<Int?>(null) }
+        Box {
+            Column(Modifier.alpha(if (held == null) 1f else 0f), Arrangement.spacedBy(2.dp)) {
+                Txt(says, 17f, 600, Modifier.semantics { heading() })
+                val here = now.here.takeIf { now.day == first }
+                val least = ParkDay.cheapest(now.all, from).firstOrNull()?.cents
+                if (here != null && least != null && here > least) Txt("Saves ${euro(here - least)}", 14f, 400, quiet = true)
+            }
+            held?.let { now.all.getOrNull(it) }?.let { m ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Txt(m.at.exact(clock24), 17f, 600, lines = 1)
+                    Txt(m.cents?.let(::euro) ?: "?", 17f, 600, lines = 1, color = Color(hourColour(m, now.stay)))
+                    if (one == null) Txt(tidy(m.name), 17f, 400, quiet = true, lines = 1)
+                }
+            }
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Bars(now, v.come, from, says) { t -> v.later = if (t.isAfter(v.now)) t else null }
+            Bars(now, v.come, from, says, held, { held = it }) { t -> v.later = if (t.isAfter(v.now)) t else null }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 for (t in if (clock24) listOf("0", "6", "12", "18", "24") else listOf("12 AM", "6 AM", "12 PM", "6 PM", "12 AM")) Txt(t, 12f, 400, quiet = true, lines = 1)
             }
@@ -110,13 +128,42 @@ private fun best(p: DayPrices, from: LocalDateTime, clock24: Boolean): String {
     return (if (cents == 0) "Free" else euro(cents)) + " if you arrive " + if (times.size < 2) times.joinToString() else times.dropLast(1).joinToString(", ") + " or " + times.last()
 }
 
-/** A bar for every half hour you can arrive. A tap on one chooses that time. */
+private fun hourColour(m: ParkMoment, stay: Int) = parkColour(m.cents?.let { it * 60 / stay.coerceAtLeast(60) })
+
+/** A bar for every half hour you can arrive. A tap on one chooses that time. Or hold and slide: [hold] gets each one you pass, and letting go chooses. */
 @Composable
-private fun Bars(p: DayPrices, come: LocalDateTime, from: LocalDateTime, says: String, choose: (LocalDateTime) -> Unit) {
+private fun Bars(p: DayPrices, come: LocalDateTime, from: LocalDateTime, says: String, held: Int?, hold: (Int?) -> Unit, choose: (LocalDateTime) -> Unit) {
     val most = p.all.maxOf { it.cents ?: 0 }.coerceAtLeast(1)
     val chosen by rememberUpdatedState(choose)
+    val holding by rememberUpdatedState(hold)
+    // What is over can't be chosen.
+    val least by rememberUpdatedState(p.all.indexOfFirst { it.at.plusMinutes(30).isAfter(from) }.coerceAtLeast(0))
+    val touch = LocalHapticFeedback.current
     Canvas(Modifier.fillMaxWidth().height(96.dp).semantics { contentDescription = says }.pointerInput(p) {
-        detectTapGestures { at -> chosen(p.all[(at.x / size.width * p.all.size).toInt().coerceIn(p.all.indices)].at) }
+        fun bar(x: Float) = (x / size.width * p.all.size).toInt().coerceIn(least, p.all.lastIndex)
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            // Sideways or a short wait is for the chart. Up and down is for the list.
+            val start = try {
+                withTimeout(viewConfiguration.longPressTimeoutMillis / 2) { awaitHorizontalTouchSlopOrCancellation(down.id) { c, _ -> c.consume() } }
+            } catch (_: PointerEventTimeoutCancellationException) { down }
+            if (start == null) {
+                val end = currentEvent.changes.find { it.id == down.id }
+                if (end != null && !end.pressed && !end.isConsumed) chosen(p.all[bar(end.position.x)].at)
+                return@awaitEachGesture
+            }
+            var last = -1
+            fun pass(x: Float) {
+                val i = bar(x)
+                if (i == last) return
+                last = i
+                holding(i)
+                touch.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+            }
+            pass(start.position.x)
+            val done = try { drag(start.id) { it.consume(); pass(it.position.x) } } finally { holding(null) }
+            if (done) chosen(p.all[last].at)
+        }
     }) {
         val wide = size.width / p.all.size
         val gap = 1.5.dp.toPx()
@@ -125,8 +172,8 @@ private fun Bars(p: DayPrices, come: LocalDateTime, from: LocalDateTime, says: S
         p.all.forEachIndexed { i, m ->
             val high = low + (size.height - top - low) * (m.cents ?: 0) / most
             val gone = !m.at.plusMinutes(30).isAfter(from)
-            val on = !come.isBefore(m.at) && come.isBefore(m.at.plusMinutes(30))
-            drawRoundRect(Color(parkColour(m.cents?.let { it * 60 / p.stay.coerceAtLeast(60) })).copy(alpha = if (gone) .3f else 1f), Offset(i * wide + gap / 2, size.height - high), Size(wide - gap, high), CornerRadius(2.dp.toPx()))
+            val on = if (held != null) i == held else !come.isBefore(m.at) && come.isBefore(m.at.plusMinutes(30))
+            drawRoundRect(Color(hourColour(m, p.stay)).copy(alpha = if (gone) .3f else if (held != null && !on) .5f else 1f), Offset(i * wide + gap / 2, size.height - high), Size(wide - gap, high), CornerRadius(2.dp.toPx()))
             if (on) drawCircle(Color.White, 3.dp.toPx(), Offset((i + .5f) * wide, size.height - high - 5.dp.toPx()))
         }
     }
