@@ -4,7 +4,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -69,7 +75,7 @@ private fun StartCard() {
     val step = live { SoundStart.step }
     val paired = live { Adb.paired(c) }
     val wireless = live { SoundStart.wireless(c) }
-    val wifi = live { SoundStart.online }
+    val wifi = onWifi()
     val allowed = live { SoundStart.allowed(c) }
     val activity = LocalActivity.current
     var refused by rememberSaveable { mutableStateOf(false) }
@@ -95,16 +101,17 @@ private fun StartCard() {
         val (title, text) = when {
             !runs -> "Needs permission" to "Switch on ${stringResource(R.string.app_name)} on Android's Accessibility page first."
             blocked -> "Needs permission" to "Allow Nearby devices. It is only used to find your own phone."
-            !paired -> "Set up once" to "This uses a setting of Android: Wireless debugging. You need Wi-Fi for it."
+            !paired && !wifi -> "Needs Wi-Fi to start" to "Only for starting, after the phone was off. Playing on your speaker works without Wi-Fi."
+            !paired -> "Set up once" to "This uses a setting of Android: Wireless debugging. Wi-Fi is only needed to start it, not for playing."
             !wireless -> "Wireless debugging is off" to "Switch it on in Android's settings and tick \"Always allow on this network\". Then this starts by itself."
             step == SoundStart.Step.BUSY -> "Starting" to "This takes a few seconds."
-            !wifi -> "Waits for Wi-Fi" to "It starts by itself on a Wi-Fi network where you allowed Wireless debugging."
+            !wifi -> "Waits for Wi-Fi" to "It starts by itself on your own Wi-Fi. After that it works everywhere."
             step == SoundStart.Step.FAILED -> "It didn't start" to "Does this Wi-Fi network allow Wireless debugging? Then try again, or connect again."
             else -> "Starting" to "This takes a few seconds."
         }
         Words(title, 17, 22, 600, Modifier.semantics { heading() })
         Words(text, 15, 21, 400, Modifier.padding(top = 4.dp), Color(kit.quiet))
-        if (runs && !paired && !blocked) STEPS.forEachIndexed { i, step ->
+        if (runs && !paired && !blocked && wifi) STEPS.forEachIndexed { i, step ->
             Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(24.dp).clip(CircleShape).background(Color(kit.tile)), Alignment.Center) { Words("${i + 1}", 13, 17, 600, color = Color(kit.icon)) }
                 Words(step, 15, 21, 400, Modifier.weight(1f).padding(top = 1.dp))
@@ -113,6 +120,7 @@ private fun StartCard() {
         when {
             !runs -> RoundButton("Open Accessibility", { c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, button, kit.accent, kit.onAccent, 16)
             blocked -> RoundButton("Allow", allow, button, kit.accent, kit.onAccent, 16)
+            !paired && !wifi -> RoundButton("Open Wi-Fi", { c.startActivity(Intent(Settings.Panel.ACTION_WIFI)) }, button, kit.accent, kit.onAccent, 16)
             !paired -> RoundButton("Open Android's settings", { if (allowed) SoundStart.setUp(c) else allow() }, button, kit.accent, kit.onAccent, 16)
             !wireless -> RoundButton("Open Android's settings", { SoundStart.settings(c) }, button, kit.accent, kit.onAccent, 16)
             wifi && step == SoundStart.Step.FAILED -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -121,6 +129,30 @@ private fun StartCard() {
             }
         }
     }
+}
+
+/** Whether the phone is on Wi-Fi. */
+@Composable
+private fun onWifi(): Boolean {
+    val c = LocalContext.current
+    val networks = remember { mutableStateSetOf<Network>() }
+    DisposableEffect(Unit) {
+        val net = c.getSystemService(ConnectivityManager::class.java)
+        val look = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                networks += network
+            }
+
+            override fun onLost(network: Network) {
+                networks -= network
+            }
+        }
+        net.registerNetworkCallback(
+            NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), look, Handler(Looper.getMainLooper()),
+        )
+        onDispose { net.unregisterNetworkCallback(look) }
+    }
+    return networks.isNotEmpty()
 }
 
 private val STEPS = listOf(
@@ -209,6 +241,21 @@ fun SoundScreen(back: () -> Unit) {
             Card(inside = PaddingValues(16.dp, 4.dp)) {
                 SwitchRow("Play at the same time", set.together) { save(set.copy(together = it)) }
                 Words("A video on the phone doesn't stop the music on the speaker.", 14, 19, 400, Modifier.padding(bottom = 12.dp), Color(kit.quiet))
+            }
+            if (state != SoundState.NO_HELPER) Card(inside = PaddingValues(16.dp, 4.dp)) {
+                val note = live { SoundStart.note }
+                var refused by rememberSaveable { mutableStateOf(false) }
+                val ask = rememberLauncherForActivityResult(RequestPermission()) {
+                    refused = !it
+                    if (it) SoundStart.keep(true)
+                }
+                SwitchRow("Start after a restart", live { SoundStart.stays(c) && SoundStart.allowed(c) }) {
+                    if (it && !SoundStart.allowed(c)) ask.launch(SoundStart.PERMISSION) else SoundStart.keep(it)
+                }
+                Words(
+                    note ?: if (refused) "This needs the Nearby devices permission." else "It starts by itself on the Wi-Fi you are on now. Playing works without Wi-Fi. This keeps Android's Wireless debugging on.", 14, 19, 400,
+                    Modifier.padding(bottom = 12.dp), Color(kit.quiet),
+                )
             }
             if (state == SoundState.WORKS) Card(inside = PaddingValues(16.dp, 2.dp)) {
                 val (phone, bluetooth) = live { Sound.volumes }

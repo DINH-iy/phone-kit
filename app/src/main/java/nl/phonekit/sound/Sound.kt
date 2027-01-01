@@ -15,6 +15,8 @@ import android.os.Looper
 import android.os.Parcel
 import android.os.Process
 import android.os.RemoteException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Separate app sound: [apps] play on Bluetooth and the rest on the phone. With [phone] it is the other way around. */
 data class SoundSet(
@@ -136,6 +138,24 @@ object Sound {
             // It just stopped.
         } finally {
             data.recycle()
+        }
+    }
+
+    /** Asks the helper something and waits for the [answer]. Null when it can't. */
+    suspend fun <T> ask(what: Int, words: Parcel.() -> Unit = {}, answer: Parcel.() -> T): T? {
+        val line = helper ?: return null
+        return withContext(Dispatchers.IO) {
+            val data = Parcel.obtain()
+            val reply = Parcel.obtain()
+            try {
+                data.words()
+                if (line.transact(what, data, reply, 0)) reply.answer() else null
+            } catch (_: RemoteException) {
+                null
+            } finally {
+                data.recycle()
+                reply.recycle()
+            }
         }
     }
 
