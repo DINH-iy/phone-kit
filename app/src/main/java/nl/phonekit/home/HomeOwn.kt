@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,8 +33,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * Phone Kit's own widgets. You hold, move, resize and remove them like any other. [w] and [h] are how big a new one is,
@@ -44,12 +49,13 @@ enum class Own(val what: String, val label: String, val w: Int, val h: Int, val 
     FORECAST("!forecast", "Weather forecast", 5, 3, 3..5, 1..5),
     PICTURE("!picture", "Picture", 2, 2, 1..5, 1..5),
     CALENDAR("!calendar", "Calendar", 5, 5, 3..5, 2..5),
-    RAIN("!rain", "Rain", 5, 2, 3..5, 1..4);
+    RAIN("!rain", "Rain", 5, 2, 3..5, 1..4),
+    DEVICE("!device", "Device care", 5, 2, 2..5, 1..4);
 
     /** The background, for the ones where you can choose how solid it is. */
     val back get() = when (this) {
         WEATHER -> Back.SHADE
-        FORECAST, RAIN -> Back.FIELD
+        FORECAST, RAIN, DEVICE -> Back.FIELD
         CALENDAR -> Back.GLASS
         else -> null
     }
@@ -80,6 +86,7 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
     if (own == Own.SEARCH) Box(at, Alignment.Center) { SearchPill(Modifier.fillMaxWidth()) { view.openAll(typing = true) } }
     else if (own == Own.PICTURE) PictureWidget(i, i.picture?.let(state.pictures::get), at, live)
     else if (own == Own.CALENDAR) CalendarWidget(at, card, back, live)
+    else if (own == Own.DEVICE) LiveDevice(i, act, state, view, at, card, back, live)
     else {
         val report = WeatherBox.report
         if (report == null || !view.weatherOn) return NoWeather(own, card, back, act, view, at)
@@ -115,6 +122,23 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
             }
         }
     }
+}
+
+/** It only measures while you can see it. */
+@Composable
+private fun LiveDevice(i: Item, act: HomeActivity, state: HomeState, view: HomeView, at: Modifier, card: RoundedCornerShape, back: Color, live: Boolean) {
+    val screen = LocalView.current
+    val here = remember { arrayOf(Rect.Zero) }
+    if (live) LaunchedEffect(i.page) {
+        act.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            snapshotFlow { !view.covered && view.discover.over < 1f && state.shown?.pages?.getOrNull(view.at.roundToInt())?.id == i.page }
+                .collectLatest { if (it) DeviceBox.watch(act, 5000) }
+        }
+    }
+    DeviceWidget(
+        at.onGloballyPositioned { here[0] = it.boundsInWindow() }.clip(card).background(back)
+            .clickable(null, null, onClickLabel = "Open device care", role = Role.Button) { DeviceActivity.open(screen, here[0]) },
+    )
 }
 
 /** How round the corners of a widget are when you haven't changed that, in dp. */
