@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 23:58
+Last updated: 2 January 2027, 00:08
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -15,6 +15,10 @@ Last updated: 1 January 2027, 23:58
 - [ ] **Ticket prices need renewing** on 1 June 2027 (NS) and 1 January 2028 (all). Until that is done the app shows them with a "~" by itself. How: tools/fares/make.cjs. The prices of the P+Rs themselves are in ParkRides.kt, each with its source.
 
 ## 2. Ready
+
+On the Pixel since 2 January 2027, 00:07 (tried on the test phone, not yet by hand on the Pixel):
+
+- [x] **Parking: only prices.** Tap the clock button at the top, then "Only prices": choose one day and time, without saying when you leave. The map and the cards then show what an hour costs at that moment. Also in the app for the family (version 1.7).
 
 On the Pixel since 1 January 2027, 23:58 (tried on the test phone, not yet by hand on the Pixel):
 
