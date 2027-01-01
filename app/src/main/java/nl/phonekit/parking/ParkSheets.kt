@@ -28,10 +28,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -178,9 +180,24 @@ private fun OneCar(v: ParkView) {
     if (!car.card) Txt("P+R is often only cheap with one.", 13.5f, 400, quiet = true)
 }
 
+/** What you call a favourite. */
+@Composable
+fun NameFavourite(v: ParkView, f: ParkFavourite) {
+    // All of it is selected, so you can type another name at once.
+    var name by remember(f) { mutableStateOf(TextFieldValue(f.name, TextRange(0, f.name.length))) }
+    val field = remember { FocusRequester() }
+    LaunchedEffect(f) { field.requestFocus() }
+    AlertDialog(
+        { v.naming = null }, { TextButton({ v.name(f, name.text) }) { Text("Save") } }, dismissButton = { TextButton({ v.unstar(f) }) { Text("Remove") } },
+        title = { Txt("Favourite", 22f, 500) },
+        text = { OutlinedTextField(name, { if (it.text.length <= 60) name = it }, Modifier.focusRequester(field), label = { Text("Name") }, singleLine = true, keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { v.name(f, name.text) }) },
+    )
+}
+
 private const val HINT = "A street, town, postcode, museum, station…"
 
 private fun mark(s: ParkFound) = when (s) {
+    ParkFound.FAVOURITE -> ParkMarks.STAR
     ParkFound.BEFORE -> ParkMarks.CLOCK
     ParkFound.TOWN -> "M4 20V9l5-4 5 4v11M14 12h6v8M3 20h18M7.500 11h3M7.500 15h3"
     ParkFound.STREET -> "M7 4L4 20M17 4l3 16M12 5v2.500M12 11v2.500M12 17v2.500"
@@ -199,18 +216,19 @@ fun ParkSearch(v: ParkView, title: String, pick: (ParkPlace) -> Unit) {
     var found by remember { mutableStateOf<List<ParkPlace>?>(null) }
     var message by remember { mutableStateOf(HINT) }
     val field = remember { FocusRequester() }
-    val before = remember { ParkBox.before(c) }
-    val go = { p: ParkPlace -> ParkBox.keep(c, p); pick(p) }
+    val favourites = v.favourites.map { it.place }
+    val before = remember { ParkBox.before(c).filter { v.favourite(it) == null } }
+    val go = { p: ParkPlace -> if (p.sort != ParkFound.FAVOURITE) ParkBox.keep(c, p); pick(p) }
     LaunchedEffect(Unit) { field.requestFocus() }
     LaunchedEffect(name) {
         val typed = name.trim()
         if (typed.length < 2) return@LaunchedEffect Unit.also { found = null; message = HINT }
         delay(200) // Not for every letter.
         if (found == null) message = "Looking…"
-        val known = before.filter { ParkFind.fits(ParkFind.words(typed), it.name) }.take(2)
+        val known = favourites.filter { ParkFind.fits(ParkFind.words(typed), it.name + " " + it.more) } + before.filter { ParkFind.fits(ParkFind.words(typed), it.name) }.take(2)
         var some = false
         fun show(new: List<ParkPlace>) {
-            val all = known + new.filter { n -> known.none { it.name.equals(n.full, true) } }
+            val all = known + new.filter { n -> known.none { it.name.equals(n.full, true) || it.more.equals(n.full, true) } }
             if (all.isNotEmpty()) { found = all; some = true }
         }
         show(emptyList())
@@ -231,16 +249,16 @@ fun ParkSearch(v: ParkView, title: String, pick: (ParkPlace) -> Unit) {
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp, 4.dp), Arrangement.spacedBy(2.dp)) {
-            val all = found ?: before.takeIf { name.isBlank() && it.isNotEmpty() }
+            val all = found ?: (favourites + before).takeIf { name.isBlank() && it.isNotEmpty() }
             if (all == null) Txt(message, 15f, 400, Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite }, quiet = true)
             else all.forEachIndexed { i, p ->
                 Surface({ go(p) }, Modifier.fillMaxWidth(), shape = piece(i, all.size), color = scheme.surfaceContainer) {
                     Row(Modifier.heightIn(min = 64.dp).padding(14.dp, 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                        val garage = p.sort == ParkFound.GARAGE
-                        Box(Modifier.size(40.dp).clip(CircleShape).background(if (garage) scheme.primaryContainer else scheme.surfaceContainerHighest), Alignment.Center) { ParkMark(mark(p.sort), 21, if (garage) scheme.onPrimaryContainer else scheme.onSurfaceVariant) }
+                        val garage = p.sort == ParkFound.GARAGE || p.sort == ParkFound.FAVOURITE
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(if (garage) scheme.primaryContainer else scheme.surfaceContainerHighest), Alignment.Center) { ParkMark(mark(p.sort), 21, if (garage) scheme.onPrimaryContainer else scheme.onSurfaceVariant, p.sort == ParkFound.FAVOURITE) }
                         Column(Modifier.weight(1f)) {
                             val old = p.sort == ParkFound.BEFORE
-                            Txt(if (old) p.name.substringBefore(", ") else if (garage) tidy(p.name) else p.name, 16f, 500, lines = 1)
+                            Txt(if (old) p.name.substringBefore(", ") else if (p.sort == ParkFound.GARAGE) tidy(p.name) else p.name, 16f, 500, lines = 1)
                             val more = if (old) p.name.substringAfter(", ", "") else p.more
                             if (more.isNotEmpty()) Txt(more, 13.5f, 400, quiet = true, lines = 1)
                         }

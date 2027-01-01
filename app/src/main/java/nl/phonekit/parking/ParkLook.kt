@@ -65,11 +65,12 @@ object ParkMarks {
     const val CLOCK = "M3.500 12a8.500 8.500 0 1 0 17 0a8.500 8.500 0 1 0-17 0zM12 7v5l3.500 2"
     const val EURO = "M17.500 6.500a7 7 0 1 0 0 11M4 10.500h9M4 13.800h8"
     const val AIM = "M5.500 12a6.500 6.500 0 1 0 13 0a6.500 6.500 0 1 0-13 0zM12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3"
+    const val STAR = "M12 4l2.400 5.100 5.600.7-4.100 3.800 1.100 5.500L12 16.400l-5 2.700 1.100-5.500L4 9.800l5.600-.7z"
     const val COPY = "M9 9h10v11H9zM5 15V4h10"
 }
 
 @Composable
-fun ParkMark(path: String, size: Int = 20, color: Color = LocalContentColor.current) = Drawing(path, color, 1.9f, Modifier.size(size.dp))
+fun ParkMark(path: String, size: Int = 20, color: Color = LocalContentColor.current, filled: Boolean = false) = Drawing(path, color, 1.9f, Modifier.size(size.dp), filled = filled)
 
 /** A number with a drawing instead of a word. [says] is for who can't see it. */
 @Composable

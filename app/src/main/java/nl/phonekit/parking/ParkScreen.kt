@@ -85,6 +85,7 @@ fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit) {
         Top(v, Modifier.align(Alignment.TopCenter))
         Finding(v, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
     }
+    v.naming?.let { NameFavourite(v, it) }
     when (v.over) {
         ParkOver.TIME -> ParkSheet("When", v) { TimeSheet(v) }
         ParkOver.LIMITS -> ParkSheet("Best for you", v) { LimitSheet(v) }
@@ -100,7 +101,6 @@ private fun androidx.compose.ui.unit.Dp.px() = with(LocalDensity.current) { roun
 @Composable
 private fun ParkingMap(v: ParkView, low: Int, top: Int) {
     val d = ParkBox.data
-    val look = v.to?.at ?: v.me ?: ParkSpot(52.15, 5.35)
     val labels = remember(v.shown, v.chosen) {
         (v.chosen?.move?.let { listOf(it.first, it.next) } ?: v.shown.filter { it.total != null }).map { ch -> ParkLabel(ch.at, euro(ch.there!!).removeSuffix(".00"), v.colour(ch), ch === v.chosen) }
     }
@@ -113,7 +113,7 @@ private fun ParkingMap(v: ParkView, low: Int, top: Int) {
         val (z, at) = if (parked != null && v.chosen == null && v.spot == null) d.zones.find { it.id == parked.zone } to parked.at else zone to (v.chosen?.at ?: here)
         if (z?.kind == ParkKind.STREET && at != null) ParkPlan.meter(d, z, at) else null
     }
-    ParkMap(d, v.come, v.me, v.to?.at, look, v.back, if (v.to == null) emptyList() else labels, zone?.id, meter?.at, v.chosen?.at ?: v.spot, top, low, { p ->
+    ParkMap(d, v.come, v.me, v.to?.at, v.look, v.back, v.eye, if (v.to == null) emptyList() else labels, zone?.id, meter?.at, v.chosen?.at ?: v.spot, top, low, { p ->
         // A tap on a price is for that one.
         val near = v.shown.filter { it.total != null }.minByOrNull { it.at.far(p) }?.takeIf { it.at.far(p) < 45 }
         v.chosen = near
@@ -143,6 +143,10 @@ private fun Top(v: ParkView, modifier: Modifier) = Column(
         Row(Modifier.height(56.dp).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             ParkMark(GLASS, 22, scheme.onSurfaceVariant)
             Txt(v.to?.full ?: "Where to?", 16.5f, 400, Modifier.weight(1f).padding(horizontal = 14.dp), quiet = v.to == null, lines = 1)
+            v.to?.let { p ->
+                val on = v.favourite(p) != null
+                IconButton({ v.star(p) }, Modifier.semantics { contentDescription = if (on) "Change favourite" else "Add to favourites" }) { ParkMark(ParkMarks.STAR, 22, if (on) scheme.primary else LocalContentColor.current, on) }
+            }
             if (v.to != null) MarkButton(Marks.CLOSE, "Clear") { v.go(null) }
             FilledTonalIconButton({ v.over = ParkOver.CAR }, Modifier.semantics { contentDescription = "Your car" }) { ParkMark(Marks.CAR, 22) }
         }
@@ -188,6 +192,12 @@ private fun Panel(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit)
         val chosen = v.chosen
         val elsewhere = chosen != null || v.spot != null || v.to != null
         ParkTimer.now?.let { ParkedCard(v, it, elsewhere) }
+        if (!elsewhere && ParkTimer.now == null && v.favourites.isNotEmpty()) Favourites(v)
+        // From one place back to the comparison.
+        if (v.to != null && (chosen != null || v.spot != null)) TextButton({ v.chosen = null; v.spot = null }, Modifier.heightIn(min = 48.dp)) {
+            ParkMark(Marks.BACK, 20)
+            Txt("All options", 15f, 500, Modifier.padding(start = 8.dp))
+        }
         when {
             d == null -> Fetching(v)
             chosen?.move != null -> MoveDetail(v, chosen, chosen.move, told)
@@ -196,14 +206,21 @@ private fun Panel(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit)
             v.to != null -> Choices(v)
             // One thing at a time: what it costs where you walk now doesn't matter then.
             ParkTimer.now != null -> Unit
-            v.me != null -> Here(v, v.me!!, v.blur, told)
+            // Not while the map shows something else.
+            v.me?.let { m -> v.look?.let { it.far(m) < 300 } } == true -> Here(v, v.me!!, v.blur, told)
             else -> {
-                Txt("Search, or hold a place on the map.", 16f, 400, Modifier.padding(8.dp))
+                Txt("Tap the map for a price. Hold it to compare.", 16f, 400, Modifier.padding(8.dp))
                 if (!ParkBox.allowed(c)) ParkButton("Use where I am", Modifier.fillMaxWidth(), true, askPlace)
             }
         }
         if (d != null && (elsewhere || ParkTimer.now == null)) Txt(if (ParkBox.failed) "No new prices. These are from ${LocalDate.ofEpochDay(d.asked / 86_400_000)}." else "Prices can be wrong. The sign counts.", 12f, 400, Modifier.fillMaxWidth(), quiet = true, align = TextAlign.Center)
     }
+}
+
+/** One tap to go there. */
+@Composable
+private fun Favourites(v: ParkView) = Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+    for (f in v.favourites) AssistChip({ v.go(f.place) }, { Txt(f.name, 15f, 500, Modifier.widthIn(max = 200.dp).padding(vertical = 8.dp), lines = 1) }, leadingIcon = { ParkMark(ParkMarks.STAR, 18, MaterialTheme.colorScheme.primary, true) })
 }
 
 @Composable
@@ -445,6 +462,8 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
                 }
             }
         }
+        // A tap only tells the price of that place. This compares it with the rest, within what you set.
+        if (v.to == null && ch.there != 0) ParkButton("Cheaper nearby", Modifier.fillMaxWidth()) { v.point(ch.at) }
     }
 }
 
