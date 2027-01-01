@@ -205,6 +205,16 @@ object ParkBox {
         }
     }
 
+    /** They stay on the phone. */
+    fun favourites(c: Context): List<ParkFavourite> = runCatching {
+        val a = JSONArray(prefs(c).getString("favourites", "[]"))
+        List(a.length()) { a.getJSONObject(it).run { ParkFavourite(getString("name"), ParkSpot(getDouble("lat"), getDouble("lon")), getString("full")) } }
+    }.getOrDefault(emptyList())
+
+    fun saveFavourites(c: Context, all: List<ParkFavourite>) = prefs(c).edit().putString("favourites", JSONArray().apply {
+        all.forEach { put(JSONObject().put("name", it.name).put("lat", it.at.lat).put("lon", it.at.lon).put("full", it.full)) }
+    }.toString()).apply()
+
     /** The last places you looked for. They stay on the phone. */
     fun before(c: Context): List<ParkPlace> = prefs(c).getString("before", "")!!.lines().mapNotNull { l ->
         val (lat, lon, name) = l.split('\t').takeIf { it.size == 3 } ?: return@mapNotNull null

@@ -91,17 +91,17 @@ private fun feature(at: ParkSpot, more: JSONObject) = JSONObject().put("type", "
 /** A label on the map: [text] is a price. */
 class ParkLabel(val at: ParkSpot, val text: String, val colour: Int, val chosen: Boolean)
 
-/** The map with what parking costs and where the meters are, with [meter] bigger. [on] is what was tapped. It goes to [look] each time [back] changes, or to where all [labels] can be seen. */
+/** The map with what parking costs and where the meters are, with [meter] bigger. [on] is what was tapped. It goes to [look] each time [back] changes. When that is where you want to go, it shows the [labels] around it too. */
 @Composable
 fun ParkMap(
-    d: ParkData?, come: LocalDateTime, me: ParkSpot?, to: ParkSpot?, look: ParkSpot, back: Int, labels: List<ParkLabel>, zone: String?, meter: ParkSpot?, on: ParkSpot?, /** What is over the map, in pixels. */ top: Int, low: Int, tap: (ParkSpot) -> Unit, hold: (ParkSpot) -> Unit, modifier: Modifier,
+    d: ParkData?, come: LocalDateTime, me: ParkSpot?, to: ParkSpot?, look: ParkSpot?, back: Int, eye: ParkEye, labels: List<ParkLabel>, zone: String?, meter: ParkSpot?, on: ParkSpot?, /** What is over the map, in pixels. */ top: Int, low: Int, tap: (ParkSpot) -> Unit, hold: (ParkSpot) -> Unit, modifier: Modifier,
 ) {
     val c = LocalContext.current
     val dp = c.resources.displayMetrics.density
     val view = remember {
         MapSetup.run(c)
         MapView(c, MapLibreMapOptions.createFromAttributes(c).textureMode(true)
-            .camera(CameraPosition.Builder().target(LatLng(look.lat, look.lon)).zoom(if (me == null && to == null) 6.8 else 14.0).build())
+            .camera(eye.at?.takeIf { eye.back == back } ?: CameraPosition.Builder().target((look ?: MIDDLE).let { LatLng(it.lat, it.lon) }).zoom(if (look == null) 6.8 else 14.0).build())
             .minZoomPreference(6.0).maxZoomPreference(18.0)
             .rotateGesturesEnabled(false).tiltGesturesEnabled(false).compassEnabled(false).logoEnabled(false).attributionEnabled(false)
             .foregroundLoadColor(Color.parseColor("#171B21"))).apply { onCreate(null) }
@@ -116,6 +116,7 @@ fun ParkMap(
             map = m
             m.prefetchZoomDelta = 0
             m.setLatLngBoundsForCameraTarget(LatLngBounds.from(53.8, 7.6, 50.5, 3.0))
+            m.addOnCameraIdleListener { eye.at = m.cameraPosition }
             m.addOnMapClickListener { tapped(ParkSpot(it.latitude, it.longitude)); true }
             m.addOnMapLongClickListener {
                 view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -161,15 +162,21 @@ fun ParkMap(
         }
         s.getSourceAs<GeoJsonSource>("spots")?.setGeoJson(JSONObject().put("type", "FeatureCollection").put("features", all).toString())
     }
-    var first by remember { mutableStateOf(true) }
-    LaunchedEffect(map, look, back, labels.map { it.at }) {
+    var first by remember { mutableStateOf(eye.at == null || eye.back != back) }
+    var went by remember { mutableIntStateOf(back) }
+    LaunchedEffect(map, back, labels.map { it.at }) {
         val m = map ?: return@LaunchedEffect
+        if (look == null) return@LaunchedEffect
+        // Without a place to go to, only when that was asked.
+        if (!first && went == back && look != to) return@LaunchedEffect
+        went = back
+        eye.back = back
         // Places with a P+R are far apart. What is the nearest is enough, unless there is nothing else.
-        val near = labels.filter { it.at.far(look) < 2500 }.ifEmpty { labels }
+        val near = if (look != to) emptyList() else labels.filter { it.at.far(look) < 2500 }.ifEmpty { labels }
         val move = if (near.isNotEmpty()) CameraUpdateFactory.newLatLngBounds(
             LatLngBounds.Builder().include(LatLng(look.lat, look.lon)).apply { near.forEach { include(LatLng(it.at.lat, it.at.lon)) } }.include(LatLng(look.lat + .002, look.lon + .003)).include(LatLng(look.lat - .002, look.lon - .003)).build(),
             (34 * dp).toInt(), top + (48 * dp).toInt(), (34 * dp).toInt(), low + (24 * dp).toInt(),
-        ) else CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(look.lat, look.lon)).zoom(if (me == null && to == null) 6.8 else 14.5).padding(0.0, top.toDouble(), 0.0, low.toDouble()).build())
+        ) else CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(look.lat, look.lon)).zoom(14.5).padding(0.0, top.toDouble(), 0.0, low.toDouble()).build())
         if (first) { first = false; m.moveCamera(move) } else m.animateCamera(move, 500)
     }
     // What was tapped doesn't stay behind the panel. Otherwise the map stays where you put it.
@@ -181,6 +188,12 @@ fun ParkMap(
     }
     AndroidView({ view }, modifier)
 }
+
+/** Where the map looks [at], after it went there for [back]. */
+class ParkEye { var at: CameraPosition? = null; var back = -1 }
+
+/** What you see before it is known where you are: the whole country. */
+private val MIDDLE = ParkSpot(52.15, 5.35)
 
 /** A price in a bubble with a point. */
 private fun label(l: ParkLabel, dp: Float): Bitmap {

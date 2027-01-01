@@ -129,8 +129,17 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
     var panel by mutableStateOf(PanelAt.MIDDLE)
     /** A place that was tapped on the map. */
     var spot by mutableStateOf<ParkSpot?>(null)
+    /** The map goes to [look] each time this changes. Otherwise it stays where you put it. */
     var back by mutableIntStateOf(0)
         private set
+    var look by mutableStateOf<ParkSpot?>(null)
+        private set
+
+    /** Where the map was, for when it comes back after a search. */
+    val eye = ParkEye()
+
+    private fun show(at: ParkSpot?) { look = at ?: return; back++ }
+
     private var planning: Job? = null
     /** What [choices] were made with. */
     private var planned: ParkData? = null
@@ -146,11 +155,18 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         locate()
     }
 
-    fun locate() {
-        scope.launch { ParkBox.where(c)?.let { (at, far) -> val first = me == null; me = at; blur = far; if (first && to == null) back++ } }
+    /** Finds out where you are. The map only goes there when you ask for that, or when it shows nothing yet. */
+    fun locate(go: Boolean = false) {
+        scope.launch {
+            val (at, far) = ParkBox.where(c) ?: return@launch
+            val old = me
+            me = at
+            blur = far
+            if (go && (old == null || look != old || old.far(at) > 30) || look == null) show(at)
+        }
     }
 
-    fun home() { spot = null; chosen = null; back++; locate() }
+    fun home() { spot = null; chosen = null; show(me); locate(true) }
 
     fun again() = scope.launch { ParkBox.ask(c, true) }
 
@@ -164,7 +180,7 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         group = ParkGroup.ALL
         over = ParkOver.NOTHING
         panel = PanelAt.MIDDLE
-        back++
+        show(p?.at)
     }
 
     /** You want to go to this place on the map. Its address comes a moment later. */
@@ -172,6 +188,32 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         val new = ParkPlace("Point on the map", at)
         go(new)
         scope.launch { ParkBox.address(at)?.let { if (to === new) to = it } }
+    }
+
+    var favourites by mutableStateOf(ParkBox.favourites(c))
+        private set
+    /** The favourite you give another name now. */
+    var naming by mutableStateOf<ParkFavourite?>(null)
+    fun favourite(p: ParkPlace) = favourites.find { it.at.far(p.at) < 15 }
+
+    /** Makes it a favourite. When it is one already you can give it another name, or remove it. */
+    fun star(p: ParkPlace) {
+        val old = favourite(p)
+        if (old != null) naming = old else keep(favourites + ParkFavourite(p.full, p.at, p.full))
+    }
+
+    fun name(f: ParkFavourite, name: String) {
+        val new = f.copy(name = name.trim().ifEmpty { f.full })
+        keep(favourites.map { if (it == f) new else it })
+        if (to?.at == f.at) to = new.place
+    }
+
+    fun unstar(f: ParkFavourite) = keep(favourites - f)
+
+    private fun keep(all: List<ParkFavourite>) {
+        favourites = all
+        naming = null
+        ParkBox.saveFavourites(c, all)
     }
 
     fun compare(p: ParkPlace?) {

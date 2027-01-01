@@ -15,6 +15,13 @@ Last updated: 1 January 2027, 20:37
 
 ## 2. Ready
 
+On the Pixel since 1 January 2027, 21:33 (tried on the test phone, not yet by hand on the Pixel):
+
+- [x] **Parking: favourite places.** The star next to the address. They are at the top of the panel and of the search. Tap the star again to give it a name or to remove it.
+- [x] **Parking: Cheaper nearby** under the price of a place you tapped compares it with the rest. All options goes back to the list.
+- [x] **Parking: the map stays where it is** when you remove the address. Only the location button goes back to where you are.
+- [x] **Parking: no white marker** behind a price.
+
 On the Pixel since 1 January 2027, 21:18 (tried on the test phone, not yet by hand on the Pixel):
 
 - [x] **Permissions** shows everything the app may do, which parts use it, and if it is on. A tap gives it or takes you to where you can take it away. Something new shows up there by itself.

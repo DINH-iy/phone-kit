@@ -2,11 +2,16 @@ package nl.phonekit
 
 import kotlin.math.roundToInt
 
-enum class ParkFound { BEFORE, TOWN, STREET, PLACE, GARAGE }
+enum class ParkFound { FAVOURITE, BEFORE, TOWN, STREET, PLACE, GARAGE }
 
 /** A place that was found by its name. [more] tells which one it is, like the town of a street. */
 class ParkPlace(val name: String, val at: ParkSpot, val more: String = "", val sort: ParkFound = ParkFound.BEFORE) {
-    val full get() = if (more.isEmpty() || sort == ParkFound.GARAGE) name else "$name, $more"
+    val full get() = if (more.isEmpty() || sort == ParkFound.GARAGE || sort == ParkFound.FAVOURITE) name else "$name, $more"
+}
+
+/** A place to go to often. [name] is what you call it, and [full] what it was found as. */
+data class ParkFavourite(val name: String, val at: ParkSpot, val full: String) {
+    val place get() = ParkPlace(name, at, if (name == full) "" else full, ParkFound.FAVOURITE)
 }
 
 /** Puts what was found in the order that is most likely meant. */
