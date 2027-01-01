@@ -1,6 +1,6 @@
 # Phone Kit: open points
 
-Last updated: 1 January 2027, 0:27
+Last updated: 1 January 2027, 1:34
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -11,7 +11,7 @@ Nothing at the moment.
 
 ## 2. Ready
 
-Not on the Pixel yet:
+On the Pixel since 1 January 2027, 1:33:
 
 - [x] **Separate app sound without the PC.** Set it up once: Phone Kit, Separate app sound, and follow the 4 steps on that page. After that it starts by itself after every restart, as soon as the phone is on your own Wi-Fi.
 
@@ -68,6 +68,7 @@ These were only tested on the test phone on the computer.
 
 - [ ] **The calendar with your Google and Outlook accounts.** It was only tested with pretend calendars.
 - [ ] **Reminders**: they come from Google Calendar or Outlook, as before. Phone Kit can give them too, that switch is off. With both on, you get them twice.
+- [ ] **Setting up Separate app sound on the phone**, and whether it starts by itself after a restart.
 - [ ] **Separate app sound with your own Bluetooth speaker.** This is the most important one: it was only tested with a pretend speaker, and a real Pixel can handle sound differently.
 - [ ] **The new animations**: smooth, and not too slow or too much?
 - [ ] **The weather screen**: is everything readable and smooth, and does it open quickly?
