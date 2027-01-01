@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 14:55
+Last updated: 1 January 2027, 15:05
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -10,9 +10,16 @@ Last updated: 1 January 2027, 14:55
 ## 1. Being worked on now
 
 - [ ] **The list of all apps sometimes stops scrolling.** The cause is not found yet. The app on the Pixel keeps a read-out. When it happens: don't press Back or Home, connect the cable and say so.
-- [ ] **Google's own buttons stay visible too long** when you swipe the notifications down.
+- [ ] In a full-screen app, like a video, the first swipe down still shows Google's buttons for about 2 seconds. Android doesn't tell apps about that.
 
 ## 2. Ready
+
+Finished on 1 January 2027, 15:05, **not on the Pixel yet**:
+
+- [x] **Rain in the look of the weather app**, without the Share button.
+- [x] **Maps of rain, snow, clouds and wind.** The rain has the colours of the example: pale, dark and red, with the same limits as the graph. The wind has arrows with the speed and moving streaks. The map also loads faster.
+- [x] **See-through widgets**: hold a calendar, weather or rain widget, Background, and move the slider.
+- [x] **Google's buttons no longer appear** when the notifications open or close over the home screen.
 
 New on 1 January 2027, 14:55:
 
