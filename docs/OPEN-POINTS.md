@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 23:00
+Last updated: 1 January 2027, 23:20
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -12,10 +12,13 @@ Last updated: 1 January 2027, 23:00
 - [ ] **The list of all apps sometimes stops scrolling.** The cause is not found yet. The app on the Pixel keeps a read-out. When it happens: don't press Back or Home, connect the cable and say so.
 - [ ] In a full-screen app, like a video, the first swipe down still shows Google's buttons for about 2 seconds. Android doesn't tell apps about that.
 
-
-- [ ] **Ticket prices need renewing** on 1 June 2027 (NS) and 1 January 2028 (all). Until that is done the app shows them with a "~" by itself. How: tools/fares/make.cjs.
+- [ ] **Ticket prices need renewing** on 1 June 2027 (NS) and 1 January 2028 (all). Until that is done the app shows them with a "~" by itself. How: tools/fares/make.cjs. The prices of the P+Rs themselves are in ParkRides.kt, each with its source.
 
 ## 2. Ready
+
+On the Pixel since 1 January 2027, 23:20 (tried on the test phone, not yet by hand on the Pixel):
+
+- [x] **Parking: P+R prices and offers of the towns themselves.** 99 P+Rs instead of 41. Amsterdam with the P+R card for groups, Rotterdam with how long it is free, one ticket for up to 5 people in Utrecht and Groningen, Eindhoven, The Hague (Victory Boogie Woogie), Den Bosch, and the whole price list of NS. Only where a town gives no price or an unclear one it stays a "~": Berlijnplein, Nesselande, Bergen op Zoom, Arnhem, Breda Prinsenbeek, Maastricht Noord, Mariahoeve, Spaarnwoude, Overveen. Also in the app for the family (version 1.4).
 
 On the Pixel since 1 January 2027, 23:00 (tried on the test phone, not yet by hand on the Pixel):
 

@@ -81,7 +81,7 @@ function city(file, who) {
 const kt = fs.readFileSync(path.join(root, "app/src/main/java/nl/phonekit/parking/ParkRides.kt"), "utf8")
 for (const [who, file, make] of [["GVB", "gvb.xml", "adam"], ["RET", "ret.xml", "rdam"]]) {
     const c = city(file, who)
-    for (const m of kt.matchAll(new RegExp(make + `\\("([^"]+)", ([\\d.]+), ([\\d.]+), RideBy\\.(\\w+)\\)`, "g"))) {
+    for (const m of kt.matchAll(new RegExp(make + `\\("([^"]+)", ([\\d.]+), ([\\d.]+), RideBy\\.(\\w+)[,)]`, "g"))) {
         const here = [+m[2], +m[3]], best = new Map()
         // Most are next to the stop. At the ArenA you walk a bit.
         const near = c.rides.some(r => r.by === m[4] && r.rows.some(x => spot[x[0]] && far(spot[x[0]], here) < 450)) ? 450 : 900

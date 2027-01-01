@@ -34,8 +34,8 @@ android {
         minSdk = 29
         targetSdk = 37
         // A higher number with each new one that they get.
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
         // The cheaper phones of Samsung still need the old kind.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") + if (providers.gradleProperty("emulator").isPresent) listOf("x86_64") else emptyList() }
     }

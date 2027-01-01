@@ -177,8 +177,9 @@ object ParkPlan {
             made += ParkChoice(if (z.kind == ParkKind.LOT) ParkSort.LOT else ParkSort.GARAGE, z.name, at, z, null, cost, cost?.cents, walk = walk(at, ask.to))
         }
 
-        ParkRides.all.map { it to ParkSpot(it.lat, it.lon).far(ask.to) / 1000 }.filter { it.second in 1.2..12.0 }.sortedBy { it.second }.take(5).forEach { (r, km) ->
-            val (park, ov, fare, rough) = ParkRides.cost(r, ask.come, ask.stay, ask.people, ask.card, ask.to) ?: return@forEach
+        ParkRides.all.map { it to ParkSpot(it.lat, it.lon).far(ask.to) / 1000 }.filter { it.second in 1.2..12.0 }.sortedBy { it.second }.asSequence()
+            .mapNotNull { (r, km) -> ParkRides.cost(r, ask.come, ask.stay, ask.people, ask.card, ask.to)?.let { Triple(r, km, it) } }.take(6).forEach { (r, km, cost) ->
+            val (park, ov, fare, rough) = cost
             made += ParkChoice(ParkSort.RIDE, r.name, ParkSpot(r.lat, r.lon), null, r, null, park, ov, ParkRides.minutes(r.by, km), fare = fare, rough = rough)
         }
         ask.keep?.let { k -> kept(d, k, ask)?.let { new ->

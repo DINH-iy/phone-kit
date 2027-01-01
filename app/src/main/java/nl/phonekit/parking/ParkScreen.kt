@@ -459,7 +459,7 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
             Line("Parking", price(ch.park, if (ch.ride.own) ch.zone == null || cost?.unsure == true else !ch.ride.sure))
             val fare = ch.fare
             if (fare == null) Line("${ch.ride.by.label.replaceFirstChar { it.uppercase() }} there and back", "Included")
-            else Line(fare.by + (if (fare.to.isEmpty()) "" else " to ${fare.to}") + " and back" + if (v.car.people > 1) ", ${v.car.people} people" else "", price(ch.ov, !fare.sure))
+            else Line(fare.by + (if (fare.deal) "" else (if (fare.to.isEmpty()) "" else " to ${fare.to}") + " and back") + if (v.car.people > 1) ", ${v.car.people} people" else "", price(ch.ov, !fare.sure))
             if (fare?.sure == false) Warning("~ is an estimate. Transit route shows the trip.")
         }
         room?.let { Line("Free places", "${it.first} of ${it.second}") }
