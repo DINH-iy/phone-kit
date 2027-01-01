@@ -6,6 +6,7 @@
     <string name="device">Device care</string>
     <string name="calendar">Calendar</string>
     <string name="rain">Rain</string>
+    <string name="parking">Parking</string>
     <string name="weather">Weather</string>
     <string name="widget_gone">Widget not available</string>
 </resources>

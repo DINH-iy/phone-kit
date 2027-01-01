@@ -82,7 +82,7 @@ fun KitScreen(
             RoundButton("Permissions", permissions, Modifier.padding(top = 8.dp).fillMaxWidth().height(56.dp), kit.control, kit.text, 17)
             // The only place that says so: the makers of the maps and the weather ask for it.
             Words(
-                "Weather: Open-Meteo, Buienradar, RainViewer. Maps: OpenFreeMap © OpenMapTiles, data from OpenStreetMap.", 12, 17, 400,
+                "Weather: Open-Meteo, Buienradar, RainViewer. Maps: OpenFreeMap © OpenMapTiles, data from OpenStreetMap. Parking: RDW, PDOK, CBS, routes from FOSSGIS.", 12, 17, 400,
                 Modifier.fillMaxWidth().padding(12.dp, 8.dp), Color(kit.quiet), TextAlign.Center,
             )
         }

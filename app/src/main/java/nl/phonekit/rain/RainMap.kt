@@ -163,18 +163,9 @@ private class WorldLayers(private val style: Style) {
     }
 }
 
-/** Without [radar] it is the map of home, and otherwise that of the whole world. It shows the rain at the time that [at] gives. It goes to the place again each time [back] changes. */
+/** The map is awake as long as the screen is. */
 @Composable
-fun RainMap(lat: Double, lon: Double, radar: List<Pair<Long, String>>?, pictures: List<RainPicture>, at: () -> Long, wind: WindField?, back: Int, failed: () -> Unit, modifier: Modifier) {
-    val c = LocalContext.current
-    val dp = c.resources.displayMetrics.density
-    val around = { CameraPosition.Builder().target(LatLng(lat, lon)).zoom(6.6).build() }
-    val view = remember {
-        MapSetup.run(c)
-        MapView(c, MapLibreMapOptions.createFromAttributes(c).textureMode(true).camera(around()).minZoomPreference(if (radar == null) 4.6 else 2.0).maxZoomPreference(13.0)
-            .rotateGesturesEnabled(false).tiltGesturesEnabled(false).compassEnabled(false).logoEnabled(false).attributionEnabled(false)
-            .foregroundLoadColor(LAND)).apply { onCreate(null) }
-    }
+fun MapLife(view: MapView) {
     val life = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(view, life) {
         // It hears everything from the start, also when the screen was there already.
@@ -195,6 +186,21 @@ fun RainMap(lat: Double, lon: Double, radar: List<Pair<Long, String>>?, pictures
             view.onDestroy()
         }
     }
+}
+
+/** Without [radar] it is the map of home, and otherwise that of the whole world. It shows the rain at the time that [at] gives. It goes to the place again each time [back] changes. */
+@Composable
+fun RainMap(lat: Double, lon: Double, radar: List<Pair<Long, String>>?, pictures: List<RainPicture>, at: () -> Long, wind: WindField?, back: Int, failed: () -> Unit, modifier: Modifier) {
+    val c = LocalContext.current
+    val dp = c.resources.displayMetrics.density
+    val around = { CameraPosition.Builder().target(LatLng(lat, lon)).zoom(6.6).build() }
+    val view = remember {
+        MapSetup.run(c)
+        MapView(c, MapLibreMapOptions.createFromAttributes(c).textureMode(true).camera(around()).minZoomPreference(if (radar == null) 4.6 else 2.0).maxZoomPreference(13.0)
+            .rotateGesturesEnabled(false).tiltGesturesEnabled(false).compassEnabled(false).logoEnabled(false).attributionEnabled(false)
+            .foregroundLoadColor(LAND)).apply { onCreate(null) }
+    }
+    MapLife(view)
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     /** The map itself is there. Until then only one picture goes over it, because all of them together hold it up. */
@@ -210,7 +216,7 @@ fun RainMap(lat: Double, lon: Double, radar: List<Pair<Long, String>>?, pictures
             if (radar == null) m.setLatLngBoundsForCameraTarget(LatLngBounds.from(RainBox.NORTH + 1, RainBox.EAST + 1, RainBox.SOUTH - 1, RainBox.WEST - 1))
             m.setStyle(Style.Builder().fromJson(c.assets.open("rainmap.json").use { String(it.readBytes()) })) {
                 it.addImage("pin", pin(dp))
-                it.addImage("shield", shield(dp))
+                it.addImage("shield", mapShield(dp))
                 style = it
             }
         }
@@ -270,7 +276,7 @@ private fun pin(dp: Float): Bitmap = Bitmap.createBitmap((34 * dp).toInt(), (44 
 }
 
 /** Behind the number of a motorway. */
-private fun shield(dp: Float): Bitmap = Bitmap.createBitmap((24 * dp).toInt(), (15 * dp).toInt(), Bitmap.Config.ARGB_8888).also { b ->
+fun mapShield(dp: Float): Bitmap = Bitmap.createBitmap((24 * dp).toInt(), (15 * dp).toInt(), Bitmap.Config.ARGB_8888).also { b ->
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     Canvas(b).apply {
         scale(dp, dp)

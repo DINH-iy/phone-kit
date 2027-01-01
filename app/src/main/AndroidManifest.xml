@@ -40,6 +40,8 @@
 
     <!-- So the rain alerts go on after a restart. Android itself starts them, and only when they are on. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- For the warning that the parking time is over. That has to be on time. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- The map asks for this, but works without it. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
 
@@ -168,6 +170,31 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Where to park, and what it costs. Also an app of its own in the list of apps. -->
+        <activity
+            android:name=".ParkActivity"
+            android:configChanges="assetsPaths|colorMode|density|fontScale|fontWeightAdjustment|grammaticalGender|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:exported="true"
+            android:icon="@mipmap/ic_park"
+            android:label="@string/parking"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:taskAffinity="nl.phonekit.parking"
+            android:theme="@style/Parking"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Warns before the parking time is over. -->
+        <receiver
+            android:name=".ParkTimer"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <!-- Looks if rain is coming. Only while you have that on. -->
         <service
             android:name=".RainWatch"
