@@ -35,6 +35,9 @@
     <!-- Only asked when Phone Kit has to give the reminders. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- For the temperature of the processor in Device care. Android only gives it from a PC, once. -->
+    <uses-permission android:name="android.permission.DUMP" tools:ignore="ProtectedPermissions" />
+
     <!-- So the rain alerts go on after a restart. Android itself starts them, and only when they are on. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- The map asks for this, but works without it. -->
@@ -134,6 +137,15 @@
             android:taskAffinity="nl.phonekit.weather"
             android:theme="@style/Weather"
             android:windowSoftInputMode="adjustResize" />
+        <!-- How the phone is doing. It opens from its widget. -->
+        <activity
+            android:name=".DeviceActivity"
+            android:configChanges="assetsPaths|colorMode|density|fontScale|fontWeightAdjustment|grammaticalGender|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:exported="false"
+            android:label="@string/device"
+            android:launchMode="singleTask"
+            android:taskAffinity="nl.phonekit.device" />
+
         <!-- The rain of the next two hours. Also an app of its own in the list of apps. -->
         <activity
             android:name=".RainActivity"
