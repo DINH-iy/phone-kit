@@ -12,6 +12,8 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0-stage1"
+        // The map has a part for each kind of phone. Mine is arm64; -Pemulator adds the one for the test phone on the PC.
+        ndk { abiFilters += if (providers.gradleProperty("emulator").isPresent) listOf("arm64-v8a", "x86_64") else listOf("arm64-v8a") }
     }
     buildFeatures { compose = true }
     buildTypes {
@@ -30,5 +32,9 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.core:core:1.20.0")
+    // The map under the rain.
+    implementation("org.maplibre.gl:android-sdk-opengl:13.9.0")
+    // What the map uses for the internet. Named here so it says as little as the rest of the app.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     compileOnly(project(":hidden"))
 }

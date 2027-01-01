@@ -164,6 +164,7 @@ object WeatherBox {
         askedAt = 0
         file(c.applicationContext).delete()
         WeatherKept.forget(c)
+        RainBox.forget()
     }
 
     /** The place may be [ago] milliseconds old. */

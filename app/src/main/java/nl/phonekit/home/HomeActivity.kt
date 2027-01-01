@@ -49,6 +49,7 @@ class HomeActivity : ComponentActivity() {
         hand = HomeHand(this, state, view)
         HomeFront.ready = true
         WeatherBox.load(this)
+        RainWatch.keep(applicationContext)
         onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = if (hand.busy) hand.letGo() else view.back() // Back never leaves the home screen.
         })

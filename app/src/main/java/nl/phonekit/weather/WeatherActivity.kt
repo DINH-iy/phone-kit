@@ -86,7 +86,7 @@ class WeatherActivity : ComponentActivity() {
         WeatherBox.load(this)
         kit = Kit(this)
         view = WeatherView(applicationContext, lifecycleScope)
-        if (savedInstanceState == null) view.day = dayOf(intent)
+        if (savedInstanceState == null) arrive(intent)
         setContent { kit?.let { KitTheme(it) { WeatherScreen(view) } } }
     }
 
@@ -95,12 +95,16 @@ class WeatherActivity : ComponentActivity() {
         view.seen()
     }
 
-    /** Tapped again on the home screen, and that shows the weather of here. */
+    /** Opened again from somewhere else. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         view.opened++
-        view.show(null)
-        view.day = dayOf(intent)
+        arrive(intent)
+    }
+
+    private fun arrive(i: Intent) {
+        view.show(view.spots.find { it.id == i.getStringExtra(SPOT) })
+        view.day = dayOf(i)
     }
 
     private fun dayOf(i: Intent) = i.getStringExtra(DAY)?.let(LocalDate::parse)
@@ -112,10 +116,11 @@ class WeatherActivity : ComponentActivity() {
 
     companion object {
         private const val DAY = "day"
+        private const val SPOT = "spot"
 
-        /** It grows out of the place on the screen where you tapped. With a [day] that one is open. */
-        fun open(from: View, at: Rect, day: LocalDate? = null) = from.context.startActivity(
-            Intent(from.context, WeatherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(DAY, day?.toString()),
+        /** It grows out of the place on the screen where you tapped. With a [day] that one is open. [spot] is a place you added, and null is where you are. */
+        fun open(from: View, at: Rect, day: LocalDate? = null, spot: String? = null) = from.context.startActivity(
+            Intent(from.context, WeatherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(DAY, day?.toString()).putExtra(SPOT, spot),
             ActivityOptions.makeScaleUpAnimation(from, at.left.toInt(), at.top.toInt(), at.width.toInt(), at.height.toInt()).toBundle(),
         )
     }
@@ -125,7 +130,7 @@ class WeatherActivity : ComponentActivity() {
 enum class Over { NOTHING, MENU, SEARCH, MANAGE }
 
 /** What the weather screen shows: the weather where you are, or at a place you added. */
-class WeatherView(private val c: Context, private val scope: CoroutineScope) {
+class WeatherView(private val c: Context, private val scope: CoroutineScope, /** Also the air and the rain on the map. */ private val extras: Boolean = true) {
     var spots by mutableStateOf(WeatherKept.spots(c))
         private set
     /** The place on the screen. Null is where you are. */
@@ -200,6 +205,7 @@ class WeatherView(private val c: Context, private val scope: CoroutineScope) {
 
     /** The air and the rain on the map. With no [older] only what is kept. */
     private suspend fun more(r: Report, older: Long?) = coroutineScope {
+        if (!extras) return@coroutineScope
         launch { withContext(Dispatchers.IO) { WeatherKept.air(c, r, older) }?.let { air = it } }
         launch { withContext(Dispatchers.IO) { WeatherMap.rain(c, r, older) }.let { if (it != null || older != null) rain = it } }
     }
@@ -419,7 +425,7 @@ private fun Today(view: WeatherView, r: Report, now: Hour, t: LocalDateTime, scr
             Say("No new weather. This is from ${DateFormat.getTimeFormat(c).format(Date(r.asked))}.", 14f, 500, Modifier.weight(1f).padding(end = 10.dp))
             WideButton("Try again") { view.ask(0) }
         }
-        WeatherCards(r, t, view.air, view.rain, view.clock24, open)
+        WeatherCards(r, t, view.air, view.rain, view.clock24, view.spot?.id, open)
     }
 
 /** The top: how it is now, with somebody who is dressed for it. Not [awake] nothing moves. */

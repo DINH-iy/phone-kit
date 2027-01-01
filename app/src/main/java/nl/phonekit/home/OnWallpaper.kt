@@ -141,10 +141,13 @@ private object SkyParts {
         Stroke(CLOUD),
     )
     val cloud = listOf(Stroke("M18 44a11 11 0 0 1 .6-22A15 15 0 0 1 47 25.500a9.4 9.4 0 0 1-1 18.5z"))
-    val rain = listOf(Stroke(HIGH), Stroke("M21 46l-3 8M32 46l-3 8M43 46l-3 8", 4f))
-    val snow = listOf(Stroke(HIGH), Stroke("M19 46h.01M31 46h.01M43 46h.01M25 55h.01M37 55h.01", 5.5f))
+    val rain = listOf(Stroke(HIGH), Stroke("M20.500 45.500l-3.500 9.500M32.500 45.500l-3.500 9.500M44.500 45.500l-3.500 9.500", 5.5f, true))
+    val snow = listOf(Stroke(HIGH), Stroke("${flake(21, 51)}${flake(42, 51)}", 2.8f))
     val fog = listOf(Stroke(HIGH), Stroke("M14 46h36M20 55h24", 4f))
     val thunder = listOf(Stroke(HIGH), Stroke("M34 42l-7 9h9l-5 9", 4f, true))
+
+    /** A star with six points. */
+    private fun flake(x: Int, y: Int) = "M$x ${y - 7.5}v15M${x - 6.5} ${y - 3.75}l13 7.5M${x + 6.5} ${y - 3.75}l-13 7.5"
 
     fun of(sky: Sky, light: Boolean) = when (sky) {
         Sky.CLEAR -> if (light) sun else moon
@@ -157,10 +160,19 @@ private object SkyParts {
     }
 }
 
-/** The sun is yellow and not in the theme colour. On a [pale] background it is a bit darker, and so is the moon. */
+/** The sun is yellow and not in the theme colour, and [rain] is blue, so it can't be taken for snow. On a [pale] background they are a bit darker, and so is the moon. */
 @Composable
-fun SkyDrawing(sky: Sky, light: Boolean, cloud: Color, size: Dp, shadow: Boolean, modifier: Modifier = Modifier, pale: Boolean = false) =
-    Shapes(SkyParts.of(sky, light), 64f, cloud, if (light || sky == Sky.THUNDER) if (pale) DARK_SUN else SUN else if (pale) DARK_MOON else MOON, shadow, modifier.size(size))
+fun SkyDrawing(
+    sky: Sky, light: Boolean, cloud: Color, size: Dp, shadow: Boolean, modifier: Modifier = Modifier, pale: Boolean = false,
+    rain: Color = if (pale) Color(0xFF1F6FE0) else Color(0xFF55A5FF),
+) {
+    val theme = when {
+        sky == Sky.RAIN -> rain
+        light || sky == Sky.THUNDER -> if (pale) DARK_SUN else SUN
+        else -> if (pale) DARK_MOON else MOON
+    }
+    Shapes(SkyParts.of(sky, light), 64f, cloud, theme, shadow, modifier.size(size))
+}
 
 private val DARK_SUN = Color(0xFFF0A500)
 private val DARK_MOON = Color(0xFF7C8AA5)

@@ -42,7 +42,8 @@ enum class Own(val what: String, val label: String, val w: Int, val h: Int, val 
     WEATHER("!weather", "Weather", 4, 1, 2..5, 1..2),
     FORECAST("!forecast", "Weather forecast", 5, 3, 3..5, 1..5),
     PICTURE("!picture", "Picture", 2, 2, 1..5, 1..5),
-    CALENDAR("!calendar", "Calendar", 5, 5, 3..5, 2..5);
+    CALENDAR("!calendar", "Calendar", 5, 5, 3..5, 2..5),
+    RAIN("!rain", "Rain", 5, 2, 3..5, 1..4);
 
     /** [picture] is the name of its file, only for a picture widget. */
     fun item(page: String = "", x: Int = 0, y: Int = 0, picture: String? = null) =
@@ -67,6 +68,12 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
         val tap = at.onGloballyPositioned { here[0] = it.boundsInWindow() }
             .clickable(null, null, onClickLabel = "Open the weather", role = Role.Button) { WeatherActivity.open(screen, here[0]) }
         val renew = Renewing(view.asking) { if (live) view.newWeather(act) }
+        if (own == Own.RAIN) return RainWidget(
+            report, view.clock24,
+            at.onGloballyPositioned { here[0] = it.boundsInWindow() }.clip(CARD).background(LocalKit.current.field)
+                .clickable(null, null, onClickLabel = "Open the rain", role = Role.Button) { RainActivity.open(screen, here[0]) },
+            live,
+        )
         key(view.quarter) {
             if (own == Own.FORECAST) WeatherCard(
                 report, view.clock24, tap.clip(CARD).background(LocalKit.current.field), renew,
@@ -103,9 +110,9 @@ private fun NoWeather(own: Own, act: HomeActivity, view: HomeView, modifier: Mod
         else -> "No weather yet" to null
     }
     val tap = if (press == null) Modifier else Modifier.clickable(null, null, role = Role.Button) { press() }
-    val back = if (own == Own.FORECAST) Modifier.clip(CARD).background(LocalKit.current.field) else Modifier.clip(CARD).background(SHADE)
+    val back = if (own != Own.WEATHER) Modifier.clip(CARD).background(LocalKit.current.field) else Modifier.clip(CARD).background(SHADE)
     Box(modifier.then(back).then(tap).padding(horizontal = 12.dp), Alignment.Center) {
-        if (own == Own.FORECAST) Words(words, 15, 20, 500, align = TextAlign.Center) else WallWords(words, 15, 20, 500)
+        if (own != Own.WEATHER) Words(words, 15, 20, 500, align = TextAlign.Center) else WallWords(words, 15, 20, 500)
     }
 }
 

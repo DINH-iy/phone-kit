@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -40,8 +41,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -93,8 +97,9 @@ private fun Block(modifier: Modifier = Modifier, content: @Composable ColumnScop
 /** All cards, from the next hours to when it was last asked. [t] is the time there. A tap on a day goes to [open]. */
 @Composable
 fun WeatherCards(
-    r: Report, t: LocalDateTime, air: Air?, rain: android.graphics.Bitmap?, clock24: Boolean, open: (LocalDate) -> Unit,
+    r: Report, t: LocalDateTime, air: Air?, rain: android.graphics.Bitmap?, clock24: Boolean, spot: String?, open: (LocalDate) -> Unit,
 ) = Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp), Arrangement.spacedBy(10.dp)) {
+    RainSoonCard(r, clock24, spot)
     val next = remember(r, t) { r.nextHours(24) }
     if (next.isNotEmpty()) HoursCard(remember(r, t, clock24) { WeatherTalk.soon(r, clock24) }, next, remember(r, t) { r.days.flatMap(::sun).filter { it.time > t } }, clock24)
     if (next.any { it.rain != null }) RainCard(next, clock24)
@@ -109,7 +114,7 @@ fun WeatherCards(
     Tiles(r.current())
     SunCard(r, t.toLocalDate(), t, clock24)
     MoonCard(r, t.toLocalDate(), t, clock24)
-    if (rain != null) MapCard(r, rain, tips.firstOrNull()?.text.orEmpty())
+    if (rain != null) MapCard(r, rain, spot, tips.firstOrNull()?.text.orEmpty())
     OutsideCard(r, t, air?.pollen)
     val c = LocalContext.current
     val asked = remember(r, clock24) {
@@ -560,11 +565,14 @@ private fun MoonCard(r: Report, date: LocalDate, t: LocalDateTime, clock24: Bool
 // ---- The map, and going outside ----
 
 @Composable
-private fun MapCard(r: Report, rain: android.graphics.Bitmap, text: String) = Block {
+private fun MapCard(r: Report, rain: android.graphics.Bitmap, spot: String?, text: String) = Block {
+    val from = LocalView.current
+    val here = remember { arrayOf(Rect.Zero) }
     val c = LocalContext.current
     val dp = LocalDensity.current.density
     Say("Radar and maps", 14.5f, 500, Modifier.padding(25.dp, 14.dp, 25.dp, 10.dp), quiet = true)
-    BoxWithConstraints(Modifier.padding(horizontal = 24.dp).fillMaxWidth().aspectRatio(342f / 192).clip(RoundedCornerShape(14.dp)).background(Color(0xFFA9CBEF))) {
+    BoxWithConstraints(Modifier.padding(horizontal = 24.dp).fillMaxWidth().aspectRatio(342f / 192).clip(RoundedCornerShape(14.dp)).background(Color(0xFFA9CBEF))
+        .onGloballyPositioned { here[0] = it.boundsInWindow() }.clickable(role = Role.Button, onClickLabel = "Open the map") { RainActivity.open(from, here[0], true, spot) }) {
         val w = constraints.maxWidth
         val h = constraints.maxHeight
         val map by produceState<ImageBitmap?>(null, r, rain, w) {
@@ -572,9 +580,9 @@ private fun MapCard(r: Report, rain: android.graphics.Bitmap, text: String) = Bl
         }
         map?.let { Image(it, "Map with the rain around ${r.place}", Modifier.fillMaxSize()) }
         Box(
-            Modifier.align(Alignment.BottomCenter).height(48.dp).padding(horizontal = 12.dp)
-                .clickable(null, null, role = Role.Button) { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WeatherMap.CREDIT))) } }
-                .padding(bottom = 5.dp),
+            // Only the words themselves: a tap anywhere else opens the map.
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp)
+                .clickable(null, null, role = Role.Button) { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WeatherMap.CREDIT))) } },
             Alignment.BottomCenter,
         ) {
             BasicText(
