@@ -228,6 +228,13 @@ class HomeView(private val state: HomeState) {
         private set
     private var sliding: Job? = null
 
+    /** How the list of apps is doing, for [peek]. */
+    var peekAll = { "not made yet" }
+
+    /** Everything that can keep a swipe from working, for finding mistakes. Nothing personal. */
+    fun peek() = "all ${all.value} to ${all.targetValue} running ${all.isRunning} open $allOpen job ${sliding?.isActive}; folder ${folder != null} ${grow.value}; " +
+        "picture ${big != null} ${bigger.value}; editing $editing picking $picking painting $painting; page $at moving $isMoving; typing $typing; " + peekAll()
+
     fun dragAll(by: Float) {
         sliding?.cancel()
         sliding = scope.launch { all.snapTo((all.value + by).coerceIn(0f, 1f)) }

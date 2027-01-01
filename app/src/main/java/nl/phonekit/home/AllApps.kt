@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,6 +83,13 @@ fun AllApps(state: HomeState, view: HomeView, hand: HomeHand, places: Places, st
         view.typing = false // Only now: this starts the effect again.
     }
     val pull = remember(height) { Pull(view, height) }
+    SideEffect {
+        view.peekAll = {
+            val seen = list.layoutInfo
+            "$pull, list at ${list.firstVisibleItemIndex}+${list.firstVisibleItemScrollOffset} of ${seen.totalItemsCount}, seen ${seen.visibleItemsInfo.size} in ${seen.viewportSize}, " +
+                "scrolling ${list.isScrollInProgress}, up ${list.canScrollForward}, down ${list.canScrollBackward}"
+        }
+    }
     val query = if (view.allOpen) view.query.trim().lowercase() else ""
     val shown = remember(state.apps, query) { state.find(query) }
     val recent = remember(state.apps, state.rows) { state.rows.recent.mapNotNull(state.apps::get) }
@@ -148,13 +156,20 @@ private val TOP = 60.dp
 private class Pull(private val view: HomeView, private val height: Int) : NestedScrollConnection {
     private var pulled = false
 
+    /** For [HomeActivity.dump]: how often the list was asked to move, and what was left of the last time. */
+    private var asked = 0
+    private var left = Offset.Zero
+    override fun toString() = "pulled $pulled, asked $asked, left $left"
+
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        asked++
         if (!pulled || available.y >= 0 || view.all.value >= 1f) return Offset.Zero
         view.dragAll(-available.y / (height * .45f))
         return available
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        left = available
         if (available.y <= 0 || source != NestedScrollSource.UserInput) return Offset.Zero
         pulled = true
         view.dragAll(-available.y / (height * .45f))
