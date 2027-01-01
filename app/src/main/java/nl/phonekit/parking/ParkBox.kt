@@ -47,7 +47,10 @@ data class ParkCar(
     /** For 100 kilometres: litres, or kWh. */ val uses: Double = 6.5, val height: Int = 0,
     val people: Int = 1, val walk: Int = 15, val card: Boolean = true,
     /** The limits for parking and tickets in cents, and for public transport in minutes, as in [ParkAsk]. */ val spend: Int = 0, val ride: Int = Int.MAX_VALUE,
+    /** One of [EASE]: if money counts more, or your time. */ val ease: Int = 1,
 ) {
+    val minute get() = EASE[ease].second
+
     /** The same traveller in another car. */
     fun inside(o: ParkCar) = copy(plate = o.plate, name = o.name, fuel = o.fuel, uses = o.uses, height = o.height)
 
@@ -57,6 +60,8 @@ data class ParkCar(
         const val LPG = "LPG"
         const val ELECTRIC = "Electric"
         val FUELS = listOf(PETROL, DIESEL, LPG, ELECTRIC)
+        /** With what a minute of your time is worth then, in cents. */
+        val EASE = listOf("Cheap" to 5, "Balanced" to 15, "Comfort" to 35)
     }
 }
 
@@ -257,7 +262,7 @@ object ParkBox {
         ParkCar(
             getString("plate", "")!!, getString("name", "")!!, getString("fuel", n.fuel)!!, getFloat("uses", n.uses.toFloat()).let { (it * 10).roundToInt() / 10.0 }, getInt("height", 0),
             getInt("people", 1), getInt("walk", n.walk), getBoolean("card", true),
-            getInt("spend", 0), getInt("ride", Int.MAX_VALUE),
+            getInt("spend", 0), getInt("ride", Int.MAX_VALUE), getInt("ease", 1).coerceIn(ParkCar.EASE.indices),
         )
     }
 
@@ -277,7 +282,7 @@ object ParkBox {
 
     fun saveCar(c: Context, v: ParkCar) = prefs(c).edit().putString("plate", v.plate).putString("name", v.name).putString("fuel", v.fuel).putFloat("uses", v.uses.toFloat())
         .putInt("height", v.height).putInt("people", v.people).putInt("walk", v.walk).putBoolean("card", v.card)
-        .putInt("spend", v.spend).putInt("ride", v.ride).apply()
+        .putInt("spend", v.spend).putInt("ride", v.ride).putInt("ease", v.ease).apply()
 
     /** What a kilometre costs in cents. The price at the pump is the average of the country from the CBS. Electricity is as at home. */
     suspend fun perKm(c: Context, car: ParkCar): Double = withContext(Dispatchers.IO) {

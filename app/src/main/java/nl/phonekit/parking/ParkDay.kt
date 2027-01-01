@@ -15,14 +15,14 @@ object ParkDay {
     /** What [stay] minutes cost in one place when you arrive at [t]. */
     fun place(d: ParkData, c: ParkChoice, t: LocalDateTime, stay: Int, people: Int, card: Boolean, to: ParkSpot?): ParkMoment {
         val cost = cost(d, c, t, stay)
-        return ParkMoment(t, if (c.ride != null && to != null) ParkRides.cost(c.ride, t, stay, people, card, ParkSpot(c.ride.lat, c.ride.lon).far(to) / 1000)?.let { it.first + it.second } else cost?.takeIf { it.longest == 0 || it.longest >= stay }?.cents, c.name)
+        return ParkMoment(t, if (c.ride != null && c.ride.own) cost?.cents.let { p -> (if (c.zone == null) 0 else p)?.plus(c.ov) } else if (c.ride != null && to != null) ParkRides.cost(c.ride, t, stay, people, card, ParkSpot(c.ride.lat, c.ride.lon).far(to) / 1000)?.let { it.first + it.second } else cost?.takeIf { it.longest == 0 || it.longest >= stay }?.cents, c.name)
     }
 
     /** The cheapest way near a place when you arrive at [t], from what is sure. Streets where nothing is known are left out. */
     fun around(d: ParkData, ask: ParkAsk, t: LocalDateTime, /** Zones that are too far on foot after all. */ far: Set<String> = emptySet(), group: ParkGroup = ParkGroup.ALL): ParkMoment {
         val a = ask.copy(come = t)
         val best = ParkPlan.start(d, a).filter { c ->
-            group.has(c) && c.sort != ParkSort.FREE && c.there != null && c.zone?.id !in far && !c.over(a.stay) && !c.old(t.toLocalDate().number()) && ParkPlan.over(c, a.copy(spend = 0)) == null
+            group.has(c) && c.sort != ParkSort.FREE && c.there != null && (c.ride != null || c.zone?.id !in far) && !c.over(a.stay) && !c.old(t.toLocalDate().number()) && ParkPlan.over(c, a.copy(spend = 0)) == null
         }.minWithOrNull(compareBy({ it.there }, { it.walk }))
         return ParkMoment(t, best?.there, best?.let { b -> b.name.ifEmpty { b.sort.label } }.orEmpty())
     }
@@ -35,7 +35,7 @@ object ParkDay {
 
     private fun cost(d: ParkData, c: ParkChoice, t: LocalDateTime, stay: Int): ParkCost? = when {
         c.zone == null -> null
-        c.sort == ParkSort.STREET -> ParkPlan.here(d, c.at, t, stay)?.second
+        c.sort == ParkSort.STREET || c.ride?.own == true -> ParkPlan.here(d, c.at, t, stay)?.second
         else -> d.price(c.zone, t, stay)
     }
 

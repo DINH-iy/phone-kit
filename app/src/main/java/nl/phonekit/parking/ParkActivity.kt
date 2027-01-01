@@ -75,7 +75,7 @@ class ParkActivity : ComponentActivity() {
     }
 }
 
-enum class ParkOver { NOTHING, SEARCH, TIME, CAR, LIMITS, PAY }
+enum class ParkOver { NOTHING, SEARCH, /** To find a place to compare with. */ OWN, TIME, CAR, LIMITS, PAY }
 
 /** What it takes to find the best place, in this order. */
 enum class ParkStep(val label: String) { PRICES("Prices"), DRIVE("Drive"), WALK("Walk"), DONE("") }
@@ -110,8 +110,14 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
     var group by mutableStateOf(ParkGroup.ALL)
     /** What is in the list and on the map. */
     val shown by derivedStateOf { choices.filter(group::has) }
+    /** To park at one place first and at another one later. Null when that is no better. */
+    var move by mutableStateOf<ParkChoice?>(null)
+        private set
+    /** A place you want to compare with the rest. */
+    var own by mutableStateOf<ParkPlace?>(null)
+        private set
     /** The best ones of [shown], for what was asked then. */
-    val tips by derivedStateOf { asked?.let { ParkPlan.tips(shown, it) }.orEmpty() }
+    val tips by derivedStateOf { asked?.let { ParkPlan.tips(shown, it, move.takeIf { group == ParkGroup.ALL }) }.orEmpty() }
     var asked by mutableStateOf<ParkAsk?>(null)
         private set
     /** What is being worked out now. Null when there is nothing to do. */
@@ -153,6 +159,8 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         chosen = null
         spot = null
         choices = emptyList()
+        move = null
+        own = null
         group = ParkGroup.ALL
         over = ParkOver.NOTHING
         panel = PanelAt.MIDDLE
@@ -164,6 +172,12 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         val new = ParkPlace("Point on the map", at)
         go(new)
         scope.launch { ParkBox.address(at)?.let { if (to === new) to = it } }
+    }
+
+    fun compare(p: ParkPlace?) {
+        own = p
+        chosen = null
+        over = ParkOver.NOTHING
     }
 
     fun change(v: ParkCar) {
@@ -204,9 +218,13 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         val to = to
         val last = asked
         // Other limits for the same trip: the roads are known already.
-        if (!busy && last != null && to != null && d != null && d === planned && choices.isNotEmpty() && last.to == to.at && last.copy(walk = car.walk, spend = car.spend, ride = car.ride) ==
-            last.copy(come = come, stay = stay, people = car.people, walk = car.walk, card = car.card, leave = later == null, spend = car.spend, ride = car.ride) && car.walk <= last.walk && cost == car.fuel to car.uses) {
-            asked = last.copy(spend = car.spend, ride = car.ride, walk = car.walk)
+        if (!busy && last != null && to != null && d != null && d === planned && choices.isNotEmpty() && last.to == to.at && last.copy(walk = car.walk, spend = car.spend, ride = car.ride, minute = car.minute) ==
+            last.copy(come = come, stay = stay, people = car.people, walk = car.walk, card = car.card, leave = later == null, spend = car.spend, ride = car.ride, minute = car.minute, own = own) && car.walk <= last.walk && cost == car.fuel to car.uses) {
+            val ask = last.copy(spend = car.spend, ride = car.ride, walk = car.walk, minute = car.minute)
+            asked = ask
+            planning?.cancel()
+            step = null
+            planning = scope.launch { turn(d, ask) }
             return
         }
         planning?.cancel()
@@ -215,13 +233,15 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         cost = car.fuel to car.uses
         planning = scope.launch {
             step = ParkStep.PRICES
-            val ask = ParkAsk(to.at, come, stay, car.people, car.walk, car.card, me, ParkBox.perKm(c, car), later == null, car.spend, car.ride)
+            val ask = ParkAsk(to.at, come, stay, car.people, car.walk, car.card, me, ParkBox.perKm(c, car), later == null, car.spend, car.ride, car.minute, own)
             asked = ask
+            if (chosen?.move == null) move = null
             val all = withContext(Dispatchers.Default) { ParkPlan.start(d, ask) }
             renew(ParkPlan.finish(d, all, ask), false)
             delay(700) // Not for every tap on a plus.
             step = ParkStep.DRIVE
             renew(ParkBox.routes(d, all, ask) { renew(it, false); step = ParkStep.WALK }, true)
+            turn(d, ask)
             if (!ParkBox.guessed) {
                 step = ParkStep.DONE
                 delay(900)
@@ -230,10 +250,17 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         }
     }
 
+    /** If it helps to move the car halfway. */
+    private suspend fun turn(d: ParkData, ask: ParkAsk) {
+        val all = choices
+        move = withContext(Dispatchers.Default) { ParkPlan.move(d, all, ask) }
+        if (chosen?.move != null) chosen = move
+    }
+
     /** What was chosen stays chosen, with its new price. When it isn't there any more at the [end], the list comes back. */
     private fun renew(all: List<ParkChoice>, end: Boolean) {
         choices = all
-        chosen?.let { c -> chosen = all.find { it.sort == c.sort && it.zone?.id == c.zone?.id && it.name == c.name } ?: c.takeIf { !end } }
+        chosen?.takeIf { it.move == null }?.let { c -> chosen = all.find { it.sort == c.sort && it.zone?.id == c.zone?.id && it.name == c.name } ?: c.takeIf { !end } }
     }
 
     /** The colour goes by what an hour costs there, without the driving. */

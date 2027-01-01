@@ -15,6 +15,15 @@ Last updated: 1 January 2027, 20:37
 
 ## 2. Ready
 
+On the Pixel since 1 January 2027, 21:08 (tried on the test phone, not yet by hand on the Pixel):
+
+- [x] **Parking: move the car or leave it.** When it only costs money for a part of the time, the list also has "Move at 18:00", with where to go then. Each way says what it saves and how much longer it takes, there and back.
+- [x] **Parking: Cheap, Balanced or Comfort.** Decides what the best pick is. The last button at the top.
+- [x] **Parking: compare a place of your own**, with a guess for the bus or train from there.
+- [x] **Parking: Walk route and Transit route** open Google Maps, from the car to where you are going.
+- [x] **Folders: Use for all folders** gives the folders with their own colour the one of that page too. With Undo.
+- [x] **Seconds in the clock** at the top left. It is on. The switch for it in the app only shows after the app got a permission over the cable (WRITE_SECURE_SETTINGS).
+
 On the Pixel since 1 January 2027, 20:49 (tried on the test phone, not yet by hand on the Pixel):
 
 - [x] **Parking: see what it is doing.** While it looks, a small bar shows Prices, Drive and Walk, each with a tick when it is done.

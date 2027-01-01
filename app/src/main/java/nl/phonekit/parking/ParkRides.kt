@@ -7,7 +7,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 enum class RideBy(val label: String, val wait: Int, val speed: Double, val bend: Double) {
-    METRO("metro", 11, 30.0, 1.25), TRAM("tram", 11, 19.0, 1.3), BUS("bus", 13, 21.0, 1.3), TRAIN("train", 14, 50.0, 1.15)
+    METRO("metro", 11, 30.0, 1.25), TRAM("tram", 11, 19.0, 1.3), BUS("bus", 13, 21.0, 1.3), TRAIN("train", 14, 50.0, 1.15), FOOT("foot", 0, 4.6, 1.25)
 }
 
 /**
@@ -25,6 +25,7 @@ class ParkRide(
     /** Without an OV card it costs this much. Null when a bank card is fine too. */
     val bank: Int? = null,
     val rule: String, val from: String,
+    /** You chose this place yourself, so it isn't a real P+R. The street has its own price there. */ val own: Boolean = false,
 )
 
 object ParkRides {
@@ -71,8 +72,15 @@ object ParkRides {
     private const val START = 121
     private const val UNKNOWN = -1
 
+    /** A place you chose yourself. How you go on from there is a guess by how far it is. */
+    fun own(p: ParkPlace, to: ParkSpot): ParkRide {
+        val by = p.at.far(to).let { if (it < 1500) RideBy.FOOT else if (it < 7000) RideBy.BUS else RideBy.TRAIN }
+        return ParkRide(p.name, p.at.lat, p.at.lon, by, 0, rule = if (by == RideBy.FOOT) "" else "The trip is a guess. Transit route shows the real one.", from = "", own = true)
+    }
+
     /** About what one person pays for one way, for a distance in a straight line. */
     fun ticket(by: RideBy, km: Double): Int = (km * by.bend).let { far ->
+        if (by == RideBy.FOOT) return 0
         if (by != RideBy.TRAIN) return START + (far * 22).roundToInt()
         // The train goes by steps. Up to nine kilometres it is always the same.
         val steps = listOf(9 to 330, 10 to 350, 20 to 580, 30 to 800, 40 to 1020, 50 to 1240, 75 to 1800, 100 to 2270, 150 to 2880, 200 to 3330)

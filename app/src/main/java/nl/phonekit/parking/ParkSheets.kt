@@ -101,6 +101,14 @@ fun LimitSheet(v: ParkView) {
     // The last one is no limit.
     val money = listOf(100, 200, 300, 400, 500, 600, 750, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 0)
     val rides = listOf(0, 10, 15, 20, 30, 45, 60, Int.MAX_VALUE)
+    Txt("What counts more", 16f, 400)
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        ParkCar.EASE.forEachIndexed { i, (name, _) ->
+            SegmentedButton(i == car.ease, { v.change(car.copy(ease = i)) }, SegmentedButtonDefaults.itemShape(i, ParkCar.EASE.size), Modifier.heightIn(min = 48.dp), icon = {}) { Txt(name, 15f, 500, lines = 1) }
+        }
+    }
+    Txt("An hour less on the way may cost €${car.minute * 60 / 100}.", 13.5f, 400, quiet = true)
+    Txt("At most", 20f, 500, Modifier.padding(top = 8.dp).semantics { heading() })
     SlideLine("Parking and tickets", if (car.spend == 0) "Any price" else euro(car.spend).removeSuffix(".00"), money.size, money.indexOf(car.spend).let { if (it < 0) money.lastIndex else it }) { v.change(car.copy(spend = money[it])) }
     SlideLine("Walking", "${car.walk} min", 8, (car.walk / 5 - 1).coerceIn(0, 7)) { v.change(car.copy(walk = (it + 1) * 5)) }
     SlideLine("Public transport", when (car.ride) { 0 -> "None"; Int.MAX_VALUE -> "Any time"; else -> "${car.ride} min" }, rides.size, rides.indexOf(car.ride).coerceAtLeast(0)) { v.change(car.copy(ride = rides[it])) }
@@ -184,7 +192,7 @@ private fun far(metres: Double) = if (metres < 950) "${(metres / 50).roundToInt(
 
 /** Finds a place while you type. */
 @Composable
-fun ParkSearch(v: ParkView) {
+fun ParkSearch(v: ParkView, title: String, pick: (ParkPlace) -> Unit) {
     val c = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     var name by remember { mutableStateOf("") }
@@ -192,7 +200,7 @@ fun ParkSearch(v: ParkView) {
     var message by remember { mutableStateOf(HINT) }
     val field = remember { FocusRequester() }
     val before = remember { ParkBox.before(c) }
-    val go = { p: ParkPlace -> ParkBox.keep(c, p); v.go(p) }
+    val go = { p: ParkPlace -> ParkBox.keep(c, p); pick(p) }
     LaunchedEffect(Unit) { field.requestFocus() }
     LaunchedEffect(name) {
         val typed = name.trim()
@@ -214,10 +222,10 @@ fun ParkSearch(v: ParkView) {
             Row(Modifier.height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 MarkButton(Marks.BACK, "Back") { v.over = ParkOver.NOTHING }
                 BasicTextField(
-                    name, { name = it }, Modifier.weight(1f).padding(horizontal = 4.dp).focusRequester(field).semantics { contentDescription = "Where to?" },
+                    name, { name = it }, Modifier.weight(1f).padding(horizontal = 4.dp).focusRequester(field).semantics { contentDescription = title },
                     singleLine = true, textStyle = TextStyle(scheme.onSurface, 17.sp, fontFamily = pixelFace), cursorBrush = SolidColor(scheme.primary),
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions { found?.firstOrNull()?.let(go) },
-                    decorationBox = { text -> Box(contentAlignment = Alignment.CenterStart) { if (name.isEmpty()) Txt("Where to?", 17f, 400, quiet = true); text() } },
+                    decorationBox = { text -> Box(contentAlignment = Alignment.CenterStart) { if (name.isEmpty()) Txt(title, 17f, 400, quiet = true); text() } },
                 )
                 if (name.isNotEmpty()) MarkButton(Marks.CLOSE, "Clear") { name = "" }
             }
