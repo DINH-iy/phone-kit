@@ -2,16 +2,25 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 3:02
+Last updated: 1 January 2027, 14:55
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
 
 ## 1. Being worked on now
 
-Nothing at the moment.
+- [ ] **The list of all apps sometimes stops scrolling.** The cause is not found yet. The app on the Pixel keeps a read-out. When it happens: don't press Back or Home, connect the cable and say so.
+- [ ] **Google's own buttons stay visible too long** when you swipe the notifications down.
 
 ## 2. Ready
+
+New on 1 January 2027, 14:55:
+
+- [x] **Rain**, an app of its own in the list of apps, like Buienalarm: a graph of the next 2 or 24 hours, and a map with moving rain that you can drag and zoom. Also opens from the weather: the rain card at the top and the map at the bottom. The map is only for the Netherlands, Belgium and a bit around them.
+- [x] **Rain alerts**, behind the bell: up to 45 minutes before it starts. Android looks about every 15 minutes, for the place where the weather was last updated.
+- [x] **Rain widget** with the graph. Hold an empty place, Widgets, Fuck Google Restrictions, Rain.
+- [x] **Rain is blue in the weather drawings**, and snow has white snowflakes.
+- [x] **The home screen no longer stays empty** after leaving it with a picture open.
 
 On the Pixel since 1 January 2027, 3:02:
 
