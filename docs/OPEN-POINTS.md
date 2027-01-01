@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 17:18
+Last updated: 1 January 2027, 18:06
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -15,7 +15,7 @@ Last updated: 1 January 2027, 17:18
 
 ## 2. Ready
 
-Finished, but **not on the Pixel yet** (tried on the test phone):
+On the Pixel since 1 January 2027, 18:06 (tried on the test phone, not yet by hand on the Pixel):
 
 - [x] **Parking**, an app of its own in the list of apps.
   - A map of the Netherlands with what an hour costs in each zone, with the real prices, day tickets, free evenings and holidays.
