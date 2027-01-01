@@ -29,6 +29,13 @@ object HomeFront {
     var barFading = false
         set(value) = change(field != value) { field = value }
 
+    /**
+     * True while something of Android is over our home screen, like the notification panel. That brings back Google's bar,
+     * but Android still tells us that we have it and that it is hidden, and doesn't always tell the lines that it is there.
+     */
+    var under = false
+        set(value) = change(field != value) { field = value }
+
     /** The longest that Android takes to let Google's bar appear or go away, with some extra for when the phone is busy. */
     fun barTime(comes: Boolean) = ((if (comes) 500 else 1500) * ValueAnimator.getDurationScale()).toLong() + 200
 
