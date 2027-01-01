@@ -103,24 +103,24 @@ fun OneDay(r: Report, d: Day, like: Hour, t: LocalDateTime, clock24: Boolean, sc
                 hours.mapNotNull { it.wind }.maxOrNull(),
             )
         }
-        Box(Modifier.fillMaxWidth().heightIn(min = 232.dp).graphicsLayer { alpha = 1 - (scroll.value / FADED.toPx()).coerceIn(0f, 1f) }) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 246.dp).graphicsLayer { alpha = 1 - (scroll.value / FADED.toPx()).coerceIn(0f, 1f) }) {
             Column(
                 Modifier.padding(start = 32.dp, end = 128.dp)
                     .clearAndSetSemantics { contentDescription = "$date, $words, high ${d.high}, low ${d.low}${short.spoken()}"; heading() },
             ) {
-                Say(date, 15f, 500, Modifier.padding(top = 18.dp), quiet = true)
-                Row(Modifier.padding(top = 6.dp)) {
-                    Say("${d.high}°", 76f, 400, Modifier.alignByBaseline(), lines = 1)
-                    Say("${d.low}°", 32f, 400, Modifier.alignByBaseline().padding(start = 8.dp), quiet = true, lines = 1)
+                Say(date, 16.5f, 500, Modifier.padding(top = 16.dp), quiet = true)
+                Row(Modifier.padding(top = 2.dp)) {
+                    Say("${d.high}°", 86f, 400, Modifier.alignByBaseline(), lines = 1)
+                    Say("${d.low}°", 37f, 400, Modifier.alignByBaseline().padding(start = 10.dp), quiet = true, lines = 1)
                 }
-                Say(words, 18.5f, 600)
-                if (short.feels != null) Say("Feels like ${short.feels}°", 15f, 500, Modifier.padding(top = 5.dp))
+                Say(words, 21f, 600)
+                if (short.feels != null) Say("Feels like ${short.feels}°", 17f, 500, Modifier.padding(top = 4.dp))
                 ShortLine(short, Modifier.padding(top = 9.dp, bottom = 20.dp))
             }
             Box(Modifier.align(Alignment.TopEnd).padding(end = 88.dp).size(56.dp), Alignment.Center) {
-                if (like.light && like.sky == Sky.CLEAR) Sun(Modifier.size(54.dp)) else like.sky.Small(like.light, 44.dp)
+                if (like.light && like.sky == Sky.CLEAR) Sun(Modifier.size(56.dp)) else like.sky.Small(like.light, 48.dp)
             }
-            Dressed(like, r.lat < 0, awake, 178.dp, Modifier.align(Alignment.TopEnd).padding(top = 34.dp, end = 13.dp))
+            Dressed(like, r.lat < 0, awake, 196.dp, Modifier.align(Alignment.TopEnd).padding(top = 34.dp, end = 13.dp))
         }
         DayCards(r, d, hours, t, clock24)
     }
@@ -135,8 +135,8 @@ class Short(val feels: Int?, val rain: String?, val wind: Int?) {
 @Composable
 fun ShortLine(s: Short, modifier: Modifier) = FlowRow(modifier, Arrangement.spacedBy(16.dp), Arrangement.spacedBy(4.dp)) {
     for ((mark, text) in listOf(Marks.UMBRELLA to s.rain, Marks.WIND to s.wind?.let { "$it km/h" })) if (text != null) Row(verticalAlignment = Alignment.CenterVertically) {
-        Drawing(mark, Color.White, 1.9f, Modifier.size(19.dp))
-        Say(text, 15f, 600, Modifier.padding(start = 6.dp), lines = 1)
+        Drawing(mark, Color.White, 1.9f, Modifier.size(22.dp))
+        Say(text, 17f, 600, Modifier.padding(start = 7.dp), lines = 1)
     }
 }
 
