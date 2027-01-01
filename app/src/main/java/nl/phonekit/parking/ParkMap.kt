@@ -133,13 +133,13 @@ private fun feature(at: ParkSpot, more: JSONObject) = JSONObject().put("type", "
 /** The colour of where you want to be. No price has it. */
 const val HERE = -1
 
-/** A label on the map: [text] is a price, and maybe why it is a good one. */
-class ParkLabel(val at: ParkSpot, val text: String, val colour: Int, val chosen: Boolean)
+/** A label on the map: [text] is a price, and maybe why it is a good one. [choice] is what a tap on it opens. */
+class ParkLabel(val at: ParkSpot, val text: String, val colour: Int, val chosen: Boolean, val choice: ParkChoice? = null)
 
 /** The map with what parking costs and where the meters are, with [meter] bigger. [on] is what was tapped. It goes to [look] each time [back] changes. When that is where you want to go, it shows the [labels] around it too. */
 @Composable
 fun ParkMap(
-    d: ParkData?, come: LocalDateTime, me: ParkSpot?, to: ParkSpot?, look: ParkSpot?, back: Int, eye: ParkEye, labels: List<ParkLabel>, /** Where you want to be. */ goal: ParkLabel?, zone: String?, meter: ParkSpot?, on: ParkSpot?, /** What is over the map, in pixels. */ top: Int, low: Int, tap: (ParkSpot) -> Unit, hold: (ParkSpot) -> Unit, modifier: Modifier,
+    d: ParkData?, come: LocalDateTime, me: ParkSpot?, to: ParkSpot?, look: ParkSpot?, back: Int, eye: ParkEye, labels: List<ParkLabel>, /** Where you want to be. */ goal: ParkLabel?, zone: String?, meter: ParkSpot?, on: ParkSpot?, /** What is over the map, in pixels. */ top: Int, low: Int, /** With the label that was under the finger. */ tap: (ParkSpot, ParkLabel?) -> Unit, hold: (ParkSpot) -> Unit, modifier: Modifier,
 ) {
     val c = LocalContext.current
     val dp = c.resources.displayMetrics.density
@@ -162,6 +162,8 @@ fun ParkMap(
         if (now == null || !now.contains(seen) || now.high > 12 * seen.high || now.high > FAR && 3 * seen.high < FAR) part = seen.around()
     }
     val tapped by rememberUpdatedState(tap)
+    // The last one is on top.
+    val shown by rememberUpdatedState((labels.reversed() + listOfNotNull(goal)).sortedBy { it.chosen })
     val held by rememberUpdatedState(hold)
     LaunchedEffect(view) {
         view.getMapAsync { m ->
@@ -170,7 +172,16 @@ fun ParkMap(
             m.setLatLngBoundsForCameraTarget(LatLngBounds.from(53.8, 7.6, 50.5, 3.0))
             m.addOnCameraMoveListener { look(m) }
             m.addOnCameraIdleListener { eye.at = m.cameraPosition; look(m) }
-            m.addOnMapClickListener { tapped(ParkSpot(it.latitude, it.longitude)); true }
+            m.addOnMapClickListener { at ->
+                // By what is on the screen: from far away a label is a long way from its place.
+                val p = m.projection.toScreenLocation(at)
+                fun hit(more: Float) = shown.lastOrNull { l ->
+                    val foot = m.projection.toScreenLocation(LatLng(l.at.lat, l.at.lon))
+                    abs(p.x - foot.x) < (wide(l) / 2 + more) * dp && foot.y - p.y in -more * dp..(tall(l) + 10 + more) * dp
+                }
+                tapped(ParkSpot(at.latitude, at.longitude), hit(0f) ?: hit(6f))
+                true
+            }
             m.addOnMapLongClickListener {
                 view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 held(ParkSpot(it.latitude, it.longitude))
@@ -253,11 +264,15 @@ class ParkEye { var at: CameraPosition? = null; var back = -1 }
 /** What you see before it is known where you are: the whole country. */
 private val MIDDLE = ParkSpot(52.15, 5.35)
 
+private fun words(l: ParkLabel) = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = if (l.chosen) 15f else 13f; isFakeBoldText = true; textAlign = Paint.Align.CENTER }
+private fun wide(l: ParkLabel) = words(l).measureText(l.text) + 18
+private fun tall(l: ParkLabel) = if (l.chosen) 28f else 24f
+
 /** A price in a bubble with a point. */
 private fun label(l: ParkLabel, dp: Float): Bitmap {
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = if (l.chosen) 15f else 13f; isFakeBoldText = true; textAlign = Paint.Align.CENTER }
-    val wide = paint.measureText(l.text) + 18
-    val tall = if (l.chosen) 28f else 24f
+    val paint = words(l)
+    val wide = wide(l)
+    val tall = tall(l)
     return Bitmap.createBitmap(((wide + 4) * dp).toInt(), ((tall + 10) * dp).toInt(), Bitmap.Config.ARGB_8888).also { b ->
         val on = Canvas(b).apply { scale(dp, dp) }
         val x = (wide + 4) / 2

@@ -118,14 +118,14 @@ private fun ParkingMap(v: ParkView, low: Int, top: Int) {
     val near = v.near
     val labels = remember(v.shown, v.chosen, v.tips, near) {
         v.chosen?.move?.let { listOf(it.first, it.next).map { ch -> ParkLabel(ch.at, price(ch), v.colour(ch), false) } }
-            ?: v.shown.filter { it.total != null && it !== near }.map { ch -> ParkLabel(ch.at, listOfNotNull(v.word(ch)?.let { say(it) }, price(ch)).joinToString(" "), v.colour(ch), ch === v.chosen) }
+            ?: v.shown.filter { it.total != null && it !== near }.map { ch -> ParkLabel(ch.at, listOfNotNull(v.word(ch)?.let { say(it) }, price(ch)).joinToString(" "), v.colour(ch), ch === v.chosen, ch) }
     }
     // Where you want to be never looks like a place that was found.
     val goal = remember(v.to, d, v.come, v.stay, v.chosen, v.tips, near, labels) {
         val to = v.to ?: return@remember null
         if (v.chosen?.move != null && labels.any { it.at.far(to.at) < 120 }) return@remember null
         val best = near?.let(v::word)?.takeIf { it == "Best" }
-        ParkLabel(to.at, listOfNotNull(if (best == null) say("Here") else say("Here") + " · " + say(best), (near ?: v.at(to.at))?.takeIf { it.there != null }?.let(::price)).joinToString(" "), HERE, near != null && near === v.chosen)
+        ParkLabel(to.at, listOfNotNull(if (best == null) say("Here") else say("Here") + " · " + say(best), (near ?: v.at(to.at))?.takeIf { it.there != null }?.let(::price)).joinToString(" "), HERE, near != null && near === v.chosen, near)
     }
     val here = v.spot ?: v.me.takeIf { v.to == null }
     val zone = v.chosen?.zone ?: remember(here, d, v.come, v.stay) { here?.let(v::at)?.zone }
@@ -136,11 +136,12 @@ private fun ParkingMap(v: ParkView, low: Int, top: Int) {
         val (z, at) = if (parked != null && v.chosen == null && v.spot == null) d.zones.find { it.id == parked.zone } to parked.at else zone to (v.chosen?.at ?: here)
         if (z?.kind == ParkKind.STREET && at != null) ParkPlan.meter(d, z, at) else null
     }
-    ParkMap(d, v.come, v.me, v.to?.at, v.look, v.back, v.eye, if (v.to == null) emptyList() else labels, goal, zone?.id, meter?.at, v.chosen?.at ?: v.spot, top, low, { p ->
+    ParkMap(d, v.come, v.me, v.to?.at, v.look, v.back, v.eye, if (v.to == null) emptyList() else labels, goal, zone?.id, meter?.at, v.chosen?.at ?: v.spot, top, low, { p, label ->
         // A tap on a price is for that one.
-        val near = v.shown.filter { it.total != null }.minByOrNull { it.at.far(p) }?.takeIf { it.at.far(p) < 45 }
+        val at = label?.at ?: p
+        val near = label?.choice ?: v.shown.filter { it.total != null }.minByOrNull { it.at.far(at) }?.takeIf { it.at.far(at) < 45 }
         v.chosen = near
-        v.spot = if (near == null) p else null
+        v.spot = if (near == null) at else null
         if (v.panel == PanelAt.LOW) v.panel = PanelAt.MIDDLE
     }, v::point, Modifier.fillMaxSize())
 }
