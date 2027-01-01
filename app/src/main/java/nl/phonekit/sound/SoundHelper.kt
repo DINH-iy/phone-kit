@@ -39,6 +39,7 @@ object SoundHelper {
     const val PAIRED = 5
     const val KEEP = 6
     const val RELEASE = 7
+    const val CLEAN = 8
 
     private const val APP = "nl.phonekit"
     private const val PROCESS = "phonekit_sound"
@@ -150,6 +151,8 @@ object SoundHelper {
                 PAIRED -> trying(Unit) { adb("disablePairing") }
                 KEEP -> reply?.writeString(trying(null) { keep(data.readString()) })
                 RELEASE -> trying(Unit) { wireless(false) }
+                // Only what Android itself calls safe: not what plays, runs or is on the screen.
+                CLEAN -> reply?.writeInt(trying(0) { if (ProcessBuilder("am", "kill-all").start().waitFor() == 0) 1 else 0 })
                 else -> return super.onTransact(code, data, reply, flags)
             }
             return true
