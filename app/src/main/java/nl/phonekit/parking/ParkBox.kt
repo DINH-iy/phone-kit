@@ -160,7 +160,6 @@ object ParkBox {
         val sorts = if (typed.any { it.isDigit() }) "woonplaats OR weg OR adres OR postcode" else "woonplaats OR weg"
         val docs = JSONObject(text("https://api.pdok.nl/bzk/locatieserver/search/v3_1/suggest?rows=60&fl=type,weergavenaam,centroide_ll,woonplaatsnaam,provincienaam&fq=" + Uri.encode("type:($sorts)") + "&q=" + Uri.encode(typed)))
             .getJSONObject("response").getJSONArray("docs")
-        fun known(s: String) = s.replace("'s-Gravenhage", "Den Haag").replace("'s-Hertogenbosch", "Den Bosch")
         (0..<docs.length()).mapNotNull { i ->
             val d = docs.getJSONObject(i)
             val (lon, lat) = d.optString("centroide_ll").removePrefix("POINT(").removeSuffix(")").split(' ').mapNotNull { it.toDoubleOrNull() }.takeIf { it.size == 2 } ?: return@mapNotNull null
@@ -169,6 +168,17 @@ object ParkBox {
             else ParkPlace(name.substringBefore(", "), ParkSpot(lat, lon), name.substringAfter(", ", ""), ParkFound.STREET)
         }
     }
+
+    /** The nearest address, for a place that was pointed at on the map. Null when there is none close by. */
+    suspend fun address(at: ParkSpot): ParkPlace? = withContext(Dispatchers.IO) {
+        runCatching {
+            val d = JSONObject(text("https://api.pdok.nl/bzk/locatieserver/search/v3_1/reverse?rows=1&type=adres&lat=${at.lat}&lon=${at.lon}")).getJSONObject("response").getJSONArray("docs").getJSONObject(0)
+            val name = known(d.getString("weergavenaam"))
+            ParkPlace(name.substringBefore(", "), at, name.substringAfter(", ", "").replace(Regex("^\\d{4} ?[A-Z]{2} "), ""), ParkFound.STREET).takeIf { d.getDouble("afstand") < 200 }
+        }.getOrNull()
+    }
+
+    private fun known(s: String) = s.replace("'s-Gravenhage", "Den Haag").replace("'s-Hertogenbosch", "Den Bosch")
 
     /** What Android finds by itself. There is no answer on a phone without it. */
     private suspend fun places(c: Context, typed: String): List<ParkPlace> {

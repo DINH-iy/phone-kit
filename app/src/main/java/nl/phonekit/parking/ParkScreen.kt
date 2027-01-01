@@ -50,7 +50,7 @@ private val WARN = Color(0xFFFFCB3D)
 fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit) {
     val c = LocalContext.current
     val d = ParkBox.data
-    LaunchedEffect(d, v.to, v.come, v.stay, v.car, v.me != null) { v.plan() }
+    LaunchedEffect(d, v.to?.at, v.come, v.stay, v.car, v.me != null) { v.plan() }
     BackHandler(v.over == ParkOver.SEARCH || v.chosen != null || v.spot != null || v.to != null) {
         when {
             v.over == ParkOver.SEARCH -> v.over = ParkOver.NOTHING
@@ -105,7 +105,7 @@ private fun ParkingMap(v: ParkView, low: Int, top: Int) {
         v.chosen = near
         v.spot = if (near == null) p else null
         if (v.panel == PanelAt.LOW) v.panel = PanelAt.MIDDLE
-    }, Modifier.fillMaxSize())
+    }, v::point, Modifier.fillMaxSize())
 }
 
 /** What floats on the map. */
@@ -182,7 +182,7 @@ private fun Panel(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit)
             v.to != null -> Choices(v)
             v.me != null -> Here(v, v.me!!, v.blur, told)
             else -> {
-                Txt("Search, or tap a street on the map.", 16f, 400, Modifier.padding(8.dp))
+                Txt("Search, or hold a place on the map.", 16f, 400, Modifier.padding(8.dp))
                 if (!ParkBox.allowed(c)) ParkButton("Use where I am", Modifier.fillMaxWidth(), true, askPlace)
             }
         }

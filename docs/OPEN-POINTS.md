@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 20:29
+Last updated: 1 January 2027, 20:37
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -14,6 +14,11 @@ Last updated: 1 January 2027, 20:29
 
 
 ## 2. Ready
+
+Ready on 1 January 2027, 20:37, goes on the Pixel when the cable is in (tried on the test phone):
+
+- [x] **The home screen stays after an update.** Android showed Google's home screen then, until you pressed Home. Needs the switch Clear all, which is on.
+- [x] **Parking: hold a place on the map** to see where to park if you go there.
 
 On the Pixel since 1 January 2027, 20:29 (tried on the test phone, not yet by hand on the Pixel):
 
