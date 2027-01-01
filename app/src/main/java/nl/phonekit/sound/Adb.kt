@@ -53,11 +53,16 @@ object Adb {
 
     private fun file(c: Context) = File(c.noBackupFilesDir, "adb.key")
 
-    fun paired(c: Context) = File(c.noBackupFilesDir, "adb.paired").exists()
+    private fun mark(c: Context) = File(c.noBackupFilesDir, "adb.paired")
+
+    fun paired(c: Context) = mark(c).exists()
+
+    /** When it connected with [pair] for the last time. Android forgets a key that wasn't used for a week. */
+    fun since(c: Context) = mark(c).lastModified()
 
     /** For when Android doesn't know this key any more. */
     fun forget(c: Context) {
-        File(c.noBackupFilesDir, "adb.paired").delete()
+        mark(c).delete()
     }
 
     /** Connects for the first time. [code] is what Android shows, [port] where it waits for it. */
@@ -77,7 +82,7 @@ object Adb {
             // Only with the right code this can be read.
             crypt(Cipher.DECRYPT_MODE, secret, receive(input, 1))
         }
-        File(c.noBackupFilesDir, "adb.paired").createNewFile()
+        mark(c).run { if (!createNewFile()) setLastModified(System.currentTimeMillis()) }
     }
 
     /** Runs a command with adb's rights and gives back what it says. */

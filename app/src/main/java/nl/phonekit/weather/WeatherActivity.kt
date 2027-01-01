@@ -14,35 +14,31 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -66,6 +62,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.util.Date
 import kotlin.math.max
 import kotlin.math.min
@@ -152,7 +149,7 @@ class WeatherView(private val c: Context, private val scope: CoroutineScope) {
     var time by mutableLongStateOf(0L)
         private set
     var over by mutableStateOf(Over.NOTHING)
-    /** The day that is open over the weather. */
+    /** The day it starts on. Null is today. */
     var day by mutableStateOf<LocalDate?>(null)
     /** Goes up each time you come from the home screen: then it starts at the top. */
     var opened by mutableIntStateOf(0)
@@ -265,60 +262,80 @@ fun Modifier.backdrop(h: Hour?): Modifier {
     return drawBehind { drawRect(Brush.linearGradient(listOf(top, bottom), Offset.Zero, Offset(size.width * .45f, size.height))) }
 }
 
+/** The days you can look at, from yesterday on, and how each of them mostly is. Today is as it is now. */
+private class SkyWeek(val days: List<Day>, val like: List<Hour>, val now: Hour?, val today: Int) {
+    fun sky(page: Int) = if (page == today) now else like.getOrNull(page)
+}
+
+private fun Report.toWeek(now: Hour): SkyWeek {
+    val today = localTime().toLocalDate()
+    val days = week(today).filter { hoursOf(it.date).isNotEmpty() }
+    return SkyWeek(days, days.map { WeatherTalk.typical(it, hoursOf(it.date)) }, now, days.indexOfFirst { it.date == today }.coerceAtLeast(0))
+}
+
 @Composable
 private fun WeatherScreen(view: WeatherView) {
     val r = view.report
     val now = remember(r, view.time) { r?.current() }
+    val week = remember(r, now) { if (r == null || now == null) NO_DAYS else r.toWeek(now) }
     val slide = remember { Animatable(0f) }
     LaunchedEffect(view.over) { slide.animateTo(if (view.over == Over.MENU) 1f else 0f, tween(300)) }
-    val day = view.day?.takeIf { d -> r != null && r.week(r.localTime().toLocalDate()).any { it.date == d } && r.hoursOf(d).isNotEmpty() }
-    BackHandler(view.over != Over.NOTHING || day != null) {
+    // Another place, or tapped again on the home screen: then it starts again.
+    val pages by rememberUpdatedState(week.days.size)
+    val pager = remember(view.spot?.id, view.opened, week.days.isEmpty()) {
+        PagerState(week.days.indexOfFirst { it.date == view.day }.takeIf { it >= 0 } ?: week.today) { pages }
+    }
+    val scrolls = remember(pager) { List(MOST_DAYS) { ScrollState(0) } }
+    // A day that you leave starts at the top the next time.
+    LaunchedEffect(pager, scrolls) {
+        snapshotFlow { pager.settledPage }.collect { at -> scrolls.forEachIndexed { i, s -> if (i != at) s.scrollTo(0) } }
+    }
+    val scope = rememberCoroutineScope()
+    val go = { page: Int -> if (page in week.days.indices) scope.launch { pager.animateScrollToPage(page, animationSpec = tween(380, easing = SETTLE)) }; Unit }
+    BackHandler(view.over != Over.NOTHING || week.days.isNotEmpty() && pager.currentPage != week.today) {
         when (view.over) {
-            Over.NOTHING -> view.day = null
+            Over.NOTHING -> go(week.today)
             Over.MENU -> view.over = Over.NOTHING
             else -> view.over = Over.MENU
         }
     }
-    // The weather stays under an open day, so it is where you left it when you come back.
-    val opens = remember(view.opened) { MutableTransitionState(day != null) }
-    opens.targetState = day != null
-    val covered = opens.isIdle && opens.currentState
-    val scroll = key(view.spot?.id, view.opened) { rememberScrollState() }
+    val look = week.sky(pager.currentPage) ?: now
     val away = with(LocalDensity.current) { FADED.toPx() }
+    val scroll = scrolls[pager.currentPage.coerceIn(scrolls.indices)]
     val awake by remember(scroll, away) { derivedStateOf { scroll.value < away } }
-    BoxWithConstraints(Modifier.fillMaxSize().backdrop(now), Alignment.TopCenter) {
+    BoxWithConstraints(Modifier.fillMaxSize().backdrop(look), Alignment.TopCenter) {
         if (view.over == Over.SEARCH) return@BoxWithConstraints FindPlace(view)
         if (view.over == Over.MANAGE) return@BoxWithConstraints ManagePlaces(view)
         val menu = min(353f, maxWidth.value * .86f).dp
-        val hidden = if (view.over == Over.MENU || day != null) Modifier.clearAndSetSemantics { } else Modifier
-        if (now != null && !covered) {
-            val sun = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 110.dp
-            MovingSky(now.sky, now.light, sun, awake, Modifier.fillMaxWidth().height(470.dp).fades { scroll.value / away })
+        val hidden = if (view.over == Over.MENU) Modifier.clearAndSetSemantics { } else Modifier
+        if (look != null) {
+            val sun = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 202.dp
+            Crossfade(look.sky to look.light, animationSpec = tween(500)) { (sky, light) ->
+                MovingSky(sky, light, sun, awake, Modifier.fillMaxWidth().height(520.dp).fades { scroll.value / away })
+            }
         }
         Column(
             Modifier.widthIn(max = 600.dp).fillMaxSize().graphicsLayer { translationX = slide.value * menu.toPx() }
-                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).then(hidden)
-                .drawWithContent { if (!covered) drawContent() },
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).then(hidden),
         ) {
-            Row(Modifier.fillMaxWidth().padding(13.dp, 22.dp, 18.dp, 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(13.dp, 22.dp, 18.dp, 8.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Press(Marks.MENU, "Places") { view.openMenu() }
                 Say(r?.place ?: view.spot?.name.orEmpty(), 22f, 600, Modifier.weight(1f).padding(start = 12.dp, end = 8.dp).semantics { heading() }, lines = 1)
                 if (view.spot == null) Pin(shadow = false, modifier = Modifier.semantics { contentDescription = "Where you are" })
             }
-            if (r != null && now != null) key(view.spot?.id, view.opened) { Weather(view, r, now, scroll, awake && !covered) } else NoWeatherYet(view)
-        }
-        key(view.opened) {
-            // While it goes away it still shows the day it was.
-            val last = remember { arrayOfNulls<LocalDate>(1) }
-            if (day != null) last[0] = day
-            AnimatedVisibility(
-                opens, Modifier.fillMaxSize(),
-                slideInHorizontally(tween(360, easing = SETTLE)) { it / 3 } + fadeIn(tween(140)), slideOutHorizontally(tween(220)) { it / 3 } + fadeOut(tween(150)),
-            ) { if (r != null) last[0]?.let { DayPage(view, r, it) } }
+            if (r == null || now == null || week.days.isEmpty()) NoWeatherYet(view) else {
+                Tabs(week.days, week.like, pager, week.days[week.today].date, go)
+                Days(view, r, now, week, pager, scrolls, awake, go)
+            }
         }
         if (slide.value > 0f || view.over == Over.MENU) PlacesMenu(view, menu, slide)
     }
 }
+
+private val NO_DAYS = SkyWeek(emptyList(), emptyList(), null, 0)
+
+/** Yesterday, today and the six days after it. */
+private const val MOST_DAYS = 8
 
 /** A small drawing to tap. */
 @Composable
@@ -368,29 +385,42 @@ private class PullDown(private val far: Float, private val go: () -> Unit) : Nes
     }
 }
 
+/** One page for every day. You go to another one by swiping, or with a tap on a day. */
 @Composable
-private fun ColumnScope.Weather(view: WeatherView, r: Report, now: Hour, scroll: ScrollState, awake: Boolean) {
+private fun ColumnScope.Days(
+    view: WeatherView, r: Report, now: Hour, week: SkyWeek, pager: PagerState, scrolls: List<ScrollState>, awake: Boolean, go: (Int) -> Unit,
+) {
     val far = with(LocalDensity.current) { 72.dp.toPx() }
     val pull = remember { PullDown(far) { view.ask(0) } }
     val t = remember(r, view.time) { r.localTime() }
+    val open = { d: LocalDate -> go(week.days.indexOfFirst { it.date == d }) }
     Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().nestedScroll(pull)) {
-        Column(Modifier.fillMaxSize().graphicsLayer { translationY = pull.by }.verticalScroll(scroll)) {
-            Now(
-                r, now, awake,
-                Modifier.graphicsLayer { alpha = 1 - (scroll.value / FADED.toPx()).coerceIn(0f, 1f) }
-                    .semantics { customActions = listOf(CustomAccessibilityAction("Update") { view.ask(0); true }) },
-            )
-            if (view.failed) Row(Modifier.fillMaxWidth().padding(28.dp, 0.dp, 20.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                val c = androidx.compose.ui.platform.LocalContext.current
-                Say("No new weather. This is from ${DateFormat.getTimeFormat(c).format(Date(r.asked))}.", 14f, 500, Modifier.weight(1f).padding(end = 10.dp))
-                WideButton("Try again") { view.ask(0) }
-            }
-            WeatherCards(r, t, view.air, view.rain, view.clock24) { view.day = it }
+        HorizontalPager(
+            pager, Modifier.fillMaxSize().graphicsLayer { translationY = pull.by }, key = { week.days[it].date.toEpochDay() }, verticalAlignment = Alignment.Top,
+        ) { page ->
+            val moves = awake && pager.settledPage == page
+            if (page == week.today) Today(view, r, now, t, scrolls[page], moves, open) else OneDay(r, week.days[page], week.like[page], t, view.clock24, scrolls[page], moves)
         }
         if (view.busy) Box(Modifier.fillMaxWidth().padding(top = 6.dp), Alignment.Center) { Turning() }
         else if (pull.by > 0) Box(Modifier.fillMaxWidth().padding(top = 6.dp).graphicsLayer { alpha = pull.part }, Alignment.Center) { Ring { pull.part * 300 } }
     }
 }
+
+@Composable
+private fun Today(view: WeatherView, r: Report, now: Hour, t: LocalDateTime, scroll: ScrollState, awake: Boolean, open: (LocalDate) -> Unit) =
+    Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+        Now(
+            r, now, awake,
+            Modifier.graphicsLayer { alpha = 1 - (scroll.value / FADED.toPx()).coerceIn(0f, 1f) }
+                .semantics { customActions = listOf(CustomAccessibilityAction("Update") { view.ask(0); true }) },
+        )
+        if (view.failed) Row(Modifier.fillMaxWidth().padding(28.dp, 0.dp, 20.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val c = androidx.compose.ui.platform.LocalContext.current
+            Say("No new weather. This is from ${DateFormat.getTimeFormat(c).format(Date(r.asked))}.", 14f, 500, Modifier.weight(1f).padding(end = 10.dp))
+            WideButton("Try again") { view.ask(0) }
+        }
+        WeatherCards(r, t, view.air, view.rain, view.clock24, open)
+    }
 
 /** The top: how it is now, with somebody who is dressed for it. Not [awake] nothing moves. */
 @Composable
@@ -406,7 +436,7 @@ private fun Now(r: Report, now: Hour, awake: Boolean, modifier: Modifier) = Box(
     Box(Modifier.align(Alignment.TopEnd).padding(end = 88.dp).size(56.dp), Alignment.Center) {
         if (now.light && now.sky == Sky.CLEAR) Sun(Modifier.size(54.dp)) else now.sky.Small(now.light, 44.dp)
     }
-    Dressed(now, 186.dp, Modifier.align(Alignment.TopEnd).padding(top = 37.dp, end = 13.dp).sways(awake))
+    Dressed(now, r.lat < 0, awake, 186.dp, Modifier.align(Alignment.TopEnd).padding(top = 37.dp, end = 13.dp))
 }
 
 /** Turns as long as it is there. */

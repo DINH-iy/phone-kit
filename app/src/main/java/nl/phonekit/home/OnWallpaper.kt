@@ -53,6 +53,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -74,30 +75,31 @@ fun NameWords(text: String, modifier: Modifier = Modifier) = IconName(
 )
 
 /**
- * The name under an icon, on two lines when it needs them. When that isn't enough, or when one word is wider than the
- * place, the letters get a bit smaller, and then there can be a third line. There are never more than [lines]. It may
- * stick out below the place of the icon.
+ * The name under an icon, on two lines when it needs them, or else on three, but never more than [lines]. All names have
+ * the same size. Only when one word is wider than the place, its letters stand a bit narrower. It may stick out below
+ * the place of the icon.
  */
 @Composable
 fun IconName(text: String, style: TextStyle, lines: Int, modifier: Modifier = Modifier) {
-    val measurer = rememberTextMeasurer(SIZES.size + 1)
+    val measurer = rememberTextMeasurer(NARROW.size + 2)
     val drawn = remember { mutableStateOf<TextLayoutResult?>(null) }
     Layout({}, modifier.padding(horizontal = 2.dp).wrapContentHeight(Alignment.Top, unbounded = true).drawBehind { drawn.value?.let { drawText(it) } }) { _, room ->
-        fun fit(most: Int, size: Float) = measurer.measure(
-            text, style.copy(fontSize = style.fontSize * size, lineHeight = style.lineHeight * size), TextOverflow.Ellipsis, maxLines = most,
+        fun fit(most: Int, wide: Float) = measurer.measure(
+            text, if (wide == 1f) style else style.copy(textGeometricTransform = TextGeometricTransform(wide)), TextOverflow.Ellipsis, maxLines = most,
             constraints = Constraints(maxWidth = room.maxWidth),
         )
         fun TextLayoutResult.whole() = !hasVisualOverflow && (0 until lineCount - 1).none {
             val end = getLineEnd(it)
             text[end - 1].isLetterOrDigit() && text[end].isLetterOrDigit()
         }
-        val words = if (lines == 1) fit(1, 1f) else SIZES.firstNotNullOfOrNull { size -> fit(2, size).takeIf { it.whole() } } ?: fit(lines, SIZES.last())
+        val words = if (lines == 1) fit(1, 1f) else fit(2, 1f).takeIf { it.whole() }
+            ?: NARROW.firstNotNullOfOrNull { wide -> fit(lines, wide).takeIf { it.whole() } } ?: fit(lines, 1f)
         drawn.value = words
         layout(words.size.width, words.size.height) {}
     }
 }
 
-private val SIZES = listOf(1f, .94f, .88f)
+private val NARROW = listOf(1f, .95f, .9f, .85f)
 
 /** White text straight on the wallpaper. The dark edge keeps it readable on any picture. */
 @Composable

@@ -18,6 +18,7 @@ import android.os.Looper
 import android.os.Parcel
 import android.os.Process
 import android.os.RemoteException
+import java.io.File
 import kotlin.system.exitProcess
 
 /**
@@ -34,9 +35,17 @@ object SoundHelper {
     const val SET = 1
     const val STATE = 2
     const val VOLUME = 3
+    const val PAIR = 4
+    const val PAIRED = 5
+    const val KEEP = 6
+    const val RELEASE = 7
 
     private const val APP = "nl.phonekit"
     private const val PROCESS = "phonekit_sound"
+    private val SPACES = Regex("\\s+")
+
+    /** The name of the Wi-Fi network, and which of its points the phone is connected to. */
+    private val NETWORK = Regex("^WifiInfo: SSID: (.+), BSSID: ([0-9a-f:]{17}),.*Supplicant state: COMPLETED", RegexOption.MULTILINE)
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val context by lazy { AsShell(system()) }
@@ -137,10 +146,59 @@ object SoundHelper {
                     val bluetooth = data.readInt() == 1
                     main.post { volume(percent, bluetooth) }
                 }
+                PAIR -> reply?.writeInt(trying(0) { pair(data.readString()!!, data.readString()!!) })
+                PAIRED -> trying(Unit) { adb("disablePairing") }
+                KEEP -> reply?.writeString(trying(null) { keep(data.readString()) })
+                RELEASE -> trying(Unit) { wireless(false) }
                 else -> return super.onTransact(code, data, reply, flags)
             }
             return true
         }
+    }
+
+    private fun <T> trying(otherwise: T, what: () -> T) = runCatching(what).getOrElse { log("failed: ${it.cause ?: it}"); otherwise }
+
+    // ---- Starting again after a restart ----
+
+    /** Android's own service for adb. */
+    private fun adb(what: String, vararg words: Any?): Any? {
+        val service = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "adb")
+        val adb = Class.forName("android.debug.IAdbManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, service)
+        val method = Class.forName("android.debug.IAdbManager").methods.first { it.name == what }
+        return method.invoke(adb, *words.take(method.parameterCount).toTypedArray())
+    }
+
+    /** Lets Phone Kit connect with wireless debugging, with a [password] instead of a code to type. Gives back where. */
+    private fun pair(name: String, password: String): Int {
+        adb("disablePairing")
+        val before = ports()
+        adb("enablePairingByQrCode", name, password)
+        repeat(40) {
+            Thread.sleep(50)
+            (ports() - before).firstOrNull()?.let { return it }
+        }
+        return 0
+    }
+
+    /** Where Android itself waits for connections. */
+    private fun ports() = listOf("/proc/net/tcp", "/proc/net/tcp6").flatMap { File(it).readLines().drop(1) }.map { it.trim().split(SPACES) }
+        .filter { it[3] == "0A" && it[7] == "${Process.SYSTEM_UID}" }.map { it[1].substringAfterLast(':').toInt(16) }.toSet()
+
+    /**
+     * Keeps wireless debugging on for the Wi-Fi network of now, also after a restart. With [only], not when it is another
+     * network. Gives back the name of the network, or null.
+     */
+    private fun keep(only: String?): String? {
+        val status = ProcessBuilder("cmd", "wifi", "status").start().inputStream.bufferedReader().readText()
+        val (name, at) = NETWORK.find(status)?.destructured ?: return null
+        if (only != null && only != name) return null
+        adb("allowWirelessDebugging", true, at, name)
+        wireless(true)
+        return name
+    }
+
+    private fun wireless(on: Boolean) {
+        ProcessBuilder("settings", "put", "global", SoundStart.SWITCH, if (on) "1" else "0").start().waitFor()
     }
 
     // ---- Sound ----

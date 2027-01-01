@@ -278,8 +278,8 @@ class ClearAllService : AccessibilityService() {
     /** Only a different colour or size needs a new button. */
     private fun current(): SurfaceControlViewHost {
         val kit = Kit(this)
-        val back = back(kit.dark)
-        val words = getColor(if (kit.dark) android.R.color.system_on_surface_dark else android.R.color.system_on_surface_light)
+        val back = GoogleLook.back(this, kit.dark, solid = turns)
+        val words = GoogleLook.words(this, kit.dark)
         val now = resources.configuration.run { listOf(back, words, densityDpi, fontScale) }
         button?.let { if (made == now) return it }
         throwAway()
@@ -294,24 +294,6 @@ class ClearAllService : AccessibilityService() {
     private fun watch(s: SurfaceControl) = SurfaceControl.Transaction().use {
         val any = SurfaceControl.TrustedPresentationThresholds(.01f, .01f, 100)
         it.setTrustedPresentationCallback(s, any, mainExecutor) { seen -> if (!seen && on && s === surface) takeOff() }.apply()
-    }
-
-    /**
-     * The same colour as Google's own buttons there: see-through over a blurred background, and solid when it isn't blurred.
-     * That is in battery saver, or while another app is the home screen. Android has no official name for the see-through
-     * colour, but Google's buttons use exactly that one.
-     */
-    private fun back(dark: Boolean): Int {
-        val mode = if (dark) "dark" else "light"
-        val clear = if (turns || !getSystemService(WindowManager::class.java).isCrossWindowBlurEnabled) 0
-        else resources.getIdentifier("system_surface_effect_1_$mode", "color", "android")
-        return getColor(
-            when {
-                clear != 0 -> clear
-                dark -> android.R.color.system_surface_bright_dark
-                else -> android.R.color.system_surface_bright_light
-            }
-        )
     }
 
     private fun throwAway() {
@@ -462,6 +444,45 @@ class ClearAllService : AccessibilityService() {
     }
 }
 
+/** What Google's own buttons in recent apps look like. Ours there and under an opened picture look the same. */
+object GoogleLook {
+    /**
+     * See-through over a blurred background, and solid when it isn't blurred. That is in battery saver, or in recent apps
+     * while another app is the home screen. Android has no official name for the see-through colour, but Google's buttons
+     * use exactly that one.
+     */
+    @SuppressLint("DiscouragedApi")
+    fun back(c: Context, dark: Boolean, solid: Boolean = false): Int {
+        val mode = if (dark) "dark" else "light"
+        val clear = if (solid || !blurs(c)) 0
+        else c.resources.getIdentifier("system_surface_effect_1_$mode", "color", "android")
+        return c.getColor(
+            when {
+                clear != 0 -> clear
+                dark -> android.R.color.system_surface_bright_dark
+                else -> android.R.color.system_surface_bright_light
+            }
+        )
+    }
+
+    /** The grey that recent apps has behind everything while another app is the home screen. Here the blurred wallpaper shines through. */
+    fun haze(c: Context, dark: Boolean): Int {
+        val grey = ColorStateList.valueOf(c.getColor(android.R.color.system_neutral2_500)).withLStar(if (dark) 35f else 80f).defaultColor
+        return if (blurs(c)) Kit.fade(grey, .75f) else grey
+    }
+
+    private fun blurs(c: Context) = c.getSystemService(WindowManager::class.java).isCrossWindowBlurEnabled
+
+    fun words(c: Context, dark: Boolean) = c.getColor(if (dark) android.R.color.system_on_surface_dark else android.R.color.system_on_surface_light)
+
+    @SuppressLint("DiscouragedApi")
+    fun letters(c: Context): Typeface {
+        val font = c.resources.getIdentifier("config_bodyFontFamilyMedium", "string", "android")
+        val family = if (font != 0) c.resources.getString(font) else "sans-serif-medium"
+        return Typeface.create(Typeface.create(family, Typeface.NORMAL), 600, false)
+    }
+}
+
 /** Looks like Google's own buttons above it: same colours, letters and height. */
 @SuppressLint("ViewConstructor", "SetTextI18n")
 private class ClearAllButton(context: Context, back: Int, words: Int, press: () -> Unit) : TextView(context) {
@@ -469,9 +490,7 @@ private class ClearAllButton(context: Context, back: Int, words: Int, press: () 
         text = "Clear all"
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setTextColor(words)
-        val font = resources.getIdentifier("config_bodyFontFamilyMedium", "string", "android")
-        val family = if (font != 0) resources.getString(font) else "sans-serif-medium"
-        typeface = Typeface.create(Typeface.create(family, Typeface.NORMAL), 600, false)
+        typeface = GoogleLook.letters(context)
         gravity = Gravity.CENTER
         minHeight = dp(48f)
         setPadding(dp(16f), 0, dp(16f), 0)

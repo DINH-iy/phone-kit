@@ -173,6 +173,7 @@ class StripService : AccessibilityService() {
             if (!running) return
             when (i.action) {
                 Intent.ACTION_USER_UNLOCKED -> updateLook()
+                Intent.ACTION_SCREEN_ON -> SoundStart.daily()
                 Intent.ACTION_DREAMING_STARTED -> dreaming = true
                 Intent.ACTION_DREAMING_STOPPED, Intent.ACTION_SCREEN_OFF -> {
                     dreaming = false

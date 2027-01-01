@@ -23,6 +23,8 @@ import android.os.UserManager
 import android.provider.Settings
 import android.util.Log
 import java.net.NetworkInterface
+import java.security.SecureRandom
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,16 +53,16 @@ object SoundStart {
 
     private const val CONNECT = "_adb-tls-connect._tcp"
     private const val PAIR = "_adb-tls-pairing._tcp"
-    private const val SWITCH = "adb_wifi_enabled"
+    const val SWITCH = "adb_wifi_enabled"
 
     /** After an update of Phone Kit a helper that still runs needs a moment to say so. */
     private const val PATIENCE = 8_000L
+    private const val DAY = 24 * 60 * 60_000L
 
     private var service: AccessibilityService? = null
     private var scope: CoroutineScope? = null
     private var unlocked = false
     private var listens = false
-    private val networks = mutableSetOf<Network>()
     private var job: Job? = null
 
     /** When it was started lately. A helper that keeps stopping isn't started again and again. */
@@ -72,9 +74,6 @@ object SoundStart {
             field = v
             Sound.changed()
         }
-
-    /** False when it can't start because there is no Wi-Fi. */
-    val online get() = !listens || networks.isNotEmpty()
 
     /** False when the service of Phone Kit is off. */
     val runs get() = service != null
@@ -110,8 +109,9 @@ object SoundStart {
         scope = null
         service = null
         job = null
+        keeping = null
         step = Step.WAITS
-        Sound.changed()
+        note = null
     }
 
     private val unlock = object : BroadcastReceiver() {
@@ -149,7 +149,6 @@ object SoundStart {
         } else {
             s.contentResolver.unregisterContentObserver(switched)
             net.unregisterNetworkCallback(wifi)
-            networks.clear()
         }
     }
 
@@ -160,16 +159,7 @@ object SoundStart {
         }
     }
     private val wifi = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) {
-            networks += network
-            Sound.changed()
-            go(PATIENCE)
-        }
-
-        override fun onLost(network: Network) {
-            networks -= network
-            Sound.changed()
-        }
+        override fun onAvailable(network: Network) = go(PATIENCE)
     }
 
     // ---- Starting ----
@@ -245,6 +235,66 @@ object SoundStart {
         awaitClose {
             runCatching { nsd.stopServiceDiscovery(finder) }
             following.values.forEach { runCatching { nsd.unregisterServiceInfoCallback(it) } }
+        }
+    }
+
+    // ---- With the help of the helper ----
+
+    /** What the switch for after a restart is doing, or why it didn't go on. */
+    var note: String? = null
+        private set(v) {
+            field = v
+            Sound.changed()
+        }
+    private var keeping: Job? = null
+
+    /** Whether it starts by itself after a restart. */
+    fun stays(c: Context) = Adb.paired(c) && wireless(c)
+
+    /** While the helper runs it can arrange everything for the next start, so there is no code to type. */
+    fun keep(on: Boolean) {
+        val s = service ?: return
+        if (keeping?.isActive == true) return
+        keeping = scope?.launch {
+            if (!on) {
+                Adb.forget(s)
+                Sound.ask(SoundHelper.RELEASE) { }
+                note = null
+                return@launch
+            }
+            note = "One moment"
+            val network = Sound.ask(SoundHelper.KEEP, { writeString(null) }) { readString() }
+            if (network == null) {
+                note = "Connect to your Wi-Fi first."
+                return@launch
+            }
+            Sound.prefs(s).edit().putString("network", network).apply()
+            val done = connect(s)
+            for (i in 1..10) if (!wireless(s)) delay(200)
+            note = if (done && wireless(s)) null else "That didn't work. Try again."
+        }
+    }
+
+    private suspend fun connect(c: Context): Boolean {
+        val password = List(16) { SecureRandom().nextInt(10) }.joinToString("")
+        val port = Sound.ask(SoundHelper.PAIR, { writeString("phonekit"); writeString(password) }) { readInt() } ?: 0
+        if (port == 0) return false
+        val done = withContext(Dispatchers.IO) { runCatching { Adb.pair(c, port, password) } }
+        Sound.ask(SoundHelper.PAIRED) { }
+        done.onFailure { Log.w("PhoneKit", "Not connected with wireless debugging", it) }
+        return done.isSuccess
+    }
+
+    /** When the screen goes on. Android forgets Phone Kit after a week without a start, so once a day this renews it. */
+    fun daily() {
+        val s = service ?: return
+        if (!unlocked || !Sound.ready || keeping?.isActive == true) return
+        if (!Adb.paired(s) || abs(System.currentTimeMillis() - Adb.since(s)) < DAY) return
+        keeping = scope?.launch {
+            connect(s)
+            // At home there can be more than one Wi-Fi point with the same name, and Android asks for each of them.
+            val network = Sound.prefs(s).getString("network", null)
+            if (network != null && wireless(s)) Sound.ask(SoundHelper.KEEP, { writeString(network) }) { readString() }
         }
     }
 
