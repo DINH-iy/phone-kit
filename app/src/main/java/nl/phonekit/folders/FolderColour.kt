@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -84,7 +85,7 @@ private fun shades(c: Context, kit: Kit): List<Int> =
 private infix fun Int.looksLike(other: Int) = (this xor other) and 0xFFFFFF == 0
 
 /** In percent. */
-private val Int.opaque get() = ((this ushr 24) / 2.55f).roundToInt()
+val Int.opaque get() = ((this ushr 24) / 2.55f).roundToInt()
 
 /**
  * What stands above an open folder while you choose its colour: the closed folder, and colours that apply at once.
@@ -126,11 +127,8 @@ private val rainbow = Brush.sweepGradient(
  */
 @Composable
 fun ColourPicker(shown: Boolean, now: MutableIntState, old: Int, view: HomeView, places: Places, cancel: () -> Unit, done: () -> Unit) {
-    val c = LocalContext.current
     val kit = LocalKit.current
     AnimatedVisibility(shown, Modifier.graphicsLayer { alpha = view.grow.value }, fadeIn(tween(150)), fadeOut(tween(150))) {
-        val pick = remember(now) { { new: Int -> now.intValue = new.opacity(now.intValue.opaque) } }
-        val plain = remember(now) { derivedStateOf { now.intValue.opacity(100) } }
         // Nothing behind it can be touched.
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)).pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } })
         // With everything on the screen set to big there is less room at the sides.
@@ -141,25 +139,33 @@ fun ColourPicker(shown: Boolean, now: MutableIntState, old: Int, view: HomeView,
                 .clip(RoundedCornerShape(36.dp)).background(Color(kit.screen)).verticalScroll(rememberScrollState()).padding((width - SEVEN) / 2, 18.dp)
                 .semantics { paneTitle = "Folder colour" },
             Arrangement.spacedBy(8.dp),
-        ) {
-            ColourChoice(plain, pick)
-            Opacity(now)
-            // With big text the values go on over two lines.
-            FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                NewAndOld(now, old)
-                Value("Hex") { hex(plain.value) }
-                Value("Red") { "${red(plain.value)}" }
-                Value("Green") { "${green(plain.value)}" }
-                Value("Blue") { "${blue(plain.value)}" }
-            }
-            RecentColours(plain, pick)
-            Row {
-                PlainButton("Cancel", kit.text, Modifier.weight(1f), cancel)
-                PlainButton("Done", kit.accent, Modifier.weight(1f)) {
-                    c.keepColour(plain.value)
-                    done()
-                }
-            }
+        ) { ColourPanel(now, old, cancel, done) }
+    }
+}
+
+/** What is in the colour picker, on the home screen and on the Folders page. */
+@Composable
+fun ColumnScope.ColourPanel(now: MutableIntState, old: Int, cancel: () -> Unit, done: () -> Unit) {
+    val c = LocalContext.current
+    val kit = LocalKit.current
+    val pick = remember(now) { { new: Int -> now.intValue = new.opacity(now.intValue.opaque) } }
+    val plain = remember(now) { derivedStateOf { now.intValue.opacity(100) } }
+    ColourChoice(plain, pick)
+    Opacity(now)
+    // With big text the values go on over two lines.
+    FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        NewAndOld(now, old)
+        Value("Hex") { hex(plain.value) }
+        Value("Red") { "${red(plain.value)}" }
+        Value("Green") { "${green(plain.value)}" }
+        Value("Blue") { "${blue(plain.value)}" }
+    }
+    RecentColours(plain, pick)
+    Row {
+        PlainButton("Cancel", kit.text, Modifier.weight(1f), cancel)
+        PlainButton("Done", kit.accent, Modifier.weight(1f)) {
+            c.keepColour(plain.value)
+            done()
         }
     }
 }

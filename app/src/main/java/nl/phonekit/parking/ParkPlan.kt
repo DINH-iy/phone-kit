@@ -29,6 +29,7 @@ data class ParkAsk(
     /** What a minute of your time is worth, in cents. More is more comfort. */ val minute: Int = 15,
     /** A place you thought of yourself, to compare with the rest. */ val own: ParkPlace? = null,
     /** You leave at this moment, also when you come later than [come]. */ val until: LocalDateTime? = null,
+    /** A place you saved. It is always in the list, also when it is over your limits now. */ val keep: ParkTrip? = null,
 ) {
     /** The same, for when you get there at another time. */
     fun at(t: LocalDateTime) = if (until == null) this else copy(stay = ChronoUnit.MINUTES.between(t, until).toInt().coerceAtLeast(1))
@@ -175,8 +176,29 @@ object ParkPlan {
             val (park, ov) = ParkRides.cost(r, ask.come, ask.stay, ask.people, ask.card, km) ?: return@forEach
             made += ParkChoice(ParkSort.RIDE, r.name, ParkSpot(r.lat, r.lon), null, r, null, park, ov, ParkRides.minutes(r.by, km))
         }
+        ask.keep?.let { k -> kept(d, k, ask)?.let { new ->
+            // A street without a zone is found again by its place, and there it can be any of these.
+            if (k.sort == ParkSort.FREE) made.removeAll(k::fits)
+            if (made.none(k::fits)) made += new
+        } }
         ask.own?.let { made += own(d, ParkRides.own(it, ask.to), ask, ask.come) }
         return made
+    }
+
+    /** A place you saved, as it is now. Null when it doesn't exist any more. */
+    private fun kept(d: ParkData, k: ParkTrip, ask: ParkAsk): ParkChoice? {
+        val walk = walk(k.at, ask.to)
+        val zone = k.zone?.let { id -> d.zones.find { it.id == id } }
+        return when (k.sort) {
+            ParkSort.FREE -> ParkChoice(k.sort, k.name, k.at, null, null, null, 0, walk = walk)
+            ParkSort.STREET -> here(d, k.at, ask.come, ask.stay)?.let { (z, cost) -> ParkChoice(k.sort, z.name, k.at, z, null, cost, cost?.cents, walk = walk) }
+            ParkSort.BLUE -> zone?.let { ParkChoice(k.sort, it.name, k.at, it, null, null, 0, walk = walk) }
+            ParkSort.GARAGE, ParkSort.LOT -> zone?.let { z -> inside(d, z, ask.come, ask.stay).let { ParkChoice(k.sort, z.name, k.at, z, null, it, it?.cents, walk = walk) } }
+            ParkSort.RIDE -> ParkRides.all.find { it.name == k.name }?.let { r ->
+                val km = k.at.far(ask.to) / 1000
+                ParkRides.cost(r, ask.come, ask.stay, ask.people, ask.card, km)?.let { (park, ov) -> ParkChoice(k.sort, r.name, k.at, null, r, null, park, ov, ParkRides.minutes(r.by, km)) }
+            }
+        }
     }
 
     /** At a place of your own you pay what the street costs there, and then the tickets. */
@@ -323,7 +345,9 @@ object ParkPlan {
         val rest = good.filter { it.sort != ParkSort.FREE && it.sort != ParkSort.RIDE }.sortedWith(compareBy({ it.total ?: Int.MAX_VALUE }, { it.walk }))
         // Garages are often dearer than all streets, but they have to stay in the list.
         val (inside, street) = rest.filter { it.total != null }.partition { ParkGroup.GARAGE.has(it) }
-        return (free + rides + street.take(8) + inside.take(8) + rest.filter { it.total == null }.sortedBy { it.walk }.take(5))
+        val list = free + rides + street.take(8) + inside.take(8) + rest.filter { it.total == null }.sortedBy { it.walk }.take(5)
+        val kept = ask.keep?.let { k -> if (list.any(k::fits)) null else all.find(k::fits) }
+        return (list + listOfNotNull(kept))
             .sortedWith(compareBy({ it.total == null }, { it.over(ask.stay) }, { it.old(today) }, { it.total ?: 0 }, { it.minutes }))
     }
 }

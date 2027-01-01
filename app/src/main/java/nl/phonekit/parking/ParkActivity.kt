@@ -191,6 +191,10 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         choices = emptyList()
         move = null
         own = null
+        keep = null
+        finding = false
+        lost = false
+        asks++
         group = ParkGroup.ALL
         over = ParkOver.NOTHING
         panel = PanelAt.MIDDLE
@@ -202,6 +206,51 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         val new = ParkPlace("Point on the map", at)
         go(new)
         scope.launch { ParkBox.address(at)?.let { if (to === new) to = it } }
+    }
+
+    /** Goes up with each new place to go to, also when it is the same one again. */
+    var asks by mutableIntStateOf(0)
+        private set
+    var trips by mutableStateOf(ParkTrip.load(c))
+        private set
+    /** The trip that was opened. */
+    var keep by mutableStateOf<ParkTrip?>(null)
+        private set
+    /** It still has to be found in what comes out. */
+    private var finding = false
+    /** The saved place is closed, gone, or no longer better than the rest. */
+    var lost by mutableStateOf(false)
+        private set
+
+    /** What is on the screen now, to save. */
+    fun trip(ch: ParkChoice, title: String) = ParkTrip(
+        title, to, ch.sort, ch.zone?.id, ch.name, ch.at, ch.ride?.own == true, ch.move != null, later, stay, until != null, car.people, ch.there, LocalDateTime.now(),
+    )
+
+    fun save(t: ParkTrip) = hold((listOf(t) + trips).sortedByDescending { it.saved }.take(50))
+    fun drop(t: ParkTrip) = hold(trips - t)
+    private fun hold(all: List<ParkTrip>) { trips = all; ParkTrip.save(c, all) }
+
+    fun open(t: ParkTrip) {
+        now = minute()
+        go(t.to)
+        later = t.next(now)
+        stay = t.stay
+        if (t.until && later != null) until = come.plusMinutes(t.stay.toLong())
+        if (car.people != t.people) change(car.copy(people = t.people))
+        if (t.to == null) { spot = t.at; return show(t.at) }
+        if (t.own) own = ParkPlace(t.name, t.at)
+        keep = t
+        finding = true
+        show(t.at)
+    }
+
+    /** From one place back to all of them. */
+    fun all() {
+        chosen = null
+        spot = null
+        finding = false
+        if (look != to?.at) show(to?.at)
     }
 
     var favourites by mutableStateOf(ParkBox.favourites(c))
@@ -289,7 +338,7 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         cost = car.fuel to car.uses
         planning = scope.launch {
             step = ParkStep.PRICES
-            val ask = ParkAsk(to.at, come, stay, car.people, car.walk, car.card, me, ParkBox.perKm(c, car), later == null, car.spend, car.ride, car.minute, own, until)
+            val ask = ParkAsk(to.at, come, stay, car.people, car.walk, car.card, me, ParkBox.perKm(c, car), later == null, car.spend, car.ride, car.minute, own, until, keep)
             asked = ask
             if (chosen?.move == null) move = null
             val all = withContext(Dispatchers.Default) { ParkPlan.start(d, ask) }
@@ -298,6 +347,7 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
             step = ParkStep.DRIVE
             renew(ParkBox.routes(d, all, ask) { renew(it, false); step = ParkStep.WALK }, true)
             turn(d, ask)
+            if (finding) { finding = false; lost = true }
             if (!ParkBox.guessed) {
                 step = ParkStep.DONE
                 delay(900)
@@ -310,16 +360,22 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
     private suspend fun turn(d: ParkData, ask: ParkAsk) {
         val all = choices
         move = withContext(Dispatchers.Default) { ParkPlan.move(d, all, ask) }
-        if (chosen?.move != null) chosen = move
+        if (chosen?.move != null || finding && chosen == null && keep?.move == true && move != null) { chosen = move; finding = false }
     }
 
     /** What was chosen stays chosen, with its new price. When it isn't there any more at the [end], the list comes back. */
     private fun renew(all: List<ParkChoice>, end: Boolean) {
         choices = all
+        keep?.takeIf { finding && !it.move && chosen == null && spot == null }?.let { k -> all.find(k::fits)?.let { chosen = it; finding = false } }
         chosen?.takeIf { it.move == null }?.let { c -> chosen = all.find { it.sort == c.sort && it.zone?.id == c.zone?.id && it.name == c.name } ?: c.takeIf { !end } }
     }
 
     /** The colour goes by what an hour costs there, without the driving. */
+    /** To park in the street right where you want to be. */
+    val near by derivedStateOf { to?.at?.let { t -> shown.filter { it.sort == ParkSort.STREET && it.total != null && it.at.far(t) < 120 }.minByOrNull { it.at.far(t) } } }
+    /** Why it is one of the best, in one word for on the map. */
+    fun word(ch: ParkChoice) = tips.find { it.choice === ch }?.why?.let { why -> listOf("Yours", "Best", "Cheapest", "Fastest").find(why::contains) }
+
     fun colour(ch: ParkChoice) = parkColour(ch.there?.let { it * 60 / stay.coerceAtLeast(60) })
 
     /** What is at a place, as if it were chosen. */

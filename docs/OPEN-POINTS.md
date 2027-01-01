@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 22:30
+Last updated: 1 January 2027, 22:47
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -14,6 +14,13 @@ Last updated: 1 January 2027, 22:30
 
 
 ## 2. Ready
+
+On the Pixel since 1 January 2027, 22:47 (tried on the test phone, not yet by hand on the Pixel):
+
+- [x] **Parking: save a place.** The bookmark next to the price. What you saved is at the top when the app opens, the newest first. A tap goes to that place on the map, with the prices of now and Drive there. Also in the app for the family (version 1.2).
+- [x] **Parking: where you want to be is white on the map**, with "Here". The places that were found keep the colour of their price, and say Best, Cheapest or Fastest.
+- [x] **Parking: the progress is one small line on the map**, no longer over the list.
+- [x] **Folders: the same colour panel as on the home screen**, with opacity, the values, recent colours, Cancel and Done.
 
 On the Pixel since 1 January 2027, 22:30 (tried on the test phone, not yet by hand on the Pixel):
 
