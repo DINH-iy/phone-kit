@@ -154,6 +154,13 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         back++
     }
 
+    /** You want to go to this place on the map. Its address comes a moment later. */
+    fun point(at: ParkSpot) {
+        val new = ParkPlace("Point on the map", at)
+        go(new)
+        scope.launch { ParkBox.address(at)?.let { if (to === new) to = it } }
+    }
+
     fun change(v: ParkCar) {
         car = v
         cars = cars.mapIndexed { i, o -> if (i == which) v else o }

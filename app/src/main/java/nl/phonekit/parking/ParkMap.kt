@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.view.HapticFeedbackConstants
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -93,7 +94,7 @@ class ParkLabel(val at: ParkSpot, val text: String, val colour: Int, val chosen:
 /** The map with what parking costs and where the meters are, with [meter] bigger. [on] is what was tapped. It goes to [look] each time [back] changes, or to where all [labels] can be seen. */
 @Composable
 fun ParkMap(
-    d: ParkData?, come: LocalDateTime, me: ParkSpot?, to: ParkSpot?, look: ParkSpot, back: Int, labels: List<ParkLabel>, zone: String?, meter: ParkSpot?, on: ParkSpot?, /** What is over the map, in pixels. */ top: Int, low: Int, tap: (ParkSpot) -> Unit, modifier: Modifier,
+    d: ParkData?, come: LocalDateTime, me: ParkSpot?, to: ParkSpot?, look: ParkSpot, back: Int, labels: List<ParkLabel>, zone: String?, meter: ParkSpot?, on: ParkSpot?, /** What is over the map, in pixels. */ top: Int, low: Int, tap: (ParkSpot) -> Unit, hold: (ParkSpot) -> Unit, modifier: Modifier,
 ) {
     val c = LocalContext.current
     val dp = c.resources.displayMetrics.density
@@ -109,12 +110,18 @@ fun ParkMap(
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     val tapped by rememberUpdatedState(tap)
+    val held by rememberUpdatedState(hold)
     LaunchedEffect(view) {
         view.getMapAsync { m ->
             map = m
             m.prefetchZoomDelta = 0
             m.setLatLngBoundsForCameraTarget(LatLngBounds.from(53.8, 7.6, 50.5, 3.0))
             m.addOnMapClickListener { tapped(ParkSpot(it.latitude, it.longitude)); true }
+            m.addOnMapLongClickListener {
+                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                held(ParkSpot(it.latitude, it.longitude))
+                true
+            }
             m.setStyle(Style.Builder().fromJson(c.assets.open("parkmap.json").use { String(it.readBytes()) })) {
                 it.addImage("pin", flag(dp))
                 it.addImage("shield", mapShield(dp))
