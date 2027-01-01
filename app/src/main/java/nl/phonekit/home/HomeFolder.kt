@@ -83,8 +83,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
-import androidx.compose.ui.unit.width
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.width
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -265,11 +265,11 @@ fun SmallButton(name: String, drawing: String, press: () -> Unit) = Box(
 ) { Drawing(drawing, Color(LocalKit.current.text), 2f, Modifier.size(26.dp)) }
 
 /**
- * Lets Android blur the wallpaper while a folder or the list of apps is open. The app itself never sees the wallpaper. Android only
+ * Lets Android blur the wallpaper while a folder, a picture or the list of apps is open. The app itself never sees the wallpaper. Android only
  * does this again when something on the screen changes, so an open folder that doesn't move costs nothing.
  */
 @Composable
-fun BlurredWallpaper(view: HomeView) = AndroidView({ BlurView(it) }, Modifier.fillMaxSize()) { it.show(maxOf(view.grow.value, view.all.value)) }
+fun BlurredWallpaper(view: HomeView) = AndroidView({ BlurView(it) }, Modifier.fillMaxSize()) { it.show(maxOf(view.grow.value, view.all.value, view.bigger.value)) }
 
 @SuppressLint("ViewConstructor")
 private class BlurView(c: Context) : SurfaceView(c) {

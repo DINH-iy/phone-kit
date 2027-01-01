@@ -172,7 +172,10 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
             if (h.item.isWidget) {
                 if (Widgets.canConfigure(act, h.item.widget)) rows += Menu.Row("Change widget", PEN) { Widgets.configure(act, h.item.widget) }
             }
-            if (h.item.own == Own.PICTURE) rows += Menu.Row("Change picture", PEN) { changePicture(h.item.id) }
+            if (h.item.own == Own.PICTURE) {
+                rows += Menu.Row(if (h.item.hidden) "Unblur" else "Blur", if (h.item.hidden) Marks.EYE else EYE_OFF) { hide(h.item.id, !h.item.hidden) }
+                rows += Menu.Row("Change picture", PEN) { changePicture(h.item.id) }
+            }
             if (placed && sizes(h.item)) rows += Menu.Row("Resize", RESIZE) { sizing = h.item.id; sizeFrom = state.desk }
             if (h.item.isFolder) rows += Menu.Row("Take apart", APART) { apart(h.item) }
             if (placed || h.folder != null) rows += Menu.Row("Remove", CROSS) { remove(h) }
@@ -222,8 +225,22 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
     /** Lets you choose another picture for this widget. */
     fun changePicture(id: String) = act.choosePicture { name ->
         val desk = state.desk ?: return@choosePicture
-        state.change(desk.copy(items = desk.items.map { if (it.id == id) it.copy(what = Own.PICTURE.item(picture = name).what) else it }))
+        state.change(desk.copy(items = desk.items.map { if (it.id == id) it.copy(what = Own.PICTURE.item(picture = name).what).hide(it.hidden) else it }))
         if (view.message == null) state.tidy() // Not while Undo can still bring the old one back.
+    }
+
+    /** Blurs the picture on the page, or not any more. */
+    fun hide(id: String, on: Boolean) {
+        val desk = state.desk ?: return
+        state.change(desk.copy(items = desk.items.map { if (it.id == id) it.hide(on) else it }))
+    }
+
+    fun enlarge(id: String, from: Rect) = view.enlarge(id, from)
+
+    /** Takes the picture that is open off the page. */
+    fun removePicture(i: Item) {
+        view.closeBig()
+        remove(Held(i, null, Size.Zero, Offset.Zero, null))
     }
 
     private fun remove(h: Held) {
@@ -448,10 +465,11 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
 
         private const val PLUS = "M12 4.5v15M4.5 12h15"
         private const val STAR = "M12 4l2.400 5.100 5.600.7-4.100 3.800 1.100 5.500L12 16.400l-5 2.700 1.100-5.500L4 9.800l5.600-.7z"
-        private const val PEN = "M4.5 19.5l1-4.500L16 5a2.100 2.100 0 0 1 3 3L8.500 18.500zM14 7l3 3"
+        const val EYE_OFF = Marks.EYE + "M4.500 20L19.500 4"
+        const val PEN = "M4.5 19.5l1-4.500L16 5a2.100 2.100 0 0 1 3 3L8.500 18.500zM14 7l3 3"
         private const val INFO = "M12 3.500a8.500 8.500 0 1 0 0 17a8.500 8.500 0 0 0 0-17zM12 11v5.500M12 7.700h.01"
         private const val CROSS = "M6 6l12 12M18 6L6 18"
-        private const val BIN = "M4.500 6.500h15M9.500 6.500v-2h5v2M6.500 6.500l.8 13h9.400l.8-13M10.500 10.500v5.500M13.500 10.500v5.500"
+        const val BIN = "M4.500 6.500h15M9.500 6.500v-2h5v2M6.500 6.500l.8 13h9.400l.8-13M10.500 10.500v5.500M13.500 10.500v5.500"
         private const val RESIZE = "M14 4.500h5.500V10M19.500 4.500L13 11M10 19.500H4.500V14M4.500 19.500L11 13"
         private const val APART = "M4.500 4.500h5.500v5.500h-5.500zM14 4.500h5.500v5.500H14zM4.500 14h5.500v5.500h-5.500zM14 14h5.500v5.500H14z"
     }

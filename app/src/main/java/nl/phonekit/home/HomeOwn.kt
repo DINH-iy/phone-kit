@@ -72,14 +72,15 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
                 report, view.clock24, tap.clip(CARD).background(LocalKit.current.field), renew,
             ) { WeatherActivity.open(screen, here[0], it) }
             else BoxWithConstraints(
-                tap.semantics { contentDescription = "Weather, ${report.place}, ${report.current().degrees} degrees" }, Alignment.Center,
+                tap.clip(CARD).background(SHADE).semantics { contentDescription = "Weather, ${report.place}, ${report.current().degrees} degrees" }, Alignment.Center,
             ) {
                 // With more room everything gets bigger, with less there are fewer days.
                 val by = min(maxWidth / 290.dp, maxHeight / Places.CELL).coerceIn(1f, 1.8f)
+                val wide = maxWidth - 16.dp
                 val now = LocalDensity.current
                 // Big letters only as far as they fit in the height. They also leave room for fewer days.
                 val text = min(now.fontScale, (maxHeight / by - 8.dp) / 66.dp)
-                val days = ((maxWidth / by - 145.dp * text) / (42.dp * text)).toInt().coerceIn(0, 3)
+                val days = ((wide / by - 145.dp * text) / (42.dp * text)).toInt().coerceIn(0, 3)
                 CompositionLocalProvider(LocalDensity provides Density(now.density * by, text)) { WeatherNow(report, days, renew) }
             }
         }
@@ -87,6 +88,9 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
 }
 
 private val CARD = RoundedCornerShape(28.dp)
+
+/** Behind white words on the wallpaper, so they can be read on any picture. */
+private val SHADE = Color(0x99141414)
 
 /** Says what is missing. A tap on it solves that, if you can. */
 @Composable
@@ -99,7 +103,7 @@ private fun NoWeather(own: Own, act: HomeActivity, view: HomeView, modifier: Mod
         else -> "No weather yet" to null
     }
     val tap = if (press == null) Modifier else Modifier.clickable(null, null, role = Role.Button) { press() }
-    val back = if (own == Own.FORECAST) Modifier.clip(CARD).background(LocalKit.current.field) else Modifier
+    val back = if (own == Own.FORECAST) Modifier.clip(CARD).background(LocalKit.current.field) else Modifier.clip(CARD).background(SHADE)
     Box(modifier.then(back).then(tap).padding(horizontal = 12.dp), Alignment.Center) {
         if (own == Own.FORECAST) Words(words, 15, 20, 500, align = TextAlign.Center) else WallWords(words, 15, 20, 500)
     }

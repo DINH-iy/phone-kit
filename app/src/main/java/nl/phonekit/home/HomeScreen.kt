@@ -159,7 +159,7 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView, hand: HomeHa
     CompositionLocalProvider(LocalHand provides hand) { Box(Modifier.fillMaxSize().touches(view, hand, desk.pages.size)) {
         BlurredWallpaper(view) // First: it wipes whatever is drawn before it.
         Box(Modifier.fillMaxSize().graphicsLayer {
-            alpha = (1f - maxOf(view.grow.value, view.all.value, small.value))
+            alpha = (1f - maxOf(view.grow.value, view.all.value, small.value, view.bigger.value))
             scaleX = 1f - .2f * small.value
             scaleY = scaleX
         }) {
@@ -195,6 +195,7 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView, hand: HomeHa
         Sizing(state, hand, view, places)
         Dragged(act, state, desk, view, places, hand)
         HoldMenu(hand, places)
+        view.big?.let { b -> state.desk?.item(b.id)?.let { BigPicture(it, b.from, state, view, hand) } }
         view.message?.let { Message(it, places) }
     } }
 }

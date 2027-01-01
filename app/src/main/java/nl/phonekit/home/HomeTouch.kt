@@ -48,7 +48,7 @@ fun Modifier.touches(view: HomeView, hand: HomeHand, count: Int): Modifier {
     return pointerInput(size) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            if (hand.busy || view.editing || view.picking != null || view.painting) return@awaitEachGesture
+            if (hand.busy || view.editing || view.picking != null || view.painting || view.big != null) return@awaitEachGesture
             val pages = !view.covered && view.query.isEmpty()
             val speed = VelocityTracker().apply { addPointerInputChange(down) }
             val slop = viewConfiguration.touchSlop

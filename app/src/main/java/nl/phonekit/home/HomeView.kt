@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -72,7 +73,7 @@ class HomeView(private val state: HomeState) {
     val isMoving get() = moving?.isActive == true && abs(at - from) > .03f
     private val last get() = (state.shown?.pages?.size ?: 1) - 1
     /** Something covers the pages. */
-    val covered get() = folder != null || allOpen || picking != null
+    val covered get() = folder != null || allOpen || picking != null || big != null
 
     fun seen(c: Context) {
         clock24 = DateFormat.is24HourFormat(c)
@@ -88,6 +89,7 @@ class HomeView(private val state: HomeState) {
         closeAll(animate = false)
         editing = false
         picking = null
+        big = null
     }
 
     // ---- Pages ----
@@ -147,6 +149,7 @@ class HomeView(private val state: HomeState) {
         val home = state.desk?.homeIndex ?: return
         closeFolder(animate)
         closeAll(animate)
+        closeBig(animate)
         editing = false
         picking = null
         if (animate) go(home) else jump(home)
@@ -154,6 +157,7 @@ class HomeView(private val state: HomeState) {
 
     fun back() {
         when {
+            big != null -> closeBig()
             adding -> adding = false
             folder != null -> closeFolder()
             allOpen -> closeAll()
@@ -183,6 +187,35 @@ class HomeView(private val state: HomeState) {
             if (animate) grow.animateTo(0f, tween(220, easing = CubicBezierEasing(.3f, 0f, .8f, .15f))) else grow.snapTo(0f)
             folder = null
             adding = false
+        }
+    }
+
+    // ---- A picture ----
+
+    /** The picture with this [Item.id] fills the screen. It grew out of its widget, which is at [from]. */
+    class Big(val id: String, val from: Rect)
+    var big by mutableStateOf<Big?>(null)
+        private set
+    /** 0 is as it is on the page, 1 is open. */
+    val bigger = Animatable(0f)
+    private var enlarging: Job? = null
+
+    fun enlarge(id: String, from: Rect) {
+        if (covered) return
+        big = Big(id, from)
+        enlarging?.cancel()
+        enlarging = scope.launch {
+            bigger.snapTo(0f)
+            bigger.animateTo(1f, tween(320, easing = CubicBezierEasing(.2f, .8f, .2f, 1f)))
+        }
+    }
+
+    fun closeBig(animate: Boolean = true) {
+        if (big == null) return
+        enlarging?.cancel()
+        enlarging = scope.launch {
+            if (animate) bigger.animateTo(0f, tween(220, easing = CubicBezierEasing(.3f, 0f, .8f, .15f))) else bigger.snapTo(0f)
+            big = null
         }
     }
 
