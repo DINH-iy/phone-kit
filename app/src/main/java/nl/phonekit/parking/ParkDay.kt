@@ -29,6 +29,9 @@ object ParkDay {
         return ParkMoment(t, best?.there, best?.let { b -> b.name.ifEmpty { b.sort.label } }.orEmpty(), best?.about(t.toLocalDate().number()) == true)
     }
 
+    /** What one hour costs when you arrive at [t]. */
+    fun hour(d: ParkData, c: ParkChoice, t: LocalDateTime) = cost(d, c, t, 60).let { ParkMoment(t, it?.cents, c.name, it?.unsure == true || c.old(t.toLocalDate().number())) }
+
     /** What one hour costs, from midnight to midnight. */
     fun hours(d: ParkData, c: ParkChoice, day: LocalDate): List<ParkStretch> = stretches(times(day, STEP) { t -> ParkMoment(t, cost(d, c, t, 60)?.cents, "") }, 4)
 
@@ -39,6 +42,22 @@ object ParkDay {
         c.zone == null -> null
         c.sort == ParkSort.STREET || c.ride?.own == true -> ParkPlan.here(d, c.at, t, stay)?.second
         else -> d.price(c.zone, t, stay)
+    }
+
+    /**
+     * What an hour costs at each half hour of a day, from what one hour costs when you arrive then. The half hour before a
+     * change has a bit of both prices, so it gets the one from before.
+     */
+    fun rates(all: List<ParkMoment>): List<ParkMoment> {
+        val made = ArrayList<ParkMoment>()
+        all.forEachIndexed { i, m ->
+            val before = made.lastOrNull()
+            val next = all.getOrNull(i + 1)
+            made += if (before != null && next != null && m.cents != before.cents && m.cents != next.cents) ParkMoment(m.at, before.cents, before.name, before.rough) else m
+        }
+        // The last one runs into the next day.
+        if (made.size > 2 && made.last().cents != made[made.size - 2].cents) made[made.lastIndex] = made[made.size - 2].let { ParkMoment(made.last().at, it.cents, it.name, it.rough) }
+        return made
     }
 
     /** One day with a moment for every half hour. */

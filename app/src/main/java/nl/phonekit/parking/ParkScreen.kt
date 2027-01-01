@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.text.format.DateFormat
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -50,7 +51,9 @@ import java.time.ZoneId
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val WARN = Color(0xFFFFCB3D)
 /** An easy chair. */
@@ -226,12 +229,23 @@ private fun Panel(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit)
             // Not while the map shows something else.
             v.me?.let { m -> v.look?.let { it.far(m) < 300 } } == true -> Here(v, v.me!!, v.blur, told)
             else -> {
-                Txt("Tap the map for a price. Hold it to compare.", 16f, 400, Modifier.padding(8.dp))
+                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                    Hint(ParkMarks.TAP, "Tap the map", "for a price")
+                    Hint(ParkMarks.PLACE, "Hold the map", "to compare")
+                }
                 if (!ParkBox.allowed(c)) ParkButton("Use where I am", Modifier.fillMaxWidth(), true, askPlace)
             }
         }
         if (d != null && (elsewhere || ParkTimer.now == null)) Txt(if (ParkBox.failed) "No new prices. These are from ${LocalDate.ofEpochDay(d.asked / 86_400_000)}." else "Prices can be wrong. The sign counts.", 12f, 400, Modifier.fillMaxWidth(), quiet = true, align = TextAlign.Center)
     }
+}
+
+/** What you can do with the map. */
+@Composable
+private fun RowScope.Hint(mark: String, what: String, why: String) = Column(Modifier.weight(1f).semantics(true) { }, horizontalAlignment = Alignment.CenterHorizontally) {
+    Surface(Modifier.padding(bottom = 10.dp), CircleShape, MaterialTheme.colorScheme.secondaryContainer) { Box(Modifier.size(56.dp), Alignment.Center) { ParkMark(mark, 26) } }
+    Txt(what, 16f, 600, align = TextAlign.Center)
+    Txt(why, 14f, 400, quiet = true, align = TextAlign.Center)
 }
 
 /** One tap to go there. */
@@ -289,6 +303,12 @@ private fun Choices(v: ParkView) {
     }
     val ask = v.asked ?: return
     if (v.lost) Warning("Your saved place isn't possible now.")
+    v.to?.let { to ->
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt("All options", 17f, 600, Modifier.weight(1f).semantics { heading() })
+            SaveTrip(v, v.trip(to, ask))
+        }
+    }
     Groups(v, ask)
     val (old, sure) = v.shown.filter { it.total != null }.partition { it.old(today) || it.over(v.stay) }
     val (fit, not) = sure.partition { ParkPlan.over(it, ask) == null }
@@ -430,14 +450,17 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
     ParkCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 8.dp), Arrangement.spacedBy(4.dp)) {
-                Txt(name, 20f, 600, Modifier.semantics { heading() }, lines = 2)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Txt(name, 20f, 600, Modifier.weight(1f, false).semantics { heading() }, lines = 2)
+                    CopyPlace(ch.at)
+                }
                 if (v.chosen != null) Ways(ch, 15f) else Txt(listOfNotNull(ch.sort.label, ch.zone?.manager?.let { ParkBox.data?.managers?.get(it) }?.takeIf { ch.sort == ParkSort.STREET }).joinToString(" · "), 14f, 400, quiet = true)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Txt(v.price(ch), 26f, 600, color = Color(v.colour(ch)))
                 if (ch.total != null && ch.fuel > 0) Txt("+ ~${euro(ch.fuel)} driving", 12.5f, 400, quiet = true)
             }
-            SaveTrip(v, ch, name)
+            SaveTrip(v, v.trip(ch, name))
         }
         if (v.chosen != null) ch.drive?.let { drive ->
             val come = ch.come ?: v.come
@@ -465,8 +488,9 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
         room?.let { Line("Free places", "${it.first} of ${it.second}") }
         ch.zone?.height?.takeIf { it > 0 && ch.sort == ParkSort.GARAGE }?.let { h -> if (v.car.height > 0 && v.car.height + 5 > h) Warning("Your car may be too high: $h cm at most.") }
         val codes = ch.zone?.codes.orEmpty()
+        val code = remember(ch) { code(ch) }
         if (ch.sort == ParkSort.STREET) {
-            if (codes.size == 1) CodeLine(codes[0])
+            if (code.isNotEmpty()) CodeLine(code, codes.size == 1)
             ch.zone?.let { MeterRow(it, ch.at) }
         }
         if (cost != null && cost.longest in 1..<v.stay) Warning("${long(cost.longest)} at most.")
@@ -484,7 +508,7 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
             ParkButton("Park here", Modifier.weight(1f), !away) {
                 told {
                     val now = System.currentTimeMillis()
-                    ParkTimer.start(c, Parked(name, codes.singleOrNull().orEmpty(), ch.zone?.id.orEmpty(), v.me?.takeIf { it.far(ch.at) < 300 } ?: ch.at, now, v.until?.let(::millis)?.takeIf { it > now } ?: (now + v.stay * 60_000L), v.car.plate))
+                    ParkTimer.start(c, Parked(name, code, ch.zone?.id.orEmpty(), v.me?.takeIf { it.far(ch.at) < 300 } ?: ch.at, now, v.until?.let(::millis)?.takeIf { it > now } ?: (now + v.stay * 60_000L), v.car.plate))
                     v.go(null)
                 }
             }
@@ -536,7 +560,7 @@ private fun MoveDetail(v: ParkView, ch: ParkChoice, m: ParkMove, told: (() -> Un
                 Txt(v.price(ch), 26f, 600, color = Color(v.colour(ch)))
                 if (ch.fuel > 0) Txt("+ ~${euro(ch.fuel)} driving", 12.5f, 400, quiet = true)
             }
-            SaveTrip(v, ch, "$name → ${title(m.next)}")
+            SaveTrip(v, v.trip(ch, "$name → ${title(m.next)}"))
         }
         Part("Until $at", name, m.first)
         Routes(v, m.first)
@@ -551,7 +575,7 @@ private fun MoveDetail(v: ParkView, ch: ParkChoice, m: ParkMove, told: (() -> Un
                 told {
                     val until = millis(m.at)
                     val now = System.currentTimeMillis()
-                    if (until > now) ParkTimer.start(c, Parked(name, m.first.zone?.codes?.singleOrNull().orEmpty(), m.first.zone?.id.orEmpty(), v.me?.takeIf { it.far(m.first.at) < 300 } ?: m.first.at, now, until, v.car.plate))
+                    if (until > now) ParkTimer.start(c, Parked(name, code(m.first), m.first.zone?.id.orEmpty(), v.me?.takeIf { it.far(m.first.at) < 300 } ?: m.first.at, now, until, v.car.plate))
                     v.go(null)
                 }
             }
@@ -566,6 +590,7 @@ private fun Part(whenever: String, name: String, ch: ParkChoice) = Row(Modifier.
         Txt(name, 16f, 600, lines = 1)
         Onward(ch, 14f)
     }
+    CopyPlace(ch.at)
     Txt(ch.there?.let(::euro) ?: "?", 18f, 600)
 }
 
@@ -581,14 +606,16 @@ private fun Line(what: String, amount: String) = Row(Modifier.fillMaxWidth(), ve
 private fun Warning(text: String) = Txt(text, 14f, 500, color = WARN)
 
 @Composable
-private fun CodeLine(code: String) {
+private fun CodeLine(code: String, sure: Boolean) {
     val c = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Txt("Zone", 15f, 400, Modifier.weight(1f), quiet = true)
+        Txt(if (sure) "Zone" else "Zone on the meter", 15f, 400, Modifier.weight(1f), quiet = true)
         Txt(code, 21f, 600)
-        MarkButton(ParkMarks.COPY, "Copy the zone code") { copy(c, code) }
+        MarkButton(ParkMarks.COPY, "Copy the zone code") { copy(c, "Zone code", code) }
     }
 }
+
+private fun code(ch: ParkChoice) = ParkBox.data?.let { d -> ch.zone?.let { ParkPlan.code(d, it, ch.at) } }.orEmpty()
 
 /** Where the nearest meter is, and the way to it. */
 @Composable
@@ -602,6 +629,7 @@ private fun MeterRow(z: ParkZone, at: ParkSpot, main: Boolean = false) {
             Txt(m.name.ifEmpty { "Nearest meter" }, 16f, 600, lines = 1)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { if (m.name.isNotEmpty()) Txt("Meter", 14f, 400, quiet = true); Small(ParkMarks.WALK, "$minutes min", "$minutes minutes walking") }
         }
+        CopyPlace(m.at, m.name)
         ParkButton("Walk", main = main) { open(c, "google.navigation:q=${m.at.lat},${m.at.lon}&mode=w", "geo:0,0?q=${m.at.lat},${m.at.lon}") }
     }
 }
@@ -684,25 +712,53 @@ private fun PaySheet(p: Parked) {
     }
     ParkCard {
         Txt("With an app", 16f, 600)
-        if (p.code.isNotEmpty()) CodeLine(p.code)
+        // Who parked before an update may not have one yet.
+        val code = p.code.ifEmpty { remember(d, zone, p) { if (d == null || zone == null) null else ParkPlan.code(d, zone, p.at) }.orEmpty() }
+        if (code.isNotEmpty()) CodeLine(code, zone == null || zone.codes.size == 1)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            ParkButton("ParkBee", Modifier.weight(1f)) { pay(c, "ParkBee", "market://details?id=com.parkbee.mobile", p.code) }
-            ParkButton("Q-Park", Modifier.weight(1f)) { pay(c, "Q-Park", "market://search?q=Q-Park&c=apps", p.code) }
+            ParkButton("ParkBee", Modifier.weight(1f)) { pay(c, "ParkBee", "market://details?id=com.parkbee.mobile", code) }
+            ParkButton("Q-Park", Modifier.weight(1f)) { pay(c, "Q-Park", "market://details?id=com.qpark.mobilepark.android", code) }
         }
     }
     Txt("This app can't see if you paid.", 12.5f, 400, quiet = true)
 }
 
-private fun copy(c: Context, code: String) = c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Zone code", code))
+private fun copy(c: Context, what: String, text: String) = c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(what, text))
+
+/**
+ * Copies the address of a place, to paste in another app. A meter has a [name] that says better where it is, and then only
+ * the town is added. Without internet or an address close by it is the point on the map, that maps apps understand too.
+ */
+@Composable
+private fun CopyPlace(at: ParkSpot, name: String = "") {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    IconButton({
+        scope.launch {
+            val found = ParkBox.address(at)
+            val point = String.format(Locale.ROOT, "%.5f, %.5f", at.lat, at.lon)
+            val text = if (name.isEmpty()) found?.full ?: point else if (found != null) "$name, ${found.more}" else "$name ($point)"
+            copy(c, "Address", text)
+            // Newer phones show by themselves what was copied.
+            if (Build.VERSION.SDK_INT < 33) Toast.makeText(c, text, Toast.LENGTH_SHORT).show()
+        }
+    }, Modifier.size(40.dp).semantics { contentDescription = if (name.isEmpty()) "Copy the address" else "Copy the address of the meter" }) { ParkMark(ParkMarks.COPY, 19) }
+}
 
 private fun open(c: Context, vararg ways: String) {
     for (w in ways) if (runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(w)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
     Toast.makeText(c, "There is no app for that", Toast.LENGTH_SHORT).show()
 }
 
-/** Opens that app with the zone code ready to paste, or the Play Store when it isn't there. */
+/**
+ * Opens that app with the zone code ready to paste, or the Play Store when it isn't there. Neither app has a link that opens
+ * a zone (looked up on 1 January 2027: Q-Park 2.23.5 only has links for logging in), so it says what to do.
+ */
 private fun pay(c: Context, name: String, shop: String, code: String) {
-    if (code.isNotEmpty()) copy(c, code)
+    if (code.isNotEmpty()) {
+        copy(c, "Zone code", code)
+        Toast.makeText(c, "Zone $code copied. Paste it in $name.", Toast.LENGTH_LONG).show()
+    }
     val apps = c.packageManager
     val it = apps.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).find { it.loadLabel(apps).toString().startsWith(name, true) }?.activityInfo?.packageName
     val start = it?.let(apps::getLaunchIntentForPackage)
