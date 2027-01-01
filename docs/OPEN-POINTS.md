@@ -1,6 +1,8 @@
-# Phone Kit: open points
+# Fuck Google Restrictions: open points
 
-Last updated: 1 January 2027, 1:34
+The app was called Phone Kit before. The project folder and the code still have that name.
+
+Last updated: 1 January 2027, 1:46
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -11,9 +13,15 @@ Nothing at the moment.
 
 ## 2. Ready
 
+Not on the Pixel yet:
+
+- [x] **New name**: Fuck Google Restrictions.
+- [x] **New app icon**: white, with the purple and yellow squares.
+- [x] **Names of apps and folders wrap** instead of being cut off: on the home screen, in all apps and in folders. Two lines, and a third when needed.
+
 On the Pixel since 1 January 2027, 1:33:
 
-- [x] **Separate app sound without the PC.** Set it up once: Phone Kit, Separate app sound, and follow the 4 steps on that page. After that it starts by itself after every restart, as soon as the phone is on your own Wi-Fi.
+- [x] **Separate app sound without the PC.** Set it up once: Fuck Google Restrictions, Separate app sound, and follow the 4 steps on that page. After that it starts by itself after every restart, as soon as the phone is on your own Wi-Fi.
 
 On the Pixel since 31 December 2026, 23:51:
 
@@ -22,7 +30,7 @@ On the Pixel since 31 December 2026, 23:51:
 On the Pixel since 31 December 2026, 23:36:
 
 - [x] **No bin on the main page**, because that one can't be deleted.
-- [x] **Separate app sound**, as on the S22: the apps you choose play on the Bluetooth speaker, everything else on the phone, at the same time. Or the other way around. Button "App sound" in the quick buttons of the side panel; you choose the apps on the Phone Kit page, Separate app sound. It is off until you switch it on.
+- [x] **Separate app sound**, as on the S22: the apps you choose play on the Bluetooth speaker, everything else on the phone, at the same time. Or the other way around. Button "App sound" in the quick buttons of the side panel; you choose the apps on the Fuck Google Restrictions page, Separate app sound. It is off until you switch it on.
 
 On the Pixel since 31 December 2026, 20:18:
 
@@ -34,7 +42,7 @@ On the Pixel since 31 December 2026, 20:18:
 On the Pixel since 31 December 2026, 20:02:
 
 - [x] **Calendar in the style of the S22**, an app of its own: year, month, week, day, a list and search. You can add, change and delete events, also repeating ones. ☰, Add account shows step by step how your Google and Outlook calendars get in.
-- [x] **Calendar widget** with the month, from 3x2 to 5x5. Hold an empty place, Widgets, Phone Kit, Calendar.
+- [x] **Calendar widget** with the month, from 3x2 to 5x5. Hold an empty place, Widgets, Fuck Google Restrictions, Calendar.
 - [x] **Weather: tap a day**, on the weather screen or in the big widget, to see its hours, rain, sun and moon.
 - [x] **Weather widgets: a refresh button.**
 - [x] **Weather: animations**, and the moon goes from sunset to sunrise when the sun is down.
@@ -45,10 +53,10 @@ On the Pixel since 31 December 2026, 20:02:
 
 On the Pixel since 31 December 2026, 18:47:
 
-- [x] **Side panel: contacts.** Your own list of people. Tap somebody to call, send a message or open their contact page. The first time you tap the plus, Android asks if Phone Kit may see your contacts and may call. They stay on the phone. People with a star in your contacts are in it to start with.
+- [x] **Side panel: contacts.** Your own list of people. Tap somebody to call, send a message or open their contact page. The first time you tap the plus, Android asks if Fuck Google Restrictions may see your contacts and may call. They stay on the phone. People with a star in your contacts are in it to start with.
 - [x] **Side panel: Clear all**, at the bottom of the quick buttons. It opens recent apps, clears them and goes to the home screen.
 - [x] **Your own favourites** in the second row of all apps, 5 at most. Hold an app for "Add to favourites", or hold a favourite for "Choose favourites". Until you choose, the apps you use most are there.
-- [x] **Picture widget** from 1x1 to 5x5, on the main page 3 rows at most. Hold an empty place, Widgets, Phone Kit, Picture.
+- [x] **Picture widget** from 1x1 to 5x5, on the main page 3 rows at most. Hold an empty place, Widgets, Fuck Google Restrictions, Picture.
 - [x] **The Themes button is gone** from the page editor. It opened the same page as Wallpaper.
 - [x] **Display size**: after changing it, the lines and the side panel bar have the right size at once.
 - [x] **Folder colours with very large text** fit on the screen.
@@ -67,13 +75,13 @@ On the Pixel since 31 December 2026, 17:00:
 These were only tested on the test phone on the computer.
 
 - [ ] **The calendar with your Google and Outlook accounts.** It was only tested with pretend calendars.
-- [ ] **Reminders**: they come from Google Calendar or Outlook, as before. Phone Kit can give them too, that switch is off. With both on, you get them twice.
+- [ ] **Reminders**: they come from Google Calendar or Outlook, as before. Fuck Google Restrictions can give them too, that switch is off. With both on, you get them twice.
 - [ ] **Setting up Separate app sound on the phone**, and whether it starts by itself after a restart.
 - [ ] **Separate app sound with your own Bluetooth speaker.** This is the most important one: it was only tested with a pretend speaker, and a real Pixel can handle sound differently.
 - [ ] **The new animations**: smooth, and not too slow or too much?
 - [ ] **The weather screen**: is everything readable and smooth, and does it open quickly?
 - [ ] **The side panel**: is the pull right now, or still too easy or too hard?
-- [ ] **Swiping between pages in Firefox** with an add-on. Phone Kit can't do this itself.
+- [ ] **Swiping between pages in Firefox** with an add-on. Fuck Google Restrictions can't do this itself.
 - [ ] **Contacts in the side panel** with your own contacts and photos, and a real call.
 - [ ] **The picture widget** with your own photos.
 - [ ] **The compass**: next to another compass, away from magnets and with the case off. Before, the Pixel measured a field of about 90 while it should be about 49 here, so there was a magnet or metal close by.
@@ -98,13 +106,13 @@ These can't be solved, only made less visible.
 - **Separate app sound right after a restart without Wi-Fi.** It can only start on a Wi-Fi network where you allowed Wireless debugging. Once it runs, it goes on without Wi-Fi too. It stops when USB debugging goes off.
 - **Two ordinary Bluetooth speakers at the same time.** Only with newer LE Audio devices, and then both play the same.
 - **Swiping to the next page in Firefox.** Android lets an app go back in another app, but not forward. An add-on inside Firefox can do both.
-- **Opening an app in the background** isn't always completely unseen. An app with its own loading screen can show for a moment, and then Phone Kit puts you back where you were.
+- **Opening an app in the background** isn't always completely unseen. An app with its own loading screen can show for a moment, and then Fuck Google Restrictions puts you back where you were.
 - **Faint spots where Google's buttons are.** An app may not remove those buttons, only cover them.
 - **Swiping down from the top in a full screen app** shows Google's own buttons for about 2 seconds.
-- **Recent apps with the phone sideways** show Google's buttons as long as Google's home screen is the home app. With Phone Kit as the home app they stay hidden.
-- **Folders on Google's home screen** can't be changed by another app. That is why Phone Kit has its own home screen.
-- **Weather straight from KNMI** isn't practical: they give large files for the whole country. Phone Kit does use KNMI's forecast, but gets it through Open-Meteo.com.
+- **Recent apps with the phone sideways** show Google's buttons as long as Google's home screen is the home app. With Fuck Google Restrictions as the home app they stay hidden.
+- **Folders on Google's home screen** can't be changed by another app. That is why Fuck Google Restrictions has its own home screen.
+- **Weather straight from KNMI** isn't practical: they give large files for the whole country. Fuck Google Restrictions does use KNMI's forecast, but gets it through Open-Meteo.com.
 - **Tasks and Reminders of the S22 calendar.** Android has no shared place for those, only for events.
 - **Clear all** needs its own permission, because it has to read the recent apps screen. It ignores every other screen, and it is off until you switch it on.
 
-- **Recent apps right after a change between dark and light** can stay empty once, with Phone Kit as the home app. That is Google's own recent apps screen, it also happens with all other parts of Phone Kit switched off. Open it again and it is fine.
+- **Recent apps right after a change between dark and light** can stay empty once, with Fuck Google Restrictions as the home app. That is Google's own recent apps screen, it also happens with all other parts of Fuck Google Restrictions switched off. Open it again and it is fine.

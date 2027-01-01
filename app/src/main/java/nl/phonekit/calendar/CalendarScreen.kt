@@ -392,7 +392,7 @@ private fun ColumnScope.NoCalendar(view: CalendarView) {
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
         Drawing(Span.MONTH.mark, Color(kit.icon), 1.6f, Modifier.size(64.dp))
         Words("Your calendar", 22, 30, 600, Modifier.padding(top = 20.dp).semantics { heading() }, align = TextAlign.Center)
-        Words("Allow Phone Kit to show and change the events on this phone.", 16, 23, 400, Modifier.padding(top = 6.dp, bottom = 24.dp), Color(kit.quiet), TextAlign.Center)
+        Words("Allow this app to show and change the events on this phone.", 16, 23, 400, Modifier.padding(top = 6.dp, bottom = 24.dp), Color(kit.quiet), TextAlign.Center)
         RoundButton("Allow", { ask(true) }, Modifier.widthIn(max = 320.dp).fillMaxWidth().height(56.dp), kit.accent, kit.onAccent, 17)
     }
 }

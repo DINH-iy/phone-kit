@@ -6,10 +6,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -92,8 +93,8 @@ private fun StartCard() {
     val button = Modifier.padding(top = 12.dp).fillMaxWidth().height(52.dp)
     Card(inside = PaddingValues(16.dp, 14.dp)) {
         val (title, text) = when {
-            !runs -> "Needs permission" to "Switch on Phone Kit on Android's Accessibility page first."
-            blocked -> "Needs permission" to "Allow Nearby devices. Phone Kit only uses it to find your own phone."
+            !runs -> "Needs permission" to "Switch on ${stringResource(R.string.app_name)} on Android's Accessibility page first."
+            blocked -> "Needs permission" to "Allow Nearby devices. It is only used to find your own phone."
             !paired -> "Set up once" to "This uses a setting of Android: Wireless debugging. You need Wi-Fi for it."
             !wireless -> "Wireless debugging is off" to "Switch it on in Android's settings and tick \"Always allow on this network\". Then this starts by itself."
             step == SoundStart.Step.BUSY -> "Starting" to "This takes a few seconds."
@@ -125,7 +126,7 @@ private fun StartCard() {
 private val STEPS = listOf(
     "Switch on \"Wireless debugging\". Tick \"Always allow on this network\" and tap Allow.",
     "Tap the words \"Wireless debugging\", and then \"Pair device with pairing code\".",
-    "Phone Kit shows number keys below the code. Type the code with them.",
+    "Number keys appear below the code. Type the code with them.",
     "Done. From now on it starts by itself, also after a restart, as soon as your phone is on this Wi-Fi.",
 )
 

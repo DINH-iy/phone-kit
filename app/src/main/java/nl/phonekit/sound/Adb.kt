@@ -48,7 +48,7 @@ object Adb {
     /** Android doesn't know Phone Kit, or not any more. */
     class Unknown : Exception("Not connected with wireless debugging")
 
-    private const val NAME = "PhoneKit"
+    private const val NAME = "FuckGoogleRestrictions"
     private const val WAIT = 10_000
 
     private fun file(c: Context) = File(c.noBackupFilesDir, "adb.key")

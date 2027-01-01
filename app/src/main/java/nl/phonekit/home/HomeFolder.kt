@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -205,7 +206,7 @@ fun OpenFolder(state: HomeState, desk: Desk, f: Folder, view: HomeView, places: 
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
         items(shown, key = { it.app.key }) { a ->
-            AppButton(a, Modifier.fillMaxWidth().height(Places.CELL), Label.FOLDER) { app, at ->
+            AppButton(a, Modifier.fillMaxWidth().heightIn(min = Places.CELL), Label.FOLDER) { app, at ->
                 if (view.adding) {
                     state.change(desk.intoFolder(app.app.key, f.id))
                     view.say("${app.app.label} added")

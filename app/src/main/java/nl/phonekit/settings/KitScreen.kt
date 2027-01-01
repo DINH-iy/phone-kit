@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -51,7 +52,7 @@ fun KitScreen(
     val kit = LocalKit.current
     val c = LocalContext.current
     Column(Modifier.page().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-        Title("Phone Kit", back)
+        Title(stringResource(R.string.app_name), back)
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
             HomeRow()
             PartRow(Part.STRIP, "Swipe strip", "M3 12h2.8M10.6 12h2.8M18.2 12h2.8", access, permissions, buttons)

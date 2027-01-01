@@ -67,6 +67,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
@@ -95,7 +96,21 @@ class Places(val width: Dp, val height: Dp) {
     val folder = DpRect(20.dp, y(326), width - 20.dp, height - 89.dp)
 
     fun still(i: Item, top: Dp) = Modifier.offset(12.dp + column * i.x, top + row * i.y).size(size(i))
-    private fun size(i: Item) = DpSize(column * i.w, if (i.page == Desk.DOCK) 64.dp else CELL + row * (i.h - 1))
+    private fun size(i: Item) = DpSize(column * i.w, high(i))
+
+    /** An app or folder takes some more, for the second line of its name. */
+    fun high(i: Item): Dp = when {
+        i.page == Desk.DOCK -> 64.dp
+        i.isApp || i.isFolder -> NAMED.coerceIn(CELL, row.coerceAtLeast(CELL))
+        else -> CELL + row * (i.h - 1)
+    }
+
+    /** With big letters, or on a low screen, more lines would end up on the next row. */
+    fun label(text: Float) = when {
+        65.dp + 45.dp * text <= row -> Label.WALL
+        65.dp + 34.dp * text <= row -> Label.TWO
+        else -> Label.ONE
+    }
 
     /** The same, but it slides when the place changes, for example to make room. */
     @Composable
@@ -107,6 +122,7 @@ class Places(val width: Dp, val height: Dp) {
 
     companion object {
         val CELL = 88.dp
+        private val NAMED = 102.dp
     }
 }
 
@@ -192,7 +208,7 @@ val LocalHand = staticCompositionLocalOf<HomeHand> { error("no home screen") }
 private fun Items(
     page: String, top: Dp, act: HomeActivity, state: HomeState, desk: Desk, view: HomeView, places: Places, hand: HomeHand, start: (HomeApp, Rect) -> Unit,
 ) {
-    val label = if (page == Desk.DOCK) Label.NONE else Label.WALL
+    val label = if (page == Desk.DOCK) Label.NONE else places.label(LocalDensity.current.fontScale)
     val back = LocalContext.current.let { Color(FolderStore.load(it).colour(it, LocalKit.current)) }
     hand.spot?.takeIf { it.page == page }?.let { Landing(it, places, top) }
     for (i in desk.on(page)) key(i.id) {
@@ -218,12 +234,13 @@ private fun Items(
 /** A page to look at, on its small card. */
 @Composable
 fun StillPage(page: DeskPage, act: HomeActivity, state: HomeState, desk: Desk, view: HomeView, places: Places) {
+    val label = places.label(LocalDensity.current.fontScale)
     for (i in desk.on(page.id)) {
         val at = places.still(i, places.top)
         when {
-            i.isFolder -> desk.folder(i.folder)?.let { FolderButton(it, state, view, at, Label.WALL) }
+            i.isFolder -> desk.folder(i.folder)?.let { FolderButton(it, state, view, at, label) }
             i.isWidget -> Widgets.picture(i.widget)?.let { Image(it, null, at) }
-            i.isApp -> state.apps[i.what]?.let { AppButton(it, at, Label.WALL) { _, _ -> } }
+            i.isApp -> state.apps[i.what]?.let { AppButton(it, at, label) { _, _ -> } }
             else -> OwnWidget(i, act, state, view, places, at)
         }
     }
@@ -278,8 +295,8 @@ private fun Message(m: HomeView.Message, places: Places) {
 
 // ---- Apps and folders ----
 
-/** How the name under an icon is written: not, on the wallpaper, or on the open folder. */
-enum class Label { NONE, WALL, FOLDER }
+/** How the name under an icon is written: not, on the wallpaper, or on the open folder. And on how many [lines] at most. */
+enum class Label(val lines: Int) { NONE(0), WALL(3), TWO(2), ONE(1), FOLDER(3) }
 
 @Composable
 fun AppButton(a: HomeApp, modifier: Modifier, label: Label, id: String = a.app.key, start: (HomeApp, Rect) -> Unit) {
@@ -311,8 +328,8 @@ fun IconButton(id: String, name: String, modifier: Modifier, label: Label, press
         Box(Modifier.size(HomeState.ICON.dp).onPlaced { at[0] = it }.drawBehind(draw))
         when (label) {
             Label.NONE -> Unit
-            Label.WALL -> WallWords(name, 13, 17, 500, Modifier.clearAndSetSemantics { })
-            Label.FOLDER -> NameWords(name, Modifier.clearAndSetSemantics { })
+            Label.FOLDER -> NameWords(name)
+            else -> IconName(name, wallStyle(13, 17, 500, TextAlign.Center), label.lines)
         }
     }
 }

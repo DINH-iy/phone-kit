@@ -133,8 +133,7 @@ class HomeHand(private val act: HomeActivity, private val state: HomeState, priv
     /** Where an item is on its page, in pixels. */
     fun box(i: Item): Rect {
         val top = if (i.page == Desk.DOCK) places.dock else places.top
-        val height = if (i.page == Desk.DOCK) 64.dp else Places.CELL + places.row * (i.h - 1)
-        return Rect(Offset((12.dp + places.column * i.x).px, (top + places.row * i.y).px), Size((places.column * i.w).px, height.px))
+        return Rect(Offset((12.dp + places.column * i.x).px, (top + places.row * i.y).px), Size((places.column * i.w).px, places.high(i).px))
     }
 
     /** The icon in the place of an app. In the dock it is in the middle, elsewhere it is above its name. */
