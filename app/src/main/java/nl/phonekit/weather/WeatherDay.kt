@@ -3,6 +3,11 @@ package nl.phonekit
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -91,17 +96,26 @@ fun OneDay(r: Report, d: Day, like: Hour, t: LocalDateTime, clock24: Boolean, sc
         val hours = remember(r, d) { r.hoursOf(d.date).let { all -> if (d.date < t.toLocalDate()) all.map { it.copy(chance = null) } else all } }
         val words = WeatherTalk.words(like)
         val date = remember(d) { DATE.format(d.date) }
+        val short = remember(hours, d) {
+            Short(
+                like.feels,
+                if (d.date >= t.toLocalDate()) d.rain?.let { "$it%" } else hours.sumOf { it.rain ?: 0.0 }.let { String.format(Locale.ENGLISH, "%.1f mm", it) },
+                hours.mapNotNull { it.wind }.maxOrNull(),
+            )
+        }
         Box(Modifier.fillMaxWidth().heightIn(min = 232.dp).graphicsLayer { alpha = 1 - (scroll.value / FADED.toPx()).coerceIn(0f, 1f) }) {
             Column(
                 Modifier.padding(start = 32.dp, end = 128.dp)
-                    .clearAndSetSemantics { contentDescription = "$date, $words, high ${d.high}, low ${d.low}"; heading() },
+                    .clearAndSetSemantics { contentDescription = "$date, $words, high ${d.high}, low ${d.low}${short.spoken()}"; heading() },
             ) {
                 Say(date, 15f, 500, Modifier.padding(top = 18.dp), quiet = true)
                 Row(Modifier.padding(top = 6.dp)) {
                     Say("${d.high}°", 76f, 400, Modifier.alignByBaseline(), lines = 1)
                     Say("${d.low}°", 32f, 400, Modifier.alignByBaseline().padding(start = 8.dp), quiet = true, lines = 1)
                 }
-                Say(words, 18.5f, 600, Modifier.padding(bottom = 26.dp))
+                Say(words, 18.5f, 600)
+                if (short.feels != null) Say("Feels like ${short.feels}°", 15f, 500, Modifier.padding(top = 5.dp))
+                ShortLine(short, Modifier.padding(top = 9.dp, bottom = 20.dp))
             }
             Box(Modifier.align(Alignment.TopEnd).padding(end = 88.dp).size(56.dp), Alignment.Center) {
                 if (like.light && like.sky == Sky.CLEAR) Sun(Modifier.size(54.dp)) else like.sky.Small(like.light, 44.dp)
@@ -110,5 +124,20 @@ fun OneDay(r: Report, d: Day, like: Hour, t: LocalDateTime, clock24: Boolean, sc
         }
         DayCards(r, d, hours, t, clock24)
     }
+
+/** The rest of the day in a few numbers. [rain] is how likely it is, or how much there was. [wind] is in km/h. */
+class Short(val feels: Int?, val rain: String?, val wind: Int?) {
+    fun spoken() = feels?.let { ", feels like $it" }.orEmpty() + rain?.let { ", rain $it" }.orEmpty() + wind?.let { ", wind $it kilometres per hour" }.orEmpty()
+}
+
+/** The rain and the wind, next to each other. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ShortLine(s: Short, modifier: Modifier) = FlowRow(modifier, Arrangement.spacedBy(16.dp), Arrangement.spacedBy(4.dp)) {
+    for ((mark, text) in listOf(Marks.UMBRELLA to s.rain, Marks.WIND to s.wind?.let { "$it km/h" })) if (text != null) Row(verticalAlignment = Alignment.CenterVertically) {
+        Drawing(mark, Color.White, 1.9f, Modifier.size(19.dp))
+        Say(text, 15f, 600, Modifier.padding(start = 6.dp), lines = 1)
+    }
+}
 
 private val DATE = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)

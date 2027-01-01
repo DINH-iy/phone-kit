@@ -427,11 +427,13 @@ private fun Today(view: WeatherView, r: Report, now: Hour, t: LocalDateTime, scr
 private fun Now(r: Report, now: Hour, awake: Boolean, modifier: Modifier) = Box(modifier.fillMaxWidth().heightIn(min = 247.dp)) {
     val today = r.today()
     val words = WeatherTalk.words(now)
-    val spoken = "${now.degrees} degrees, $words" + today?.let { ", high ${it.high}, low ${it.low}" }.orEmpty() + now.feels?.let { ", feels like $it" }.orEmpty()
+    val short = Short(now.feels, today?.rain?.let { "$it%" }, now.wind)
+    val spoken = "${now.degrees} degrees, $words" + today?.let { ", high ${it.high}, low ${it.low}" }.orEmpty() + short.spoken()
     Column(Modifier.padding(start = 32.dp, end = 128.dp).semantics(mergeDescendants = true) { }.clearAndSetSemantics { contentDescription = spoken }) {
         Say("${now.degrees}°", 83f, 400, Modifier.padding(top = 1.dp), lines = 1)
         Say(words, 18.5f, 600)
-        Say(today?.let { "${it.high}° / ${it.low}°  " }.orEmpty() + now.feels?.let { "Feels like $it°" }.orEmpty(), 17.5f, 600, Modifier.padding(top = 52.dp, bottom = 40.dp))
+        Say(today?.let { "${it.high}° / ${it.low}°  " }.orEmpty() + now.feels?.let { "Feels like $it°" }.orEmpty(), 17.5f, 600, Modifier.padding(top = 14.dp))
+        ShortLine(short, Modifier.padding(top = 12.dp, bottom = 34.dp))
     }
     Box(Modifier.align(Alignment.TopEnd).padding(end = 88.dp).size(56.dp), Alignment.Center) {
         if (now.light && now.sky == Sky.CLEAR) Sun(Modifier.size(54.dp)) else now.sky.Small(now.light, 44.dp)
