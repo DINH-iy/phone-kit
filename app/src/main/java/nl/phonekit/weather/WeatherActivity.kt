@@ -424,21 +424,21 @@ private fun Today(view: WeatherView, r: Report, now: Hour, t: LocalDateTime, scr
 
 /** The top: how it is now, with somebody who is dressed for it. Not [awake] nothing moves. */
 @Composable
-private fun Now(r: Report, now: Hour, awake: Boolean, modifier: Modifier) = Box(modifier.fillMaxWidth().heightIn(min = 247.dp)) {
+private fun Now(r: Report, now: Hour, awake: Boolean, modifier: Modifier) = Box(modifier.fillMaxWidth().heightIn(min = 252.dp)) {
     val today = r.today()
     val words = WeatherTalk.words(now)
     val short = Short(now.feels, today?.rain?.let { "$it%" }, now.wind)
     val spoken = "${now.degrees} degrees, $words" + today?.let { ", high ${it.high}, low ${it.low}" }.orEmpty() + short.spoken()
     Column(Modifier.padding(start = 32.dp, end = 128.dp).semantics(mergeDescendants = true) { }.clearAndSetSemantics { contentDescription = spoken }) {
-        Say("${now.degrees}°", 83f, 400, Modifier.padding(top = 1.dp), lines = 1)
-        Say(words, 18.5f, 600)
-        Say(today?.let { "${it.high}° / ${it.low}°  " }.orEmpty() + now.feels?.let { "Feels like $it°" }.orEmpty(), 17.5f, 600, Modifier.padding(top = 14.dp))
-        ShortLine(short, Modifier.padding(top = 12.dp, bottom = 34.dp))
+        Say("${now.degrees}°", 92f, 400, Modifier.padding(top = 1.dp), lines = 1)
+        Say(words, 21f, 600)
+        Say(today?.let { "${it.high}° / ${it.low}°  " }.orEmpty() + now.feels?.let { "Feels like $it°" }.orEmpty(), 18.5f, 600, Modifier.padding(top = 9.dp))
+        ShortLine(short, Modifier.padding(top = 10.dp, bottom = 26.dp))
     }
     Box(Modifier.align(Alignment.TopEnd).padding(end = 88.dp).size(56.dp), Alignment.Center) {
-        if (now.light && now.sky == Sky.CLEAR) Sun(Modifier.size(54.dp)) else now.sky.Small(now.light, 44.dp)
+        if (now.light && now.sky == Sky.CLEAR) Sun(Modifier.size(56.dp)) else now.sky.Small(now.light, 48.dp)
     }
-    Dressed(now, r.lat < 0, awake, 186.dp, Modifier.align(Alignment.TopEnd).padding(top = 37.dp, end = 13.dp))
+    Dressed(now, r.lat < 0, awake, 200.dp, Modifier.align(Alignment.TopEnd).padding(top = 37.dp, end = 13.dp))
 }
 
 /** Turns as long as it is there. */
