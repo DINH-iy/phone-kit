@@ -276,7 +276,7 @@ fun SearchField(view: HomeView, modifier: Modifier, focus: FocusRequester) {
 @Composable
 private fun Dots(desk: Desk, view: HomeView, modifier: Modifier) {
     val now by remember { derivedStateOf { view.at.roundToInt() } }
-    PageDots(desk, modifier.semantics { contentDescription = "Page ${now + 1} of ${desk.pages.size}" }) { view.at }
+    PageDots(desk, modifier.semantics { contentDescription = "Page ${now + 1} of ${desk.pages.size}" }, lead = view.discover.on) { view.at - view.discover.over }
 }
 
 /** A short message above the dock. */

@@ -70,7 +70,7 @@ fun PageCards(act: HomeActivity, state: HomeState, view: HomeView, places: Place
     val desk = state.desk ?: return
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, tween(220)) }
-    // Which card is in the middle. One further than the last page is the card to add one.
+    // Which card is in the middle. One further than the last page is the card to add one, one before the first is Google Discover.
     val at = remember { Animatable(view.at.roundToInt().toFloat()) }
     /** The page in your hand, and how far it is from the middle of the screen, in cards. */
     var carried by remember { mutableStateOf<String?>(null) }
@@ -86,7 +86,7 @@ fun PageCards(act: HomeActivity, state: HomeState, view: HomeView, places: Place
     val middle by remember { derivedStateOf { at.value.roundToInt() } }
 
     fun go(to: Int, speed: Float = 0f) = view.scope.launch {
-        at.animateTo(to.coerceIn(0, now.pages.size).toFloat(), spring(Spring.DampingRatioNoBouncy, 420f, .0005f), speed)
+        at.animateTo(to.coerceIn(-1, now.pages.size).toFloat(), spring(Spring.DampingRatioNoBouncy, 420f, .0005f), speed)
     }
 
     fun open(i: Int) {
@@ -193,7 +193,7 @@ fun PageCards(act: HomeActivity, state: HomeState, view: HomeView, places: Place
                         x = c.position.x
                         time = c.uptimeMillis - down.uptimeMillis
                         val by = (x - began) / step.toPx()
-                        view.scope.launch { if (lift) pull.snapTo(base + by) else at.snapTo((from - by).coerceIn(-.2f, now.pages.size + .2f)) }
+                        view.scope.launch { if (lift) pull.snapTo(base + by) else at.snapTo((from - by).coerceIn(-1.2f, now.pages.size + .2f)) }
                         // Far enough from where you picked it up, or at the edge of the screen: there may be no room to go further.
                         fun over(way: Int) = way * by > (if (side == way) .2f else .3f) ||
                             way * (x - began) > slop && (if (way > 0) size.width - x else x) < EDGE.toPx()
@@ -205,6 +205,9 @@ fun PageCards(act: HomeActivity, state: HomeState, view: HomeView, places: Place
                 }
             }
         ) {
+            if (middle <= 1) Box(
+                Modifier.offset((places.width - wide) / 2, 62.dp).size(wide, high + 59.dp).graphicsLayer { translationX = (-1 - at.value) * step.toPx() }
+            ) { DiscoverCard(view.discover, wide, high - 88.dp, middle == -1) { go(-1) } }
             for (i in 0..desk.pages.size) if (abs(i - middle) <= 2) key(desk.pages.getOrNull(i)?.id ?: "new") {
                 val p = desk.pages.getOrNull(i)
                 val mine = p != null && p.id == carried
@@ -234,8 +237,8 @@ fun PageCards(act: HomeActivity, state: HomeState, view: HomeView, places: Place
         }
         PageDots(
             desk,
-            Modifier.offset(y = places.height - 175.dp).fillMaxWidth().height(16.dp).semantics { contentDescription = if (middle < desk.pages.size) "Page ${middle + 1} of ${desk.pages.size}" else "Add page" },
-            add = true,
+            Modifier.offset(y = places.height - 175.dp).fillMaxWidth().height(16.dp).semantics { contentDescription = if (middle < 0) "Google Discover" else if (middle < desk.pages.size) "Page ${middle + 1} of ${desk.pages.size}" else "Add page" },
+            add = true, lead = true,
         ) { at.value }
         Row(Modifier.offset(10.dp, places.height - 137.dp).width(places.width - 20.dp)) {
             for ((name, drawing, press) in listOf<Triple<String, String, () -> Unit>>(
