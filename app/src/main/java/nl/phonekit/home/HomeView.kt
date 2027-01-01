@@ -89,7 +89,7 @@ class HomeView(private val state: HomeState) {
         closeAll(animate = false)
         editing = false
         picking = null
-        big = null
+        closeBig(animate = false) // Also [bigger], or else the pages stay away.
     }
 
     // ---- Pages ----
