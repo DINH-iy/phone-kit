@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 16:00
+Last updated: 1 January 2027, 16:10
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -13,6 +13,10 @@ Last updated: 1 January 2027, 16:00
 - [ ] In a full-screen app, like a video, the first swipe down still shows Google's buttons for about 2 seconds. Android doesn't tell apps about that.
 
 ## 2. Ready
+
+Finished on 1 January 2027, 16:10 (tried on the test phone):
+
+- [x] **Colours of calendars**: the drop behind a calendar in the menu. Only this app uses it. Events with a colour of their own keep it.
 
 Finished on 1 January 2027, 16:00 (tried on the test phone):
 

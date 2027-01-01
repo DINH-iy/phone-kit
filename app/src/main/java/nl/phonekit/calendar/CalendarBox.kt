@@ -118,6 +118,16 @@ class CalendarChoices(private val prefs: SharedPreferences) {
         prefs.edit().putBoolean(SHOW + c.key, on).apply()
     }
 
+    private var colours by mutableStateOf(prefs.all.filter { it.key.startsWith(COLOUR) }.mapNotNull { (k, v) -> (v as? Int)?.let { k to it } }.toMap())
+
+    /** The colour you gave a calendar, or null for the one it has by itself. It stays in this app: an account would put its own back. */
+    fun colour(id: Long, account: String): Int? = colours["$COLOUR$id/$account"]
+    fun colour(c: Cal, new: Int?) {
+        val name = COLOUR + c.key
+        colours = if (new == null) colours - name else colours + (name to new)
+        prefs.edit().run { if (new == null) remove(name) else putInt(name, new) }.apply()
+    }
+
     /** What the screen showed last. */
     var look: String?
         get() = prefs.getString("look", null)
@@ -132,6 +142,7 @@ class CalendarChoices(private val prefs: SharedPreferences) {
 
     private companion object {
         const val SHOW = "show "
+        const val COLOUR = "colour "
     }
 }
 
@@ -304,13 +315,15 @@ object CalendarBox {
             val uri = Instances.CONTENT_URI.buildUpon().also { ContentUris.appendId(it, from); ContentUris.appendId(it, to) }.build()
             r.query(uri, COLUMNS, null, null, null)
         }
+        // An event that has a colour of its own keeps it.
+        val mine = readCalendars().associate { it.id to choices.colour(it.id, it.account) }
         q?.use {
             buildList {
                 while (it.moveToNext()) {
                     if (it.getInt(9) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED || it.getInt(10) == CalendarContract.Events.STATUS_CANCELED) continue
                     add(Happening(
                         it.getLong(0), it.getLong(1), it.getLong(2), it.getInt(3) == 1, it.getString(4)?.trim().orEmpty().ifEmpty { "No title" },
-                        it.getString(5)?.trim().orEmpty(), it.getInt(6), it.getLong(7), !it.getString(8).isNullOrEmpty(), zone,
+                        it.getString(5)?.trim().orEmpty(), (if (it.getInt(11) == 0) mine[it.getLong(7)] else null) ?: it.getInt(6), it.getLong(7), !it.getString(8).isNullOrEmpty(), zone,
                     ))
                 }
             }.filter { h -> h.first <= b && h.last >= a }
@@ -328,7 +341,7 @@ object CalendarBox {
             buildList {
                 while (it.moveToNext()) add(Cal(
                     it.getLong(0), it.getString(1).orEmpty().ifEmpty { it.getString(2).orEmpty() }, it.getString(2).orEmpty(), it.getString(3).orEmpty(), it.getString(4).orEmpty(),
-                    it.getInt(5) or 0xFF000000.toInt(), it.getInt(6) >= Calendars.CAL_ACCESS_CONTRIBUTOR, it.getInt(7) == 1, it.getInt(8) == 1, it.getInt(9) == 1,
+                    choices.colour(it.getLong(0), it.getString(2).orEmpty()) ?: (it.getInt(5) or 0xFF000000.toInt()), it.getInt(6) >= Calendars.CAL_ACCESS_CONTRIBUTOR, it.getInt(7) == 1, it.getInt(8) == 1, it.getInt(9) == 1,
                 ))
             }
         }
@@ -368,12 +381,18 @@ object CalendarBox {
         }
     }
 
+    /** Null gives it its own colour back. */
+    fun colour(cal: Cal, new: Int?) {
+        choices.colour(cal, new)
+        changed()
+    }
+
     fun uri(cal: Cal): Uri = ContentUris.withAppendedId(Calendars.CONTENT_URI, cal.id)
 
     private const val KEPT = 9
     private val COLUMNS = arrayOf(
         Instances.EVENT_ID, Instances.BEGIN, Instances.END, Instances.ALL_DAY, Instances.TITLE, Instances.EVENT_LOCATION, Instances.DISPLAY_COLOR,
-        Instances.CALENDAR_ID, Instances.RRULE, Instances.SELF_ATTENDEE_STATUS, Instances.STATUS,
+        Instances.CALENDAR_ID, Instances.RRULE, Instances.SELF_ATTENDEE_STATUS, Instances.STATUS, Instances.EVENT_COLOR,
     )
     private val IN_DAY = compareByDescending<Happening> { it.allDay }.thenBy { it.begin }.thenBy { it.title }
 }
