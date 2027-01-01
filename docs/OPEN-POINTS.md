@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 15:32
+Last updated: 1 January 2027, 15:43
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -20,6 +20,8 @@ Finished on 1 January 2027, 15:32 (tried on the test phone):
 - [x] **Reload button** in the top right corner of the weather widgets.
 - [x] **The map is in the app**, so it opens faster. The rain you look at is fetched first. Every moment is one sharp picture.
 - [x] **Rain in the graph is deep blue, snow is white.** Falling rain and snow are easier to see.
+- [x] **Places all over the world** are also found by their Dutch name, like Parijs, with the biggest one first.
+- [x] **The rain at the top keeps falling** on the Radar page.
 - [x] **Softer arrows** on the wind map.
 - [x] **Where the maps and the weather come from** is only at the bottom of the settings now.
 

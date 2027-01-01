@@ -294,7 +294,7 @@ private fun RainScreen(places: WeatherView, view: RainView, tell: (Boolean) -> U
         if (places.over == Over.MANAGE) return@BoxWithConstraints ManagePlaces(places)
         val menu = min(353f, maxWidth.value * .86f).dp
         if (look != null) Crossfade(look.sky to look.light, animationSpec = tween(500)) { (sky, light) ->
-            MovingSky(sky, light, WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 202.dp, !view.map, Modifier.fillMaxWidth().height(520.dp))
+            MovingSky(sky, light, WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 202.dp, true, Modifier.fillMaxWidth().height(520.dp))
         }
         Column(
             Modifier.widthIn(max = 600.dp).fillMaxSize().graphicsLayer { translationX = slide.value * menu.toPx() }
