@@ -35,17 +35,21 @@ private const val LATE = 40L
 /** How much of the screen height the finger has to go for the whole list of apps. */
 private const val UP = .45f
 
+/** Two fingers have to come this much closer together, compared with where they started, to open the small pages. */
+private const val PINCH = .8f
+
 private enum class Way { NONE, SIDE, UP }
 
 /**
  * All swiping and holding on the home screen, in one place. Sideways goes one page at a time and follows the finger,
- * up opens all apps, holding picks something up. Tapping is for the buttons themselves.
+ * up opens all apps, holding picks something up, two fingers towards each other make the pages small. Tapping is for the
+ * buttons themselves.
  */
 @Composable
 fun Modifier.touches(view: HomeView, hand: HomeHand, count: Int): Modifier {
     val size = LocalWindowInfo.current.containerSize
     val touch = LocalHapticFeedback.current
-    return pointerInput(size) {
+    return pinches(view, hand).pointerInput(size) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             if (hand.busy || view.editing || view.picking != null || view.painting || view.big != null) return@awaitEachGesture
@@ -99,6 +103,11 @@ fun Modifier.touches(view: HomeView, hand: HomeHand, count: Int): Modifier {
             var time: Long
             do {
                 val c = awaitPointerEvent().changes.find { it.id == down.id } ?: break
+                if (view.pinching) {
+                    // The first finger had already moved a little. That goes back.
+                    if (way == Way.SIDE) view.letGo(0f, 1000) else view.letGoAll(0f)
+                    break
+                }
                 speed.addPointerInputChange(c)
                 follow(c, way, view, last, size.width, size.height)
                 last = c.position
@@ -115,6 +124,38 @@ fun Modifier.touches(view: HomeView, hand: HomeHand, count: Int): Modifier {
             CustomAccessibilityAction("All apps") { view.openAll(); true },
             CustomAccessibilityAction("Change pages") { view.edit(); true },
         )
+    }
+}
+
+/** It hears every touch before the rest does, so nothing below it also does something with a second finger. */
+private fun Modifier.pinches(view: HomeView, hand: HomeHand) = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var start = 0f
+        try {
+            while (true) {
+                val e = awaitPointerEvent(PointerEventPass.Initial)
+                val on = e.changes.filter { it.pressed }
+                if (on.isEmpty()) {
+                    if (view.pinching) e.changes.forEach { it.consume() }
+                    break
+                }
+                if (!view.pinching) {
+                    if (on.size < 2 || hand.busy || view.covered || view.editing || view.painting || view.query.isNotEmpty()) continue
+                    view.pinching = true
+                    start = (on[0].position - on[1].position).getDistance()
+                }
+                e.changes.forEach { it.consume() }
+                if (on.size < 2 || view.editing) continue
+                val now = (on[0].position - on[1].position).getDistance()
+                if (now < start * PINCH && start - now > viewConfiguration.touchSlop * 2) {
+                    view.stopTyping()
+                    view.edit()
+                }
+            }
+        } finally {
+            view.pinching = false
+        }
     }
 }
 
