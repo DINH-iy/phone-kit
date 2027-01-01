@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 16:10
+Last updated: 1 January 2027, 16:36
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -12,7 +12,15 @@ Last updated: 1 January 2027, 16:10
 - [ ] **The list of all apps sometimes stops scrolling.** The cause is not found yet. The app on the Pixel keeps a read-out. When it happens: don't press Back or Home, connect the cable and say so.
 - [ ] In a full-screen app, like a video, the first swipe down still shows Google's buttons for about 2 seconds. Android doesn't tell apps about that.
 
+- [ ] **Google Discover that slides along with your finger, and the temperature of the CPU.** Both are ready, but the Pixel still needs the small helper app and one extra permission. Until then the swipe opens the Google app, and the widget shows the temperature of the battery.
+
 ## 2. Ready
+
+On the Pixel since 1 January 2027, 16:36 (tried on the test phone, not yet by hand on the Pixel):
+
+- [x] **Google Discover** left of the first page: swipe right there. Switch: Fuck Google Restrictions, Google Discover.
+- [x] **Device care**, a widget with battery, memory, storage and temperature. Tap it for everything. It only measures while you look at it. Hold an empty place, Widgets, Fuck Google Restrictions, Device care.
+- [x] **The calendar of the old phone** (293 events) is on the Pixel as "My calendar", and the 4 Outlook calendars have their old colours.
 
 Finished on 1 January 2027, 16:10 (tried on the test phone):
 
