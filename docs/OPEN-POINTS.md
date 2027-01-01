@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, evening
+Last updated: 1 January 2027, 17:18
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -15,7 +15,7 @@ Last updated: 1 January 2027, evening
 
 ## 2. Ready
 
-Finished, but **not on the Pixel yet** (tried on the test phone). It goes on the Pixel when that is connected again:
+On the Pixel since 1 January 2027, 17:18 (tried on the test phone, not yet by hand on the Pixel):
 
 - [x] **Mixed weather**: rain and snow, rain and sun, snow and sun, freezing rain, thunder with hail, thunder with snow. With their own drawing and words.
 - [x] **Moving weather drawings** in the widgets: rain and snow fall, lightning flashes. They move for 12 seconds each time you come to the page and then stand still, to save the battery.
