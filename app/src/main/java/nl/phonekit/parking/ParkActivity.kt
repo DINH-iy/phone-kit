@@ -81,6 +81,12 @@ enum class ParkOver { NOTHING, SEARCH, TIME, CAR, LIMITS }
 class ParkView(private val c: Context, private val scope: CoroutineScope) {
     var car by mutableStateOf(ParkBox.loadCar(c))
         private set
+    /** All cars, and which one of them is [car]. */
+    var cars by mutableStateOf(listOf(car))
+        private set
+    var which by mutableIntStateOf(0)
+        private set
+    init { ParkBox.loadCars(c, car).let { (all, i) -> cars = all; which = i } }
     var me by mutableStateOf<ParkSpot?>(null)
         private set
     /** How many metres that can be wrong. */
@@ -148,7 +154,37 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         back++
     }
 
-    fun change(v: ParkCar) { car = v; ParkBox.saveCar(c, v) }
+    fun change(v: ParkCar) {
+        car = v
+        cars = cars.mapIndexed { i, o -> if (i == which) v else o }
+        ParkBox.saveCar(c, v)
+        ParkBox.saveCars(c, cars, which)
+    }
+
+    fun drive(i: Int) { which = i; change(car.inside(cars[i])) }
+
+    /** Another car. One that is still empty is used first. */
+    fun addCar() {
+        if (cars.none { it.plate.isEmpty() }) cars = cars + ParkCar()
+        drive(cars.indexOfFirst { it.plate.isEmpty() })
+    }
+
+    fun removeCar() {
+        if (cars.size < 2) return
+        cars = cars.filterIndexed { i, _ -> i != which }
+        drive((which - 1).coerceAtLeast(0))
+    }
+
+    /** A number plate was looked up for the car of now. It can be one that is in the list already. */
+    fun found(v: ParkCar) {
+        val same = cars.withIndex().find { (i, o) -> i != which && o.plate == v.plate }?.index ?: return change(v)
+        val empty = which.takeIf { car.plate.isEmpty() }
+        drive(same)
+        if (empty != null) {
+            cars = cars.filterIndexed { i, _ -> i != empty }
+            drive(if (same > empty) same - 1 else same)
+        }
+    }
 
     /** Works out all ways again. First with guessed distances, so there is something at once. */
     fun plan() {

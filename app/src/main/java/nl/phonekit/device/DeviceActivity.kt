@@ -77,6 +77,7 @@ private fun DeviceScreen(back: () -> Unit, go: (String) -> Unit) {
                     }
                 }
             }
+            CleanNow(DeviceClean.way()) { go(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
             Temperatures(v)
             Part("Processor") {
                 v.busy?.let { Fact("In use", "$it%", 15) }
@@ -108,6 +109,25 @@ private fun DeviceScreen(back: () -> Unit, go: (String) -> Unit) {
                 Fact("On since", lasting(v.up), 15)
             }
         }
+    }
+}
+
+@Composable
+private fun CleanNow(way: DeviceClean.Way, allow: () -> Unit) {
+    val kit = LocalKit.current
+    val c = LocalContext.current
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(kit.accent)).clickable(!DeviceClean.busy, role = Role.Button) { if (way == DeviceClean.Way.NONE) allow() else DeviceClean.start(c) }.padding(20.dp, 13.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Words(if (DeviceClean.busy) "Cleaning…" else "Clean now", 17, 24, 600, color = Color(kit.onAccent))
+        Words(
+            when (way) {
+                DeviceClean.Way.BACKGROUND -> "Closes apps in the background"
+                DeviceClean.Way.RECENTS -> "Closes your recent apps"
+                DeviceClean.Way.NONE -> "Switch on Clear all first"
+            }, 13, 18, 400, color = Color(kit.onAccent),
+        )
     }
 }
 

@@ -115,8 +115,19 @@ private fun Steps(label: String, value: String, less: (() -> Unit)?, more: (() -
     FilledTonalIconButton({ more?.invoke() }, Modifier.semantics { contentDescription = "$label, more" }, more != null) { ParkMark("M6 12h12M12 6v12") }
 }
 
+/** Which car you take, and below it what the app knows about that one. */
 @Composable
 fun CarSheet(v: ParkView) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        if (v.cars.size > 1) v.cars.forEachIndexed { i, o -> PickChip(o.plate.ifEmpty { "New car" }, i == v.which) { v.drive(i) } }
+        if (v.cars.any { it.plate.isNotEmpty() } && v.cars.none { it.plate.isEmpty() }) PickChip("+ Car", false) { v.addCar() }
+    }
+    key(v.which, v.cars.size) { OneCar(v) }
+    if (v.cars.size > 1) ParkButton("Remove this car", Modifier.fillMaxWidth()) { v.removeCar() }
+}
+
+@Composable
+private fun OneCar(v: ParkView) {
     val car = v.car
     val scope = rememberCoroutineScope()
     var plate by remember { mutableStateOf(car.plate) }
@@ -127,7 +138,7 @@ fun CarSheet(v: ParkView) {
             busy = true
             says = "Looking it up…"
             val found = runCatching { ParkBox.car(plate, v.car) }
-            found.getOrNull()?.let { v.change(it); plate = it.plate }
+            found.getOrNull()?.let { plate = it.plate; v.found(it) }
             says = if (found.isFailure) "No internet. Try again later." else if (found.getOrNull() == null) "No car with that number plate." else null
             busy = false
         }

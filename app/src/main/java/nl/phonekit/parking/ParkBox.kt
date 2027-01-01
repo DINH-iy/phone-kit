@@ -48,6 +48,9 @@ data class ParkCar(
     val people: Int = 1, val walk: Int = 15, val card: Boolean = true,
     /** The limits for parking and tickets in cents, and for public transport in minutes, as in [ParkAsk]. */ val spend: Int = 0, val ride: Int = Int.MAX_VALUE,
 ) {
+    /** The same traveller in another car. */
+    fun inside(o: ParkCar) = copy(plate = o.plate, name = o.name, fuel = o.fuel, uses = o.uses, height = o.height)
+
     companion object {
         const val PETROL = "Petrol"
         const val DIESEL = "Diesel"
@@ -247,6 +250,20 @@ object ParkBox {
             getInt("spend", 0), getInt("ride", Int.MAX_VALUE),
         )
     }
+
+    /** All cars, and which one of them is [now]. */
+    fun loadCars(c: Context, now: ParkCar): Pair<List<ParkCar>, Int> {
+        val all = runCatching {
+            val a = JSONArray(prefs(c).getString("cars", "[]"))
+            List(a.length()) { a.getJSONObject(it).run { ParkCar(getString("plate"), getString("name"), getString("fuel"), getDouble("uses"), getInt("height")) } }
+        }.getOrDefault(emptyList()).ifEmpty { listOf(now) }
+        val which = prefs(c).getInt("which", 0).coerceIn(all.indices)
+        return all.mapIndexed { i, v -> if (i == which) now else v } to which
+    }
+
+    fun saveCars(c: Context, all: List<ParkCar>, which: Int) = prefs(c).edit().putInt("which", which).putString("cars", JSONArray(all.map {
+        JSONObject().put("plate", it.plate).put("name", it.name).put("fuel", it.fuel).put("uses", it.uses).put("height", it.height)
+    }).toString()).apply()
 
     fun saveCar(c: Context, v: ParkCar) = prefs(c).edit().putString("plate", v.plate).putString("name", v.name).putString("fuel", v.fuel).putFloat("uses", v.uses.toFloat())
         .putInt("height", v.height).putInt("people", v.people).putInt("walk", v.walk).putBoolean("card", v.card)

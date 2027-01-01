@@ -20,7 +20,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 
 /** Where the car is, since when, and when you want to be warned. */
-class Parked(val name: String, val code: String, val zone: String, val at: ParkSpot, val from: Long, val until: Long)
+class Parked(val name: String, val code: String, val zone: String, val at: ParkSpot, val from: Long, val until: Long, /** Of the car that is there. */ val plate: String)
 
 /**
  * Remembers where the car is and warns before the time is over. It only reminds: starting, stopping and paying happens in
@@ -58,13 +58,13 @@ class ParkTimer : BroadcastReceiver() {
             val p = ParkBox.prefs(c)
             now = if (!p.contains("until")) null else Parked(
                 p.getString("where", "")!!, p.getString("code", "")!!, p.getString("zone", "")!!,
-                ParkSpot(p.getString("lat", "0")!!.toDouble(), p.getString("lon", "0")!!.toDouble()), p.getLong("from", 0), p.getLong("until", 0),
+                ParkSpot(p.getString("lat", "0")!!.toDouble(), p.getString("lon", "0")!!.toDouble()), p.getLong("from", 0), p.getLong("until", 0), p.getString("parked", null) ?: p.getString("plate", "")!!,
             )
         }
 
         fun start(c: Context, v: Parked) {
             ParkBox.prefs(c).edit().putString("where", v.name).putString("code", v.code).putString("zone", v.zone).putString("lat", "${v.at.lat}").putString("lon", "${v.at.lon}")
-                .putLong("from", v.from).putLong("until", v.until).apply()
+                .putLong("from", v.from).putLong("until", v.until).putString("parked", v.plate).apply()
             now = v
             c.getSystemService(NotificationManager::class.java).cancel(LOUD, 1)
             show(c, v)
@@ -72,7 +72,7 @@ class ParkTimer : BroadcastReceiver() {
         }
 
         fun stop(c: Context) {
-            ParkBox.prefs(c).edit().remove("where").remove("code").remove("zone").remove("lat").remove("lon").remove("from").remove("until").apply()
+            ParkBox.prefs(c).edit().remove("where").remove("code").remove("zone").remove("lat").remove("lon").remove("from").remove("until").remove("parked").apply()
             now = null
             c.getSystemService(AlarmManager::class.java).cancel(send(c, SOON))
             c.getSystemService(NotificationManager::class.java).run { cancel(QUIET, 1); cancel(LOUD, 1) }

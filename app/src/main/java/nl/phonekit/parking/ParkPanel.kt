@@ -34,7 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** How far the panel is pulled up: LOW leaves almost the whole map. */
+/** How far the panel is pulled up: LOW is only the bar to pull at. */
 enum class PanelAt { LOW, MIDDLE, HIGH }
 
 /** How much of the panel can be seen now, in pixels, and how it moves. */
@@ -73,9 +73,10 @@ private class PanelPull(private val scope: CoroutineScope, first: Float) {
     val resting get() = abs(stops[at] - tall) < 1
 }
 
-/** A panel from the bottom with three stops, so the map behind it can be big. [over] floats above the panel, but not higher than the middle stop. */
+/** A panel from the bottom with three stops, so the map behind it can be big. [over] floats above the panel, but not higher than the middle stop. [under] is the
+ * space for the buttons of the phone: at the lowest stop that stays empty. */
 @Composable
-fun PullPanel(at: PanelAt, low: Dp, middle: Dp, high: Dp, change: (PanelAt) -> Unit, over: @Composable BoxScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize()) {
+fun PullPanel(at: PanelAt, under: Dp, low: Dp, middle: Dp, high: Dp, change: (PanelAt) -> Unit, over: @Composable BoxScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize()) {
     val scope = rememberCoroutineScope()
     val dp = LocalDensity.current
     val stops = with(dp) { listOf(low.toPx(), middle.toPx(), high.toPx()) }
@@ -115,7 +116,7 @@ fun PullPanel(at: PanelAt, low: Dp, middle: Dp, high: Dp, change: (PanelAt) -> U
                     if (at == PanelAt.MIDDLE) customActions = listOf(CustomAccessibilityAction("Bigger map") { change(PanelAt.LOW); true })
                 }, Alignment.Center,
             ) { BottomSheetDefaults.DragHandle() }
-            content()
+            Column(Modifier.offset { IntOffset(0, (under.toPx() * (1 - (pull.tall - pull.stops[0]) / (pull.stops[1] - pull.stops[0]).coerceAtLeast(1f)).coerceIn(0f, 1f)).roundToInt()) }, content = content)
         }
     }
 }

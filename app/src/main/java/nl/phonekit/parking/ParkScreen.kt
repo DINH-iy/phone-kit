@@ -65,10 +65,11 @@ fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit) {
         val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val middle = high * if (v.to == null) .46f else .55f
         val over = bar + 128.dp
-        // Only the buttons for the kinds stay then.
-        val low = 58.dp + 48.dp * LocalDensity.current.fontScale.coerceAtLeast(1f) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        // Only the bar to pull at stays then, above the buttons of the phone.
+        val under = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val low = 48.dp + under
         ParkingMap(v, (if (v.panel == PanelAt.LOW) low else middle).px(), over.px())
-        PullPanel(v.panel, minOf(low, middle), middle, maxOf(high - over + 8.dp, middle), { v.panel = it }, { Over(v, askPlace) }) { Panel(v, askPlace, told) }
+        PullPanel(v.panel, under, minOf(low, middle), middle, maxOf(high - over + 8.dp, middle), { v.panel = it }, { Over(v, askPlace) }) { Panel(v, askPlace, told) }
         Top(v, Modifier.align(Alignment.TopCenter))
     }
     when (v.over) {
@@ -375,7 +376,7 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
             else ParkButton("Park here", Modifier.weight(1f), !away) {
                 told {
                     val now = System.currentTimeMillis()
-                    ParkTimer.start(c, Parked(name, codes.singleOrNull().orEmpty(), ch.zone?.id.orEmpty(), v.me?.takeIf { it.far(ch.at) < 300 } ?: ch.at, now, now + v.stay * 60_000L))
+                    ParkTimer.start(c, Parked(name, codes.singleOrNull().orEmpty(), ch.zone?.id.orEmpty(), v.me?.takeIf { it.far(ch.at) < 300 } ?: ch.at, now, now + v.stay * 60_000L, v.car.plate))
                     v.chosen = null
                     v.spot = null
                 }
@@ -438,7 +439,7 @@ private fun ParkedCard(v: ParkView, p: Parked) {
     ParkCard(color = MaterialTheme.colorScheme.surfaceContainerHighest) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 8.dp), Arrangement.spacedBy(2.dp)) {
-                Txt("Parked", 13f, 500, quiet = true)
+                Txt(if (v.cars.size > 1 && p.plate.isNotEmpty()) "Parked · ${p.plate}" else "Parked", 13f, 500, quiet = true)
                 Txt(tidy(p.name), 20f, 600, Modifier.semantics { heading() }, lines = 1)
             }
             Column(horizontalAlignment = Alignment.End) {
@@ -453,14 +454,14 @@ private fun ParkedCard(v: ParkView, p: Parked) {
             val left = ((p.until - maxOf(t, p.from) + 59_999) / 60_000).toInt()
             val ahead = remember(d, zone, left) { if (left <= 0) null else d.price(zone, until.minusMinutes(left.toLong()), left) }
             if (ahead != null) Line("Pay at the meter", if (ahead.cents == 0) "Free" else "about ${euro(ahead.cents)}")
-            if (v.car.plate.isNotEmpty()) Line("Number plate", v.car.plate)
+            if (p.plate.isNotEmpty()) Line("Number plate", p.plate)
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             ParkButton("ParkBee", Modifier.weight(1f), !street) { pay(c, "ParkBee", "market://details?id=com.parkbee.mobile", p.code) }
             ParkButton("Q-Park", Modifier.weight(1f)) { pay(c, "Q-Park", "market://search?q=Q-Park&c=apps", p.code) }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            ParkButton("+30 min", Modifier.weight(1f)) { ParkTimer.start(c, Parked(p.name, p.code, p.zone, p.at, p.from, maxOf(p.until, System.currentTimeMillis()) + 1_800_000)) }
+            ParkButton("+30 min", Modifier.weight(1f)) { ParkTimer.start(c, Parked(p.name, p.code, p.zone, p.at, p.from, maxOf(p.until, System.currentTimeMillis()) + 1_800_000, p.plate)) }
             ParkButton("To the car", Modifier.weight(1f)) { open(c, "google.navigation:q=${p.at.lat},${p.at.lon}&mode=w", "geo:0,0?q=${p.at.lat},${p.at.lon}") }
         }
         ParkButton("I'm leaving", Modifier.fillMaxWidth()) { ParkTimer.stop(c); Toast.makeText(c, "Stop it in the app you paid with too", Toast.LENGTH_LONG).show() }
