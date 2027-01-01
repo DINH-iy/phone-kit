@@ -86,6 +86,22 @@ fun TimeSheet(v: ParkView) {
     if (v.later != null) ParkButton("From now", Modifier.fillMaxWidth()) { v.later = null }
 }
 
+/** How much money, walking and public transport it may be. */
+@Composable
+fun LimitSheet(v: ParkView) {
+    val car = v.car
+    val money = listOf(0, 100, 200, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000)
+    val rides = listOf(0, 10, 15, 20, 30, 45, 60, Int.MAX_VALUE)
+    // No limit comes after the highest one.
+    val m = if (car.spend == 0) money.size else money.indexOf(car.spend).coerceAtLeast(1)
+    fun spend(i: Int) = v.change(car.copy(spend = if (i >= money.size) 0 else money[i]))
+    Steps("Parking and tickets, at most", if (car.spend == 0) "Any price" else euro(car.spend).removeSuffix(".00"), if (m > 1) ({ spend(m - 1) }) else null, if (m < money.size) ({ spend(m + 1) }) else null)
+    Steps("Walk at most", "${car.walk} min", if (car.walk > 5) ({ v.change(car.copy(walk = car.walk - 5)) }) else null, if (car.walk < 40) ({ v.change(car.copy(walk = car.walk + 5)) }) else null)
+    val r = rides.indexOf(car.ride).coerceAtLeast(0)
+    Steps("Public transport at most", when (car.ride) { 0 -> "None"; Int.MAX_VALUE -> "Any time"; else -> "${car.ride} min" }, if (r > 0) ({ v.change(car.copy(ride = rides[r - 1])) }) else null, if (r < rides.lastIndex) ({ v.change(car.copy(ride = rides[r + 1])) }) else null)
+    Say("These stay as they are for the next time. The cost of driving is not part of the limit.", 13.5f, 400, quiet = true)
+}
+
 @Composable
 fun CarSheet(v: ParkView) {
     val car = v.car
@@ -128,7 +144,6 @@ fun CarSheet(v: ParkView) {
     Steps("Drives on", car.fuel, { fuel(-1) }) { fuel(1) }
     Steps(if (electric) "kWh for 100 km" else "Litres for 100 km", "${car.uses}", if (car.uses > 1) ({ uses(-.5) }) else null) { uses(.5) }
     Steps("People", "${car.people}", if (car.people > 1) ({ v.change(car.copy(people = car.people - 1)) }) else null, if (car.people < 9) ({ v.change(car.copy(people = car.people + 1)) }) else null)
-    Steps("Walk at most", "${car.walk} min", if (car.walk > 5) ({ v.change(car.copy(walk = car.walk - 5)) }) else null, if (car.walk < 40) ({ v.change(car.copy(walk = car.walk + 5)) }) else null)
     SwitchLine("I travel with an OV card", car.card) { v.change(car.copy(card = it)) }
     if (!car.card) Say("At a lot of P+R places the low price is not for people who travel with a bank card.", 13.5f, 400, quiet = true)
 }
@@ -142,20 +157,41 @@ private fun SwitchLine(label: String, on: Boolean, change: (Boolean) -> Unit) = 
 }
 
 /** Finds a street, town or postcode. */
+private const val HINT = "Type a street, a town, a postcode, or a place like a museum or a station."
+
+private fun mark(s: ParkFound) = when (s) {
+    ParkFound.BEFORE -> "M3.500 12a8.500 8.500 0 1 0 17 0a8.500 8.500 0 1 0-17 0zM12 7v5l3.500 2"
+    ParkFound.TOWN -> "M4 20V9l5-4 5 4v11M14 12h6v8M3 20h18M7.500 11h3M7.500 15h3"
+    ParkFound.STREET -> "M7 4L4 20M17 4l3 16M12 5v2.500M12 11v2.500M12 17v2.500"
+    ParkFound.PLACE -> "M12 21c-4-5-6.500-8-6.500-11a6.500 6.500 0 0 1 13 0c0 3-2.500 6-6.500 11zM9.800 10a2.200 2.200 0 1 0 4.400 0a2.200 2.200 0 1 0-4.400 0z"
+    ParkFound.GARAGE -> "M9 19V5h4.500a4 4 0 0 1 0 8H9"
+}
+
+private fun far(metres: Double) = if (metres < 950) "${(metres / 50).roundToInt() * 50} m" else if (metres < 9500) "%.1f km".format(java.util.Locale.ROOT, metres / 1000) else "${(metres / 1000).roundToInt()} km"
+
 @Composable
 fun ParkSearch(v: ParkView) {
     val c = LocalContext.current
     var name by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<List<ParkPlace>?>(null) }
-    var message by remember { mutableStateOf("Type a street, a town or a postcode.") }
+    var message by remember { mutableStateOf(HINT) }
     val field = remember { FocusRequester() }
     val before = remember { ParkBox.before(c) }
     LaunchedEffect(Unit) { field.requestFocus() }
     LaunchedEffect(name) {
-        if (name.trim().length < 2) return@LaunchedEffect Unit.also { found = null; message = "Type a street, a town or a postcode." }
-        delay(350) // Not for every letter.
-        found = runCatching { ParkBox.find(name.trim()) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; message = "No internet. Try again later." }
-            .onSuccess { message = "Nothing with that name." }.getOrNull()?.takeIf { it.isNotEmpty() }
+        val typed = name.trim()
+        if (typed.length < 2) return@LaunchedEffect Unit.also { found = null; message = HINT }
+        delay(200) // Not for every letter.
+        if (found == null) message = "Looking…"
+        val known = before.filter { ParkFind.fits(ParkFind.words(typed), it.name) }.take(2)
+        var some = false
+        fun show(new: List<ParkPlace>) {
+            val all = known + new.filter { n -> known.none { it.name.equals(n.full, true) } }
+            if (all.isNotEmpty()) { found = all; some = true }
+        }
+        show(emptyList())
+        val asked = ParkBox.find(c, typed, v.me, ::show)
+        if (!some) { found = null; message = if (asked) "Nothing with that name." else "No internet. Try again later." }
     }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime))) {
         Row(Modifier.fillMaxWidth().padding(8.dp, 8.dp, 12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -170,9 +206,16 @@ fun ParkSearch(v: ParkView) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
             val all = found ?: before.takeIf { name.isBlank() && it.isNotEmpty() }
             if (all == null) Say(message, 15f, 400, Modifier.padding(16.dp, 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, quiet = true)
-            else for (p in all) Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { ParkBox.keep(c, p); v.go(p) }.heightIn(min = 54.dp).padding(16.dp, 8.dp), Alignment.CenterStart,
-            ) { Say(p.name, 16f, 500) }
+            else for (p in all) Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { ParkBox.keep(c, p); v.go(p) }.heightIn(min = 60.dp).padding(8.dp, 7.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(Color(if (p.sort == ParkFound.GARAGE) 0xFF2F6FE4 else 0xFF222832)), Alignment.Center) { Drawing(mark(p.sort), Color.White, 1.8f, Modifier.size(21.dp)) }
+                Column(Modifier.weight(1f)) {
+                    Say(p.name.takeIf { p.sort != ParkFound.BEFORE } ?: p.name.substringBefore(", "), 16f, 600, lines = 2)
+                    val more = listOfNotNull((if (p.sort == ParkFound.BEFORE) p.name.substringAfter(", ", "") else p.more).takeIf { it.isNotEmpty() }, v.me?.let { far(it.far(p.at)) }).joinToString(" · ")
+                    if (more.isNotEmpty()) Say(more, 13.5f, 400, quiet = true, lines = 1)
+                }
+            }
         }
     }
 }

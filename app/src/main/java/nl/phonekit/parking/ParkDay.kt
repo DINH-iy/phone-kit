@@ -1,0 +1,65 @@
+package nl.phonekit
+
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+/** What parking costs when you arrive at [at]. Null when that isn't known, or you can't stay that long. */
+class ParkMoment(val at: LocalDateTime, val cents: Int?, val name: String)
+
+/** From [from] until [to] it stays the same. */
+class ParkStretch(val from: LocalDateTime, val to: LocalDateTime, val cents: Int?, val name: String)
+
+object ParkDay {
+    private const val STEP = 15L
+
+    /** What [stay] minutes cost in one place when you arrive at [t]. */
+    fun place(d: ParkData, c: ParkChoice, t: LocalDateTime, stay: Int, people: Int, card: Boolean, to: ParkSpot?): ParkMoment {
+        val cost = cost(d, c, t, stay)
+        return ParkMoment(t, if (c.ride != null && to != null) ParkRides.cost(c.ride, t, stay, people, card, ParkSpot(c.ride.lat, c.ride.lon).far(to) / 1000)?.let { it.first + it.second } else cost?.takeIf { it.longest == 0 || it.longest >= stay }?.cents, c.name)
+    }
+
+    /** The cheapest way near a place when you arrive at [t], from what is sure. Streets where nothing is known are left out. */
+    fun around(d: ParkData, ask: ParkAsk, t: LocalDateTime): ParkMoment {
+        val a = ask.copy(come = t)
+        val best = ParkPlan.start(d, a).filter { c ->
+            // Without a price at night a garage is probably closed, not free.
+            c.sort != ParkSort.FREE && !(c.there == 0 && (c.sort == ParkSort.GARAGE || c.sort == ParkSort.LOT)) && c.there != null && !c.over(a.stay) && !c.old(t.toLocalDate().number()) && ParkPlan.over(c, a.copy(spend = 0)) == null
+        }.minWithOrNull(compareBy({ it.there }, { it.walk }))
+        return ParkMoment(t, best?.there, best?.let { b -> b.name.ifEmpty { b.sort.label } }.orEmpty())
+    }
+
+    /** What one hour costs, from midnight to midnight. */
+    fun hours(d: ParkData, c: ParkChoice, day: LocalDate): List<ParkStretch> = stretches(times(day, STEP) { t -> ParkMoment(t, cost(d, c, t, 60)?.cents, "") }, 4)
+
+    /** A whole day, from midnight to midnight. */
+    fun whole(d: ParkData, c: ParkChoice, day: LocalDate): Int? = cost(d, c, day.atStartOfDay(), 1440)?.takeIf { it.longest == 0 || it.longest >= 1440 }?.cents
+
+    private fun cost(d: ParkData, c: ParkChoice, t: LocalDateTime, stay: Int): ParkCost? = when {
+        c.zone == null -> null
+        c.sort == ParkSort.STREET -> ParkPlan.here(d, c.at, t, stay)?.second
+        else -> d.price(c.zone, t, stay)
+    }
+
+    /** One day with a moment for every half hour. */
+    fun day(day: LocalDate, one: (LocalDateTime) -> ParkMoment) = times(day, 30, one)
+
+    private fun times(day: LocalDate, step: Long, one: (LocalDateTime) -> ParkMoment) = (0 until 1440 / step).map { one(day.atStartOfDay().plusMinutes(it * step)) }
+
+    /** Puts what is the same together. Shorter than [least] moments is only the change from one price to the next. */
+    fun stretches(all: List<ParkMoment>, least: Int = 1): List<ParkStretch> {
+        val runs = ArrayList<MutableList<ParkMoment>>()
+        for (m in all) if (runs.lastOrNull()?.last()?.let { it.cents == m.cents && it.name == m.name } == true) runs.last() += m else runs += mutableListOf(m)
+        val long = runs.filter { it.size >= least }
+        val kept = ArrayList<MutableList<ParkMoment>>()
+        for (r in long) if (kept.lastOrNull()?.last()?.let { it.cents == r[0].cents && it.name == r[0].name } == true) kept.last() += r else kept += r
+        val end = all.last().at.toLocalDate().plusDays(1).atStartOfDay()
+        return kept.mapIndexed { i, r -> ParkStretch(if (i == 0) all[0].at else r[0].at, kept.getOrNull(i + 1)?.get(0)?.at ?: end, r[0].cents, r[0].name) }
+    }
+
+    /** When it is the cheapest to arrive, after [now]. */
+    fun cheapest(all: List<ParkMoment>, now: LocalDateTime): List<ParkStretch> {
+        val rest = all.filter { it.at.plusMinutes(30).isAfter(now) }
+        val least = rest.mapNotNull { it.cents }.minOrNull() ?: return emptyList()
+        return stretches(rest.map { ParkMoment(it.at, if (it.cents == least) least else null, "") }).filter { it.cents != null }
+    }
+}

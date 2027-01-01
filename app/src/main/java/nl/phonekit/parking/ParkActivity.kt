@@ -98,7 +98,7 @@ class ParkActivity : ComponentActivity() {
     }
 }
 
-enum class ParkOver { NOTHING, SEARCH, TIME, CAR }
+enum class ParkOver { NOTHING, SEARCH, TIME, CAR, LIMITS }
 
 /** What the parking screen shows. */
 class ParkView(private val c: Context, private val scope: CoroutineScope) {
@@ -120,6 +120,11 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
     var over by mutableStateOf(ParkOver.NOTHING)
     var choices by mutableStateOf<List<ParkChoice>>(emptyList())
         private set
+    /** The best ones of [choices], for what was asked then. */
+    var tips by mutableStateOf<List<ParkTip>>(emptyList())
+        private set
+    var asked by mutableStateOf<ParkAsk?>(null)
+        private set
     var busy by mutableStateOf(false)
         private set
     var chosen by mutableStateOf<ParkChoice?>(null)
@@ -128,6 +133,9 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
     var back by mutableIntStateOf(0)
         private set
     private var planning: Job? = null
+    /** What [choices] were made with. */
+    private var planned: ParkData? = null
+    private var cost: Pair<String, Double>? = null
 
     private fun minute() = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
 
@@ -152,6 +160,7 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         chosen = null
         spot = null
         choices = emptyList()
+        tips = emptyList()
         over = ParkOver.NOTHING
         back++
     }
@@ -160,19 +169,37 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
 
     /** Works out all ways again. First with guessed distances, so there is something at once. */
     fun plan() {
-        planning?.cancel()
         val d = ParkBox.data
         val to = to
+        val last = asked
+        // Other limits for the same trip: the roads are known already.
+        if (!busy && last != null && to != null && d != null && d === planned && choices.isNotEmpty() && last.to == to.at && last.copy(walk = car.walk, spend = car.spend, ride = car.ride) ==
+            last.copy(come = come, stay = stay, people = car.people, walk = car.walk, card = car.card, leave = later == null, spend = car.spend, ride = car.ride) && car.walk <= last.walk && cost == car.fuel to car.uses) {
+            asked = last.copy(spend = car.spend, ride = car.ride, walk = car.walk)
+            tips = ParkPlan.tips(choices, asked!!)
+            return
+        }
+        planning?.cancel()
         if (d == null || to == null) return
+        planned = d
+        cost = car.fuel to car.uses
         planning = scope.launch {
             busy = true
-            val ask = ParkAsk(to.at, come, stay, car.people, car.walk, car.card, me, ParkBox.perKm(c, car))
+            val ask = ParkAsk(to.at, come, stay, car.people, car.walk, car.card, me, ParkBox.perKm(c, car), later == null, car.spend, car.ride)
+            asked = ask
             val all = withContext(Dispatchers.Default) { ParkPlan.start(d, ask) }
-            choices = ParkPlan.finish(d, all, ask)
+            renew(ParkPlan.finish(d, all, ask), false)
             delay(700) // Not for every tap on a plus.
-            choices = ParkBox.routes(d, all, ask) { choices = it }
+            renew(ParkBox.routes(d, all, ask) { renew(it, false) }, true)
             busy = false
         }
+    }
+
+    /** What was chosen stays chosen, with its new price. When it isn't there any more at the [end], the list comes back. */
+    private fun renew(all: List<ParkChoice>, end: Boolean) {
+        choices = all
+        tips = asked?.let { ParkPlan.tips(all, it) }.orEmpty()
+        chosen?.let { c -> chosen = all.find { it.sort == c.sort && it.zone?.id == c.zone?.id && it.name == c.name } ?: c.takeIf { !end } }
     }
 
     /** The colour goes by what an hour costs there, without the driving. */
@@ -229,7 +256,7 @@ private fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> 
                 val (z, at) = if (parked != null && v.chosen == null && v.spot == null) d.zones.find { it.id == parked.zone } to parked.at else zone to (v.chosen?.at ?: here)
                 if (z?.kind == ParkKind.STREET && at != null) ParkPlan.meter(d, z, at) else null
             }
-            Box(Modifier.fillMaxWidth().weight(.85f)) {
+            Box(Modifier.fillMaxWidth().weight(if (v.to == null) .85f else .55f)) {
                 ParkMap(d, v.come, v.me, v.to?.at, look, v.back, if (v.to == null) emptyList() else labels, zone?.id, meter?.at, { p ->
                     // A tap on a price is for that one.
                     val near = v.choices.filter { it.total != null }.minByOrNull { it.at.far(p) }?.takeIf { it.at.far(p) < 45 }
@@ -245,7 +272,7 @@ private fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> 
                 val chosen = v.chosen
                 when {
                     d == null -> Fetching(v)
-                    chosen != null -> ParkDetail(v, chosen, told)
+                    chosen != null -> { ParkDetail(v, chosen, told); DayCard(v, chosen) }
                     v.spot != null -> Here(v, v.spot!!, 0, told)
                     v.to != null -> Choices(v)
                     v.me != null -> Here(v, v.me!!, v.blur, told)
@@ -258,6 +285,7 @@ private fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> 
             }
         }
         if (v.over == ParkOver.TIME) ParkSheet("When", v) { TimeSheet(v) }
+        if (v.over == ParkOver.LIMITS) ParkSheet("What you want to spend", v) { LimitSheet(v) }
         if (v.over == ParkOver.CAR) ParkSheet("Your car and you", v) { CarSheet(v) }
     }
 }
@@ -270,7 +298,7 @@ private fun Top(v: ParkView) = Column(Modifier.fillMaxWidth().padding(12.dp, 8.d
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Drawing(GLASS, Color.White, 1.9f, Modifier.size(22.dp))
-            Say(v.to?.name ?: "Where are you going?", 16f, 500, Modifier.weight(1f).padding(horizontal = 12.dp), quiet = v.to == null, lines = 1)
+            Say(v.to?.full ?: "Where are you going?", 16f, 500, Modifier.weight(1f).padding(horizontal = 12.dp), quiet = v.to == null, lines = 1)
             if (v.to != null) Press(Marks.CLOSE, "Clear") { v.go(null) }
         }
         Box(Modifier.size(52.dp).clip(CircleShape).background(CARD), Alignment.Center) { Press(Marks.CAR, "Your car and you") { v.over = ParkOver.CAR } }
@@ -279,6 +307,11 @@ private fun Top(v: ParkView) = Column(Modifier.fillMaxWidth().padding(12.dp, 8.d
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(CircleShape).background(CARD).clickable(role = Role.Button) { v.over = ParkOver.TIME }.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Say(v.later?.let { "${day(it.toLocalDate())}, ${it.exact(clock24)}" } ?: "From now", 15f, 600, Modifier.weight(1f), lines = 1)
         Say("for ${long(v.stay)}", 15f, 600, lines = 1)
+    }
+    if (v.to != null) Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(CircleShape).background(CARD).clickable(role = Role.Button, onClickLabel = "Change") { v.over = ParkOver.LIMITS }.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        val car = v.car
+        Say(if (car.spend == 0) "Any price" else "Up to ${euro(car.spend).removeSuffix(".00")}", 15f, 600, Modifier.weight(1f), lines = 1)
+        Say("walk ${car.walk} min" + when (car.ride) { 0 -> ", no transit"; Int.MAX_VALUE -> ""; else -> ", transit ${car.ride} min" }, 15f, 600, lines = 1)
     }
 }
 
@@ -315,16 +348,28 @@ private fun Choices(v: ParkView) {
     val (known, rest) = v.choices.partition { it.total != null }
     val (old, sure) = known.partition { it.old(today) || it.over(v.stay) }
     if (v.choices.isEmpty()) return Say(if (v.busy) "Looking for the cheapest way…" else "No paid parking is known around here. It is probably free, but check the signs.", 16f, 500, Modifier.padding(8.dp))
+    val ask = v.asked ?: return
+    val (fit, not) = sure.partition { ParkPlan.over(it, ask) == null }
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Say("Cheapest first", 17f, 600, Modifier.weight(1f).semantics { heading() })
+        Say(if (v.tips.isEmpty()) "Nothing fits in your limits" else "Where to park", 17f, 600, Modifier.weight(1f).semantics { heading() })
         if (v.busy) Say("Looking at the roads…", 13f, 400, quiet = true)
     }
-    sure.forEachIndexed { i, ch -> ChoiceRow(v, ch, i == 0) }
+    v.tips.forEach { ChoiceRow(v, it.choice, it.why) }
+    val rest1 = fit.filter { ch -> v.tips.none { it.choice === ch } }
+    if (v.tips.isEmpty()) not.sortedBy { it.total!! + 30 * it.minutes }.take(3).forEach { ChoiceRow(v, it, null, ParkPlan.over(it, ask)) }
+    DayCard(v, null)
+    if (rest1.isNotEmpty()) Say("Other places, cheapest first", 15f, 600, Modifier.padding(8.dp, 6.dp, 8.dp, 2.dp).semantics { heading() })
+    rest1.forEach { ChoiceRow(v, it) }
+    if (v.tips.isNotEmpty() && not.isNotEmpty()) {
+        Say("Just over your limits", 15f, 600, Modifier.padding(8.dp, 6.dp, 8.dp, 2.dp).semantics { heading() })
+        not.take(3).forEach { ChoiceRow(v, it, null, ParkPlan.over(it, ask)) }
+    }
     if (old.isNotEmpty()) Say("Less sure: the garage last gave this price long ago, or you can't stay that long.", 13f, 400, Modifier.padding(8.dp, 4.dp), quiet = true)
-    old.forEach { ChoiceRow(v, it, false) }
+    old.forEach { ChoiceRow(v, it) }
     if (rest.isNotEmpty()) Say("These don't say what they cost:", 13f, 400, Modifier.padding(8.dp, 4.dp), quiet = true)
-    rest.forEach { ChoiceRow(v, it, false) }
+    rest.forEach { ChoiceRow(v, it) }
     if (ParkBox.guessed && !v.busy) Say("The roads could not be looked up, so the walks are a guess and free streets are left out.", 12.5f, 400, Modifier.padding(8.dp, 4.dp), quiet = true)
+    Say("Driving times are without traffic jams, and public transport is an estimate.", 12f, 400, Modifier.padding(8.dp, 4.dp, 8.dp, 0.dp), quiet = true)
     Say("The prices are from the municipalities and garages and can be wrong. The sign on the street counts.", 12f, 400, Modifier.padding(8.dp, 4.dp), quiet = true)
 }
 
@@ -333,21 +378,27 @@ fun ParkChoice.title() = if (sort == ParkSort.FREE) name.ifEmpty { "Outside the 
 fun ParkChoice.way() = if (ride != null) "about $walk min by ${ride.by.label}" else "$walk min walk"
 
 @Composable
-private fun ChoiceRow(v: ParkView, ch: ParkChoice, best: Boolean) = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (best) Color(0xFF22384F) else CARD).clickable(role = Role.Button) { v.chosen = ch }.padding(14.dp, 11.dp),
+private fun ChoiceRow(v: ParkView, ch: ParkChoice, why: String? = null, not: String? = null) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (why != null) Color(0xFF22384F) else CARD).clickable(role = Role.Button) { v.chosen = ch }.padding(14.dp, 11.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f).padding(end = 10.dp), Arrangement.spacedBy(2.dp)) {
+        if (why != null) Words(why, 13, 17, 600, color = Color(0xFF8DBBFF))
         Say(ch.title(), 15.5f, 600, lines = 2)
-        Say(listOfNotNull(ch.sort.label, ch.way(), ch.drive?.let { "${long(it)} drive" }).joinToString(" · "), 13f, 400, quiet = true)
-        val parts = listOfNotNull(ch.park?.takeIf { it > 0 && (ch.ov > 0 || ch.fuel > 0) }?.let { "parking ${euro(it)}" }, ch.ov.takeIf { it > 0 }?.let { "tickets about ${euro(it)}" }, ch.fuel.takeIf { it > 0 }?.let { "driving ${euro(it)}" })
+        Say(listOfNotNull(ch.sort.label, ch.drive?.let { "${long(it)} drive" }, ch.way()).joinToString(" · "), 13f, 400, quiet = true)
+        ch.drive?.let { Say("${long(ch.minutes)} in total, there at ${there(v, ch).exact(DateFormat.is24HourFormat(LocalContext.current))}", 13f, 500) }
+        val parts = listOfNotNull(ch.park?.takeIf { it > 0 && ch.ov > 0 }?.let { "parking ${euro(it)}" }, ch.ov.takeIf { it > 0 }?.let { "tickets about ${euro(it)}" })
         if (parts.isNotEmpty()) Say(parts.joinToString(" + "), 12.5f, 400, quiet = true)
+        if (not != null) Words(not.replaceFirstChar { it.uppercase() }, 13, 17, 500, color = WARN)
     }
     Column(horizontalAlignment = Alignment.End) {
-        if (best) Say("Cheapest", 12f, 600)
-        Words(ch.total?.let(::euro) ?: "?", 19, 24, 600, color = Color(v.colour(ch)))
+        Words(ch.there?.let(::euro) ?: "?", 19, 24, 600, color = Color(v.colour(ch)))
+        if (ch.fuel > 0) Say("+ ${euro(ch.fuel)} driving", 11.5f, 400, quiet = true, lines = 1)
     }
 }
+
+/** When you are where you want to be. */
+private fun there(v: ParkView, ch: ParkChoice) = (ch.come ?: v.come).plusMinutes(ch.walk.toLong())
 
 /** What parking costs at one place. [blur] is how far off that place can be. */
 @Composable
@@ -359,7 +410,8 @@ private fun Here(v: ParkView, at: ParkSpot, blur: Int, told: (() -> Unit) -> Uni
             val far = (blur + 15.0).coerceAtMost(80.0)
             (0 until 8).firstNotNullOfOrNull { i -> at.moved(far * kotlin.math.cos(i * Math.PI / 4), far * kotlin.math.sin(i * Math.PI / 4)).let { p -> ParkPlan.here(d, p, v.come, v.stay)?.first }?.takeIf { it.id != ch.zone!!.id } }
         }
-        return ParkDetail(v, ch, told, other)
+        ParkDetail(v, ch, told, other)
+        return DayCard(v, ch)
     }
     val zone = remember(d, at) { d.zones.filter { it.has(at.lat, at.lon) }.minByOrNull { if (it.kind == ParkKind.BLUE) 0 else 1 } }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CARD).padding(16.dp), Arrangement.spacedBy(6.dp)) {
@@ -390,11 +442,16 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
                 Say(listOfNotNull(ch.sort.label, ch.zone?.manager?.let { ParkBox.data?.managers?.get(it) }?.takeIf { ch.sort == ParkSort.STREET }, if (v.chosen != null) ch.way() else null).joinToString(" · "), 13.5f, 400, quiet = true)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Words(ch.total?.let(::euro) ?: "Not known", 24, 30, 600, color = Color(v.colour(ch)))
-                if (ch.total != null && ch.fuel > 0) Say("with driving", 12f, 400, quiet = true)
+                Words(ch.there?.let(::euro) ?: "Not known", 24, 30, 600, color = Color(v.colour(ch)))
+                if (ch.total != null && ch.fuel > 0) Say("+ ${euro(ch.fuel)} driving", 12f, 400, quiet = true)
             }
         }
-        val zero = v.come.toLocalDate().atStartOfDay()
+        ch.drive?.takeIf { v.chosen != null }?.let { drive ->
+            val come = ch.come ?: v.come
+            Line("Leave at ${come.minusMinutes(drive.toLong()).exact(clock24)}, park at ${come.exact(clock24)}", "${long(drive)} drive")
+            Line("There at ${there(v, ch).exact(clock24)}", ch.way())
+        }
+        val zero = (ch.come ?: v.come).toLocalDate().atStartOfDay()
         cost?.pieces?.forEach { p -> Line("${zero.plusMinutes(p.from.toLong()).exact(clock24)} – ${zero.plusMinutes(p.to.toLong()).exact(clock24)}" + if (p.ticket) ", day ticket" else "", euro(p.cents)) }
         if (ch.ride != null) Line("Parking", if (ch.park == 0) "Free" else euro(ch.park ?: 0))
         if (ch.ride != null) Line("${ch.ride.by.label.replaceFirstChar { it.uppercase() }} there and back, ${v.car.people} ${if (v.car.people == 1) "person" else "people"}", if (ch.ov == 0) "Included" else "about ${euro(ch.ov)}")

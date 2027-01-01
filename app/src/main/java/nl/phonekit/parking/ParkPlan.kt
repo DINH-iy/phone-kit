@@ -22,6 +22,9 @@ data class ParkAsk(
     val to: ParkSpot, val come: LocalDateTime, val stay: Int, val people: Int, /** The longest walk in minutes. */ val walk: Int,
     /** With an OV card instead of a bank card. */ val card: Boolean,
     val from: ParkSpot?, /** What driving a kilometre costs, in cents. */ val perKm: Double,
+    /** You leave at [come] instead of being there then. */ val leave: Boolean = false,
+    /** For parking and tickets, in cents. 0 is no limit. */ val spend: Int = 0,
+    /** The longest trip in public transport in minutes. 0 is none at all. */ val ride: Int = Int.MAX_VALUE,
 )
 
 enum class ParkSort(val label: String) { FREE("Free street"), STREET("Street"), BLUE("Blue zone"), GARAGE("Garage"), LOT("Car park"), RIDE("P+R") }
@@ -32,6 +35,7 @@ class ParkChoice(
     /** For parking, null when it isn't known. */ val park: Int?, /** For the tickets. */ val ov: Int = 0,
     /** On foot, or in public transport. */ val walk: Int = 0,
     val km: Double? = null, val drive: Int? = null, val fuel: Int = 0,
+    /** When the car is there, if that isn't the time that was asked. */ val come: LocalDateTime? = null,
 ) {
     val total get() = park?.let { it + ov + fuel }
     /** Without the driving, which is about the same for all of them. */
@@ -42,8 +46,11 @@ class ParkChoice(
     fun over(stay: Int) = cost != null && cost.longest in 1..<stay
 
     fun with(at: ParkSpot = this.at, name: String = this.name, walk: Int = this.walk, km: Double? = this.km, drive: Int? = this.drive, fuel: Int = this.fuel) =
-        ParkChoice(sort, name, at, zone, ride, cost, park, ov, walk, km, drive, fuel)
+        ParkChoice(sort, name, at, zone, ride, cost, park, ov, walk, km, drive, fuel, come)
 }
+
+/** One of the best ways to park, and why. */
+class ParkTip(val why: String, val choice: ParkChoice)
 
 object ParkPlan {
     /** About how far you walk in a minute in a straight line, in metres. Streets are never straight. */
@@ -169,6 +176,49 @@ object ParkPlan {
         return now.minOf { it.longest }.takeIf { it > 0 }
     }
 
+    /** The same place with the price for when you get there. */
+    fun later(d: ParkData, c: ParkChoice, ask: ParkAsk, come: LocalDateTime): ParkChoice {
+        fun new(zone: ParkZone?, cost: ParkCost?, park: Int?, ov: Int) = ParkChoice(c.sort, zone?.name ?: c.name, c.at, zone, c.ride, cost, park, ov, c.walk, c.km, c.drive, c.fuel, come)
+        return when (c.sort) {
+            ParkSort.STREET -> here(d, c.at, come, ask.stay)?.let { (z, cost) -> new(z, cost, cost?.cents, 0) } ?: new(c.zone, c.cost, c.park, 0)
+            ParkSort.GARAGE, ParkSort.LOT -> d.price(c.zone!!, come, ask.stay).let { new(c.zone, it, it?.cents, 0) }
+            ParkSort.RIDE -> ParkRides.cost(c.ride!!, come, ask.stay, ask.people, ask.card, c.at.far(ask.to) / 1000)?.let { new(null, null, it.first, it.second) } ?: new(null, null, c.park, c.ov)
+            else -> new(c.zone, c.cost, c.park, c.ov)
+        }
+    }
+
+    /** What is over the limits of [ask], in words, or null when it fits. */
+    fun over(c: ParkChoice, ask: ParkAsk): String? {
+        val all = ArrayList<String>()
+        val there = c.there
+        if (ask.spend > 0 && there != null && there > ask.spend) all += euro(there - ask.spend) + " too much"
+        if (c.sort == ParkSort.RIDE) { if (ask.ride == 0) all += "with public transport" else if (c.walk > ask.ride) all += "${c.walk - ask.ride} min longer in public transport" }
+        else if (c.walk > ask.walk) all += "${c.walk - ask.walk} min more walking"
+        return all.joinToString(", ").ifEmpty { null }
+    }
+
+    /** What a minute of your time is worth here, in cents. About nine euros an hour. */
+    private const val MINUTE = 15
+
+    /** At most three from [all], which fit in the limits: the best mix of money and time, the cheapest and the fastest. */
+    fun tips(all: List<ParkChoice>, ask: ParkAsk): List<ParkTip> {
+        val date = ask.come.toLocalDate().number()
+        val good = all.filter { it.total != null && !it.over(ask.stay) && !it.old(date) && over(it, ask) == null }
+        if (good.isEmpty()) return emptyList()
+        // You go back as well.
+        fun worth(c: ParkChoice) = c.total!! + 2 * c.minutes * MINUTE
+        val best = good.minBy(::worth)
+        val cheap = good.minWith(compareBy({ it.total }, { it.minutes }))
+        val fast = good.minWith(compareBy({ it.minutes }, { it.total }))
+        val made = LinkedHashMap<ParkChoice, MutableList<String>>()
+        made.getOrPut(best) { ArrayList() } += "Recommended"
+        made.getOrPut(cheap) { ArrayList() } += "Cheapest"
+        made.getOrPut(fast) { ArrayList() } += "Fastest"
+        // When one is the best in everything there is room for another good one.
+        good.sortedBy(::worth).forEach { if (made.size < 3) made.getOrPut(it) { arrayListOf("Also good") } }
+        return made.map { (c, why) -> ParkTip(why.mapIndexed { i, w -> if (i == 0) w else w.lowercase() }.let { if (it.size < 2) it[0] else it.dropLast(1).joinToString(", ") + " and " + it.last() }, c) }
+    }
+
     /** With the real distances, the cheapest first. What is not known for sure comes last. */
     fun finish(d: ParkData, all: List<ParkChoice>, ask: ParkAsk): List<ParkChoice> {
         val today = ask.come.toLocalDate().number()
@@ -178,7 +228,7 @@ object ParkPlan {
             c.sort != ParkSort.FREE || (c.name.isNotEmpty() && walls.none { it.has(c.at.lat, c.at.lon) })
         }
         val free = good.filter { it.sort == ParkSort.FREE }.sortedBy { it.walk }.distinctBy { it.name }.take(2)
-        val rides = good.filter { it.sort == ParkSort.RIDE }.sortedBy { it.total }.take(3)
+        val rides = good.filter { it.sort == ParkSort.RIDE }.sortedBy { it.total }
         val rest = good.filter { it.sort != ParkSort.FREE && it.sort != ParkSort.RIDE }.sortedWith(compareBy({ it.total ?: Int.MAX_VALUE }, { it.walk }))
         val known = rest.filter { it.total != null }
         return (free + rides + known.take(12) + rest.filter { it.total == null }.sortedBy { it.walk }.take(3))

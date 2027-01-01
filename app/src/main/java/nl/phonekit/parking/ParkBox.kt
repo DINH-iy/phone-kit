@@ -5,6 +5,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.location.Address
+import android.location.Geocoder
 import android.location.LocationManager
 import android.location.LocationRequest
 import android.net.Uri
@@ -34,6 +36,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -43,6 +46,7 @@ data class ParkCar(
     val plate: String = "", val name: String = "", /** Petrol, diesel, lpg or electric. */ val fuel: String = PETROL,
     /** For 100 kilometres: litres, or kWh. */ val uses: Double = 6.5, val height: Int = 0,
     val people: Int = 1, val walk: Int = 15, val card: Boolean = true,
+    /** The limits for parking and tickets in cents, and for public transport in minutes, as in [ParkAsk]. */ val spend: Int = 0, val ride: Int = Int.MAX_VALUE,
 ) {
     companion object {
         const val PETROL = "Petrol"
@@ -52,9 +56,6 @@ data class ParkCar(
         val FUELS = listOf(PETROL, DIESEL, LPG, ELECTRIC)
     }
 }
-
-/** A place that was found by its name. */
-class ParkPlace(val name: String, val at: ParkSpot)
 
 /** Everything that comes from the internet for parking, and what is kept of it. */
 object ParkBox {
@@ -132,15 +133,58 @@ object ParkBox {
 
     private fun text(url: String) = open(url) { String(it.readBytes()) }
 
-    /** Streets, towns and postcodes in the Netherlands, from the Kadaster. Only what is typed goes there. */
-    suspend fun find(words: String): List<ParkPlace> = withContext(Dispatchers.IO) {
-        val docs = JSONObject(text("https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?rows=12&fl=weergavenaam,centroide_ll&q=" + Uri.encode(words)))
+    /**
+     * Places in the Netherlands with a name that starts like [typed]. Garages are in our own data, streets and towns come from the
+     * Kadaster, and shops, museums and stations from the search of Android itself. Only what is typed goes there. Each time there
+     * is more it goes to [some]. False when nothing could be asked.
+     */
+    suspend fun find(c: Context, typed: String, me: ParkSpot?, some: (List<ParkPlace>) -> Unit): Boolean = coroutineScope {
+        val words = ParkFind.words(typed)
+        if (words.isEmpty()) return@coroutineScope true
+        val own = if (typed.length < 3) emptyList() else withContext(Dispatchers.Default) {
+            (data?.zones.orEmpty().filter { it.kind == ParkKind.GARAGE || it.kind == ParkKind.LOT }.map { ParkPlace(it.name, ParkSpot(it.lat, it.lon), it.kind.label, ParkFound.GARAGE) } +
+                ParkRides.all.map { ParkPlace(it.name, ParkSpot(it.lat, it.lon), "P+R", ParkFound.GARAGE) })
+                .filter { it.name.isNotEmpty() && ParkFind.fits(words, it.name) }
+        }
+        val all = ArrayList(own)
+        fun show() = some(ParkFind.order(typed, all, me).let { l -> l.filter { it.sort != ParkFound.GARAGE } .let { rest -> rest.take(3) + l.filter { it.sort == ParkFound.GARAGE }.take(3) + rest.drop(3) } }.take(25))
+        if (own.isNotEmpty()) show()
+        val asks = listOf(async { runCatching { streets(typed) } }, async { runCatching { places(c, typed) } })
+        asks.map { ask -> async { ask.await().onSuccess { new -> all += new.filter { n -> n.sort != ParkFound.PLACE || all.none { it.name.equals(n.name, true) && it.at.far(n.at) < 3000 } }; show() }.isSuccess } }.awaitAll().any { it }
+    }
+
+    private suspend fun streets(typed: String): List<ParkPlace> = withContext(Dispatchers.IO) {
+        val sorts = if (typed.any { it.isDigit() }) "woonplaats OR weg OR adres OR postcode" else "woonplaats OR weg"
+        val docs = JSONObject(text("https://api.pdok.nl/bzk/locatieserver/search/v3_1/suggest?rows=60&fl=type,weergavenaam,centroide_ll,woonplaatsnaam,provincienaam&fq=" + Uri.encode("type:($sorts)") + "&q=" + Uri.encode(typed)))
             .getJSONObject("response").getJSONArray("docs")
+        fun known(s: String) = s.replace("'s-Gravenhage", "Den Haag").replace("'s-Hertogenbosch", "Den Bosch")
         (0..<docs.length()).mapNotNull { i ->
             val d = docs.getJSONObject(i)
             val (lon, lat) = d.optString("centroide_ll").removePrefix("POINT(").removeSuffix(")").split(' ').mapNotNull { it.toDoubleOrNull() }.takeIf { it.size == 2 } ?: return@mapNotNull null
-            ParkPlace(d.getString("weergavenaam"), ParkSpot(lat, lon))
-        }.distinctBy { it.name }
+            val name = known(d.getString("weergavenaam"))
+            if (d.optString("type") == "woonplaats") ParkPlace(known(d.optString("woonplaatsnaam")), ParkSpot(lat, lon), d.optString("provincienaam"), ParkFound.TOWN)
+            else ParkPlace(name.substringBefore(", "), ParkSpot(lat, lon), name.substringAfter(", ", ""), ParkFound.STREET)
+        }
+    }
+
+    /** What Android finds by itself. There is no answer on a phone without it. */
+    private suspend fun places(c: Context, typed: String): List<ParkPlace> {
+        if (typed.length < 3 || !Geocoder.isPresent()) return emptyList()
+        val found = withTimeoutOrNull(8000) {
+            suspendCancellableCoroutine<List<Address>> { answer ->
+                Geocoder(c, Locale.forLanguageTag("nl-NL")).getFromLocationName(typed, 8, 50.7, 3.2, 53.6, 7.3, object : Geocoder.GeocodeListener {
+                    override fun onGeocode(all: MutableList<Address>) { if (answer.isActive) answer.resume(all) }
+                    override fun onError(message: String?) { if (answer.isActive) answer.resume(mutableListOf()) }
+                })
+            }
+        } ?: return emptyList()
+        return found.filter { it.countryCode == "NL" && it.hasLatitude() }.mapNotNull { a ->
+            val line = a.getAddressLine(0).orEmpty().substringBefore(", ")
+            val own = a.featureName?.takeIf { f -> f.any { it.isLetter() } }
+            // Often it only tells the address. Then what was typed is the best name, unless that is the address.
+            val name = own ?: if (ParkFind.words(typed).any { w -> ParkFind.words(line).any { it.startsWith(w) } }) line else typed.replaceFirstChar { it.uppercase() }
+            ParkPlace(name, ParkSpot(a.latitude, a.longitude), listOfNotNull((if (own == null) line else a.thoroughfare)?.takeIf { it != name && it.isNotEmpty() }, a.locality?.takeIf { it != name }).joinToString(", "), ParkFound.PLACE).takeIf { name.isNotEmpty() }
+        }
     }
 
     /** The last places you looked for. They stay on the phone. */
@@ -150,7 +194,7 @@ object ParkBox {
     }
 
     fun keep(c: Context, p: ParkPlace) =
-        prefs(c).edit().putString("before", (listOf(p) + before(c).filter { it.name != p.name }).take(8).joinToString("\n") { "${it.at.lat}\t${it.at.lon}\t${it.name}" }).apply()
+        prefs(c).edit().putString("before", (listOf(p) + before(c).filter { it.full != p.full }).take(8).joinToString("\n") { "${it.at.lat}\t${it.at.lon}\t${it.full}" }).apply()
 
     fun allowed(c: Context) = c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
@@ -200,11 +244,13 @@ object ParkBox {
         ParkCar(
             getString("plate", "")!!, getString("name", "")!!, getString("fuel", n.fuel)!!, getFloat("uses", n.uses.toFloat()).let { (it * 10).roundToInt() / 10.0 }, getInt("height", 0),
             getInt("people", 1), getInt("walk", n.walk), getBoolean("card", true),
+            getInt("spend", 0), getInt("ride", Int.MAX_VALUE),
         )
     }
 
     fun saveCar(c: Context, v: ParkCar) = prefs(c).edit().putString("plate", v.plate).putString("name", v.name).putString("fuel", v.fuel).putFloat("uses", v.uses.toFloat())
-        .putInt("height", v.height).putInt("people", v.people).putInt("walk", v.walk).putBoolean("card", v.card).apply()
+        .putInt("height", v.height).putInt("people", v.people).putInt("walk", v.walk).putBoolean("card", v.card)
+        .putInt("spend", v.spend).putInt("ride", v.ride).apply()
 
     /** What a kilometre costs in cents. The price at the pump is the average of the country from the CBS. Electricity is as at home. */
     suspend fun perKm(c: Context, car: ParkCar): Double = withContext(Dispatchers.IO) {
@@ -268,7 +314,7 @@ object ParkBox {
                 c.with(
                     if (c.sort in listOf(ParkSort.STREET, ParkSort.FREE, ParkSort.BLUE) && snap && same) at else c.at, if (c.sort == ParkSort.FREE) end.optString("name").takeIf { snap }.orEmpty() else c.name,
                     km = km, drive = long.optDouble(i + 1).takeIf { km != null && !it.isNaN() }?.div(60)?.roundToInt(), fuel = km?.let { (it * 2 * ask.perKm).roundToInt() } ?: 0,
-                )
+                ).let { n -> if (ask.leave && n.drive != null) ParkPlan.later(d, n, ask, ask.come.plusMinutes(n.drive.toLong())) else n }
             }
         }.getOrNull()
         currentCoroutineContext().ensureActive()
