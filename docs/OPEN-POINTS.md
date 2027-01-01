@@ -22,7 +22,7 @@ On the Pixel since 1 January 2027, 21:08 (tried on the test phone, not yet by ha
 - [x] **Parking: compare a place of your own**, with a guess for the bus or train from there.
 - [x] **Parking: Walk route and Transit route** open Google Maps, from the car to where you are going.
 - [x] **Folders: Use for all folders** gives the folders with their own colour the one of that page too. With Undo.
-- [x] **Seconds in the clock** at the top left. It is on. The switch for it in the app only shows after the app got a permission over the cable (WRITE_SECURE_SETTINGS).
+- [x] **Seconds in the clock** at the top left. It is on, with a switch in the app. The app got a permission for that over the cable (WRITE_SECURE_SETTINGS), which is lost when the app is uninstalled.
 
 On the Pixel since 1 January 2027, 20:49 (tried on the test phone, not yet by hand on the Pixel):
 
