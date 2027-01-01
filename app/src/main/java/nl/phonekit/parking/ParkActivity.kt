@@ -75,7 +75,7 @@ class ParkActivity : ComponentActivity() {
     }
 }
 
-enum class ParkOver { NOTHING, SEARCH, /** To find a place to compare with. */ OWN, TIME, CAR, LIMITS, PAY }
+enum class ParkOver { NOTHING, SEARCH, /** To find a place to compare with. */ OWN, TIME, CAR, LIMITS, PAY, /** To change when the parked car leaves. */ UNTIL }
 
 /** What it takes to find the best place, in this order. */
 enum class ParkStep(val label: String) { PRICES("Prices"), DRIVE("Drive"), WALK("Walk"), DONE("") }
@@ -99,10 +99,34 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         private set
     /** Null is now. */
     var later by mutableStateOf<LocalDateTime?>(null)
+        private set
     var now by mutableStateOf(minute())
         private set
     val come get() = later ?: now
-    var stay by mutableIntStateOf(120)
+    /** When you leave, if you chose that instead of how long you stay. */
+    var until by mutableStateOf<LocalDateTime?>(null)
+        private set
+    private var length by mutableIntStateOf(120)
+    /** In minutes. */
+    var stay: Int
+        get() = until?.let { ChronoUnit.MINUTES.between(come, it).toInt() }?.takeIf { it > 0 } ?: length
+        set(v) { length = v; until = null }
+
+    /** You come then, or now with null. When you leave stays the same if it can. */
+    fun arrive(t: LocalDateTime?) {
+        val before = stay
+        later = t
+        if (until?.isAfter(come) == false) until = come.plusMinutes(before.toLong())
+    }
+
+    /** The whole stay moves to another time. */
+    fun shift(t: LocalDateTime?) {
+        val before = stay
+        later = t
+        if (until != null) until = come.plusMinutes(before.toLong())
+    }
+
+    fun leave(t: LocalDateTime) { until = if (t.isAfter(come)) t else come.plusHours(1) }
     var over by mutableStateOf(ParkOver.NOTHING)
     var choices by mutableStateOf<List<ParkChoice>>(emptyList())
         private set
@@ -151,6 +175,7 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         // After a short look at another app it stays as it was.
         if (ChronoUnit.MINUTES.between(now, minute()) >= 5) now = minute()
         if (later?.isBefore(minute()) == true) later = null
+        if (until?.isAfter(come) == false) until = null
         scope.launch { ParkBox.ask(c) }
         locate()
     }
@@ -261,7 +286,7 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         val last = asked
         // Other limits for the same trip: the roads are known already.
         if (!busy && last != null && to != null && d != null && d === planned && choices.isNotEmpty() && last.to == to.at && last.copy(walk = car.walk, spend = car.spend, ride = car.ride, minute = car.minute) ==
-            last.copy(come = come, stay = stay, people = car.people, walk = car.walk, card = car.card, leave = later == null, spend = car.spend, ride = car.ride, minute = car.minute, own = own) && car.walk <= last.walk && cost == car.fuel to car.uses) {
+            last.copy(come = come, stay = stay, people = car.people, walk = car.walk, card = car.card, leave = later == null, spend = car.spend, ride = car.ride, minute = car.minute, own = own, until = until) && car.walk <= last.walk && cost == car.fuel to car.uses) {
             val ask = last.copy(spend = car.spend, ride = car.ride, walk = car.walk, minute = car.minute)
             asked = ask
             planning?.cancel()
@@ -275,7 +300,7 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         cost = car.fuel to car.uses
         planning = scope.launch {
             step = ParkStep.PRICES
-            val ask = ParkAsk(to.at, come, stay, car.people, car.walk, car.card, me, ParkBox.perKm(c, car), later == null, car.spend, car.ride, car.minute, own)
+            val ask = ParkAsk(to.at, come, stay, car.people, car.walk, car.card, me, ParkBox.perKm(c, car), later == null, car.spend, car.ride, car.minute, own, until)
             asked = ask
             if (chosen?.move == null) move = null
             val all = withContext(Dispatchers.Default) { ParkPlan.start(d, ask) }
@@ -321,6 +346,13 @@ fun long(minutes: Int) = when {
     minutes < 60 -> "$minutes min"
     minutes % 60 == 0 -> "${minutes / 60} h"
     else -> "${minutes / 60} h %02d".format(Locale.ROOT, minutes % 60)
+}
+
+/** As [long], with days. */
+fun lasts(minutes: Int): String {
+    val days = minutes / 1440
+    val hours = minutes % 1440 / 60
+    return if (days == 0) long(minutes) else (if (days == 1) "1 day" else "$days days") + if (hours == 0) "" else " $hours h"
 }
 
 fun day(d: LocalDate): String = when (ChronoUnit.DAYS.between(LocalDate.now(), d)) {

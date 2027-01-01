@@ -62,7 +62,7 @@ fun FolderScreen(back: () -> Unit) {
     }
 }
 
-/** Folders with a colour of their own get the one of this page too. Only there when there are any. */
+/** Folders with a colour of their own get the one of this page too. */
 @Composable
 private fun ForAll() {
     val state = HomeState.get(LocalContext.current)
@@ -70,8 +70,8 @@ private fun ForAll() {
     // What they had, for Undo.
     var before by remember { mutableStateOf(emptyMap<String, Int>()) }
     val own = desk.folders.filter { it.colour != null }
-    if (own.isEmpty() && before.isEmpty()) return
     val kit = LocalKit.current
+    if (own.isEmpty() && before.isEmpty()) return Box(Modifier.fillMaxWidth().height(48.dp), Alignment.Center) { Words("All folders have this colour", 15, 20, 500, color = Color(kit.quiet)) }
     PlainButton(if (own.isNotEmpty()) "Use for all folders" else "Undo", kit.accent, Modifier.fillMaxWidth()) {
         if (own.isNotEmpty()) {
             before = own.associate { it.id to it.colour!! }
