@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 21:54
+Last updated: 1 January 2027, 22:24
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -14,6 +14,12 @@ Last updated: 1 January 2027, 21:54
 
 
 ## 2. Ready
+
+On the Pixel since 1 January 2027, 22:24 (tried on the test phone, not yet by hand on the Pixel):
+
+- [x] **Our widgets on every home screen**, also the one of the Pixel: Weather, Weather forecast, Rain, Calendar, Device care and Picture. They look the same and their buttons work. They renew when the screen goes on and about every quarter of an hour. How see-through or round they are can only be changed on our own home screen, and a picture can only be blurred there.
+- [x] **Parking: how many people.** A button at the top. Tickets are counted for everyone, parking once. Also in the app for the family (version 1.1).
+- [x] **Picture widget:** the corners don't jump any more when it opens.
 
 On the Pixel since 1 January 2027, 21:54 (tried on the test phone, not yet by hand on the Pixel):
 

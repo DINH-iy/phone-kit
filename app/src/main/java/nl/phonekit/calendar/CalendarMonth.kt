@@ -155,7 +155,7 @@ fun MonthGrid(month: YearMonth, thin: Dp, high: Dp, chosen: LocalDate?, open: ()
                 val d = first.plusDays(i.toLong())
                 val spoken = remember(d, version, today) { spoken(d, month, today) }
                 Box(
-                    Modifier.clickable(null, null, role = Role.Button) { press(d) }.semantics { contentDescription = spoken; selected = d == chosen },
+                    Modifier.spot(Spots.DAY + d).clickable(null, null, role = Role.Button) { press(d) }.semantics { contentDescription = spoken; selected = d == chosen },
                     Alignment.TopCenter,
                 ) {
                     skies[d]?.let { sky ->

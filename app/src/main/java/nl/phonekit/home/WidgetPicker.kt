@@ -124,7 +124,8 @@ private fun find(c: Context, places: Places): List<WidgetApp> {
     val names = c.packageManager
     val density = c.resources.displayMetrics.density
     return AppWidgetManager.getInstance(c).getInstalledProvidersForProfile(Process.myUserHandle())
-        .filter { it.isForHome && it.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_HIDE_FROM_PICKER == 0 }
+        // Our own are at the top already.
+        .filter { it.provider.packageName != c.packageName && it.isForHome && it.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_HIDE_FROM_PICKER == 0 }
         .groupBy { it.provider.packageName }
         .map { (pack, all) ->
             val widgets = all.map { i -> Widgets.Fit(places, i, density).let { Choice(i, null, i.loadLabel(names).trim(), it.w, it.h) } }

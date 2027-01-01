@@ -71,6 +71,7 @@ class CalendarActivity : ComponentActivity() {
     override fun onStop() {
         CalendarBox.leave()
         super.onStop()
+        Out.again(this, listOf(Own.CALENDAR))
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -108,9 +109,12 @@ class CalendarActivity : ComponentActivity() {
         private const val DAY = "day"
         private const val NEW = "new"
 
+        fun intent(c: Context, day: LocalDate, new: Boolean = false): Intent =
+            Intent(c, CalendarActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(DAY, day.toEpochDay()).putExtra(NEW, new)
+
         /** It grows out of the place on the screen where you tapped. With [new] it starts with a new event. */
         fun open(from: View, at: Rect, day: LocalDate, new: Boolean = false) = from.context.startActivity(
-            Intent(from.context, CalendarActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(DAY, day.toEpochDay()).putExtra(NEW, new),
+            intent(from.context, day, new),
             ActivityOptions.makeScaleUpAnimation(from, at.left.toInt(), at.top.toInt(), at.width.toInt(), at.height.toInt()).toBundle(),
         )
 

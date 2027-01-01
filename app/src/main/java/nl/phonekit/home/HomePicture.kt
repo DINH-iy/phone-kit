@@ -244,7 +244,8 @@ fun PictureWidget(i: Item, shot: Shot?, modifier: Modifier, live: Boolean) {
 }
 
 /** In percent of the shortest side, so the corners hide next to nothing. */
-private val CORNERS = RoundedCornerShape(9)
+private const val ROUNDED = 9
+private val CORNERS = RoundedCornerShape(ROUNDED)
 
 /** On a blurred picture. A small one only has room for the eye. */
 @Composable
@@ -314,7 +315,8 @@ fun BigPicture(i: Item, from: Rect, state: HomeState, view: HomeView, hand: Home
                 scaleY = scaleX
                 translationX = (from.center.x - screen.width / 2f) * (1 - open) + moved.x * open
                 translationY = (from.center.y - screen.height / 2f) * (1 - open) + moved.y * open
-                shape = if (open < 1) CORNERS else RoundedCornerShape(3)
+                // Less round when it is big. That goes along with how big it is, or the corners jump at the end.
+                shape = RoundedCornerShape(size.minDimension * (ROUNDED + (3 - ROUNDED) * open.coerceIn(0f, 1f)) / 100)
                 clip = true
             }.pointerInput(name) {
                 detectTapGestures(onDoubleTap = { at -> if (zoom > 1.05f) zoomTo(1f, Offset.Zero) else zoomTo(TWICE, (size.center - at) * (TWICE - 1)) }) { }

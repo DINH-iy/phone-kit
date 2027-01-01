@@ -78,6 +78,7 @@ class StripService : AccessibilityService() {
             return // Switched off again while it was still starting. Android ends the service by itself.
         }
         running = true
+        Out.watch(this)
 
         Store.prefs(this).registerOnSharedPreferenceChangeListener(lookChanged)
         parts = Switches.prefs(this)
@@ -173,7 +174,10 @@ class StripService : AccessibilityService() {
             if (!running) return
             when (i.action) {
                 Intent.ACTION_USER_UNLOCKED -> updateLook()
-                Intent.ACTION_SCREEN_ON -> SoundStart.daily()
+                Intent.ACTION_SCREEN_ON -> {
+                    SoundStart.daily()
+                    Out.seen(c)
+                }
                 Intent.ACTION_DREAMING_STARTED -> dreaming = true
                 Intent.ACTION_DREAMING_STOPPED, Intent.ACTION_SCREEN_OFF -> {
                     dreaming = false

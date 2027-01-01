@@ -1,6 +1,7 @@
 package nl.phonekit
 
 import android.app.ActivityOptions
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
@@ -55,9 +56,11 @@ class DeviceActivity : ComponentActivity() {
     }
 
     companion object {
+        fun intent(c: Context): Intent = Intent(c, DeviceActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
         /** It grows out of the widget. */
         fun open(from: View, at: Rect) = from.context.startActivity(
-            Intent(from.context, DeviceActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            intent(from.context),
             ActivityOptions.makeScaleUpAnimation(from, at.left.toInt(), at.top.toInt(), at.width.toInt(), at.height.toInt()).toBundle(),
         )
     }

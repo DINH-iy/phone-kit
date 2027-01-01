@@ -112,7 +112,9 @@ fun LimitSheet(v: ParkView) {
     // The last one is no limit.
     val money = listOf(100, 200, 300, 400, 500, 600, 750, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 0)
     val rides = listOf(0, 10, 15, 20, 30, 45, 60, Int.MAX_VALUE)
-    Txt("What counts more", 16f, 400)
+    Steps("People", "${car.people}", if (car.people > 1) ({ v.change(car.copy(people = car.people - 1)) }) else null, if (car.people < 9) ({ v.change(car.copy(people = car.people + 1)) }) else null)
+    Txt("Tickets are counted for everyone.", 13.5f, 400, quiet = true)
+    Txt("What counts more", 16f, 400, Modifier.padding(top = 8.dp))
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         ParkCar.EASE.forEachIndexed { i, (name, _) ->
             SegmentedButton(i == car.ease, { v.change(car.copy(ease = i)) }, SegmentedButtonDefaults.itemShape(i, ParkCar.EASE.size), Modifier.heightIn(min = 48.dp), icon = {}) { Txt(name, 15f, 500, lines = 1) }
@@ -185,7 +187,6 @@ private fun OneCar(v: ParkView) {
     }
     fun uses(by: Double) = v.change(car.copy(uses = ((car.uses + by) * 10).roundToInt() / 10.0))
     Steps(if (electric) "kWh per 100 km" else "Litres per 100 km", "${car.uses}", if (car.uses > 1) ({ uses(-.5) }) else null) { uses(.5) }
-    Steps("People", "${car.people}", if (car.people > 1) ({ v.change(car.copy(people = car.people - 1)) }) else null, if (car.people < 9) ({ v.change(car.copy(people = car.people + 1)) }) else null)
     SwitchLine("OV card", car.card) { v.change(car.copy(card = it)) }
     if (!car.card) Txt("P+R is often only cheap with one.", 13.5f, 400, quiet = true)
 }

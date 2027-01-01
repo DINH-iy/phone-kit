@@ -96,6 +96,12 @@ class WeatherActivity : ComponentActivity() {
     }
 
     /** Opened again from somewhere else. */
+    /** What was asked here is also news for the widgets. */
+    override fun onStop() {
+        super.onStop()
+        Out.again(this, listOf(Own.WEATHER, Own.FORECAST, Own.RAIN))
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         view.opened++
@@ -118,9 +124,11 @@ class WeatherActivity : ComponentActivity() {
         private const val DAY = "day"
         private const val SPOT = "spot"
 
+        fun intent(c: Context, day: LocalDate? = null): Intent = Intent(c, WeatherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(DAY, day?.toString())
+
         /** It grows out of the place on the screen where you tapped. With a [day] that one is open. [spot] is a place you added, and null is where you are. */
         fun open(from: View, at: Rect, day: LocalDate? = null, spot: String? = null) = from.context.startActivity(
-            Intent(from.context, WeatherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(DAY, day?.toString()).putExtra(SPOT, spot),
+            intent(from.context, day).putExtra(SPOT, spot),
             ActivityOptions.makeScaleUpAnimation(from, at.left.toInt(), at.top.toInt(), at.width.toInt(), at.height.toInt()).toBundle(),
         )
     }

@@ -201,6 +201,7 @@ object WeatherBox {
         file(c.applicationContext).delete()
         WeatherKept.forget(c)
         RainBox.forget()
+        Out.again(c, listOf(Own.WEATHER, Own.FORECAST, Own.RAIN))
     }
 
     /** The place may be [ago] milliseconds old. */

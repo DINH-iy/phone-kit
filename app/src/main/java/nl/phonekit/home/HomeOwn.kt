@@ -106,24 +106,26 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
             if (own == Own.FORECAST) WeatherCard(
                 report, view.clock24, tap.clip(card).background(back), renew, alive,
             ) { WeatherActivity.open(screen, here[0], it) }
-            else BoxWithConstraints(
-                tap.clip(card).background(back).semantics { contentDescription = "Weather, ${report.place}, ${report.current().degrees} degrees" }, Alignment.Center,
-            ) {
-                // With more room everything gets bigger, with less there are fewer days.
-                val by = min(maxWidth / 290.dp, maxHeight / Places.CELL).coerceIn(1f, 1.8f)
-                val wide = maxWidth - 16.dp
-                val now = LocalDensity.current
-                // Big letters only as far as they fit in the height. They also leave room for fewer days.
-                val text = min(now.fontScale, (maxHeight / by - 8.dp) / 66.dp)
-                val days = ((wide / by - 145.dp * text) / (42.dp * text)).toInt().coerceIn(0, 3)
-                CompositionLocalProvider(LocalDensity provides Density(now.density * by, text)) {
-                    WeatherNow(report, days, alive)
-                    RenewButton(renew, Color.White, true, Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 12.dp).size(24.dp, 20.dp))
-                }
-            }
+            else WeatherSmall(report, tap.clip(card).background(back), renew, alive)
         }
     }
 }
+
+@Composable
+fun WeatherSmall(report: Report, modifier: Modifier, renew: Renewing, alive: Boolean) =
+    BoxWithConstraints(modifier.semantics { contentDescription = "Weather, ${report.place}, ${report.current().degrees} degrees" }, Alignment.Center) {
+        // With more room everything gets bigger, with less there are fewer days.
+        val by = min(maxWidth / 290.dp, maxHeight / Places.CELL).coerceIn(1f, 1.8f)
+        val wide = maxWidth - 16.dp
+        val now = LocalDensity.current
+        // Big letters only as far as they fit in the height. They also leave room for fewer days.
+        val text = min(now.fontScale, (maxHeight / by - 8.dp) / 66.dp)
+        val days = ((wide / by - 145.dp * text) / (42.dp * text)).toInt().coerceIn(0, 3)
+        CompositionLocalProvider(LocalDensity provides Density(now.density * by, text)) {
+            WeatherNow(report, days, alive)
+            RenewButton(renew, Color.White, true, Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 12.dp).size(24.dp, 20.dp))
+        }
+    }
 
 /** Its page is on the screen, with nothing over it. */
 @Composable
