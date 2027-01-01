@@ -9,7 +9,15 @@ class Tip(val mark: String, val title: String, val text: String, val value: Stri
 
 /** How the weather screen puts the weather into words. The advice is our own simple rules on the forecast. */
 object WeatherTalk {
-    fun words(h: Hour) = when (h.code) {
+    fun words(h: Hour) = when (h.sky) {
+        Sky.SLEET -> "Rain and snow"
+        Sky.THUNDER_SNOW -> "Thunder and snow"
+        Sky.SHOWERS -> if (h.light) "Rain and sun" else "Showers"
+        Sky.SNOW_SHOWERS -> if (h.light) "Snow and sun" else "Snow showers"
+        else -> plain(h)
+    }
+
+    private fun plain(h: Hour) = when (h.code) {
         0 -> if (h.light) "Sunny" else "Clear"
         1 -> if (h.light) "Mostly sunny" else "Mostly clear"
         2 -> "Partly cloudy"
@@ -35,8 +43,16 @@ object WeatherTalk {
 
     /** One kind of weather for a part of a day. Rain counts when it is there for at least a quarter of the time. */
     fun mostly(hours: List<Hour>): Sky? {
-        val (wet, dry) = hours.partition { it.sky in WET }
-        return (if (wet.size * 4 >= hours.size) wet else dry).groupingBy { it.sky }.eachCount().maxByOrNull { it.value }?.key
+        fun most(l: List<Hour>, of: (Hour) -> Sky) = l.groupingBy(of).eachCount().maxByOrNull { it.value }?.key
+        val (wet, dry) = hours.partition { it.sky.wet }
+        if (wet.isEmpty() || wet.size * 4 < hours.size) return most(dry) { it.sky }
+        val base = most(wet) { it.sky.base }
+        // Some hours of rain and some of snow make a day with both.
+        val mixed = wet.count { it.sky == Sky.SLEET }
+        val snow = wet.count { it.sky.base == Sky.SNOW } + mixed
+        val rain = wet.count { it.sky.base == Sky.RAIN }
+        if (base != Sky.THUNDER && snow * 4 >= wet.size && rain * 4 >= wet.size) return Sky.SLEET
+        return most(wet.filter { it.sky.base == base }) { it.sky }
     }
 
     /** The rest of the day, or the night when it is evening, in one line. */
@@ -62,7 +78,7 @@ object WeatherTalk {
         val sky = mostly(sun) ?: d.sky
         val like = light.filter { it.sky == sky }.ifEmpty { light }
         val code = like.groupingBy { it.code }.eachCount().maxBy { it.value }.key
-        return like.first { it.code == code }.copy(degrees = d.high, light = sun.isNotEmpty(), feels = light.mapNotNull { it.feels }.maxOrNull())
+        return like.first { it.code == code }.copy(sky = sky, degrees = d.high, light = sun.isNotEmpty(), feels = light.mapNotNull { it.feels }.maxOrNull())
     }
 
     /** What happens in these hours, which are the [rest] of this [part] of the day. */
@@ -70,9 +86,9 @@ object WeatherTalk {
         val wet = rest.filter(::isWet)
         // By day only what it is like while it is light, so it says the same as the drawing next to it.
         val calmer = rest - wet.toSet()
-        val dry = mostly(calmer.filter { part == "day" && it.light }.ifEmpty { calmer })?.takeIf { it !in WET } ?: Sky.CLOUDY
+        val dry = mostly(calmer.filter { part == "day" && it.light }.ifEmpty { calmer })?.takeIf { !it.wet } ?: Sky.CLOUDY
         val calm = if (dry == Sky.CLEAR && part == "day" && rest.any { it.light }) "sunny" else dry.label
-        val what = if (isSnow(wet)) "snow" else "rain"
+        val what = kind(wet)
         val from = rest.indexOfFirst(::isWet)
         val until = rest.indexOfLast(::isWet) + 1
         val text = when {
@@ -111,8 +127,8 @@ object WeatherTalk {
             return if ((maybe.chance ?: 0) >= MAYBE) Tip(Marks.UMBRELLA, "Umbrella, just in case", "Chance of rain ${at(maybe)}", "${maybe.chance}%")
             else Tip(Marks.UMBRELLA, "No umbrella needed", "Dry for the next 12 hours", "0 mm")
         }
-        val snow = isSnow(wet)
-        val what = if (snow) "Snow" else "Rain"
+        val what = kind(wet).replaceFirstChar { it.uppercase() }
+        val snow = what == "Snow"
         val dry = soon.indexOfFirst { !isWet(it) }
         val all = wet.sumOf { it.rain ?: 0.0 }
         return Tip(
@@ -145,8 +161,8 @@ object WeatherTalk {
         val rain = h.sumOf { it.rain ?: 0.0 }
         fun any(what: (Hour) -> Boolean) = h.any(what)
         return when {
-            any { it.sky == Sky.THUNDER || it.code in ICE || (it.gusts ?: 0) >= 70 || (it.feels ?: 15) !in -9..31 } || rain >= 3 -> "Poor"
-            any { it.sky == Sky.SNOW || it.degrees <= 0 || (it.gusts ?: 0) >= 45 || (it.feels ?: 15) !in 1..26 } || rain >= .3 -> "Fair"
+            any { it.sky.base == Sky.THUNDER || it.code in ICE || (it.gusts ?: 0) >= 70 || (it.feels ?: 15) !in -9..31 } || rain >= 3 -> "Poor"
+            any { it.sky.snowy || it.degrees <= 0 || (it.gusts ?: 0) >= 45 || (it.feels ?: 15) !in 1..26 } || rain >= .3 -> "Fair"
             else -> "Good"
         }
     }
@@ -156,7 +172,7 @@ object WeatherTalk {
         val h = hours(r, 0, 2)
         val before = hours(r, 3, 2)
         return when {
-            h.any { it.code in ICE || it.sky == Sky.SNOW } || h.any { it.degrees <= 1 } && before.any(::isWet) -> "Slippery"
+            h.any { it.code in ICE || it.sky.snowy } || h.any { it.degrees <= 1 } && before.any(::isWet) -> "Slippery"
             h.any { (it.visibility ?: 9999) < 1000 } -> "Foggy"
             h.any { (it.gusts ?: 0) >= 75 } -> "Windy"
             h.any { (it.rain ?: 0.0) >= 4 } -> "Heavy rain"
@@ -199,8 +215,13 @@ object WeatherTalk {
     fun millimetres(rain: Double): String = String.format(Locale.ENGLISH, if (rain > 0 && rain < .1) "%.2f" else "%.1f", rain)
 
     private fun isWet(h: Hour) = if (h.rain != null) h.rain >= .1 else (h.chance ?: 0) >= 50
-    /** Most of it. Rain that freezes is still rain. */
-    private fun isSnow(wet: List<Hour>) = wet.count { it.sky == Sky.SNOW || it.degrees < 0 && it.code !in ICE } * 2 > wet.size
+    /** Rain that freezes is still rain. */
+    private fun kind(wet: List<Hour>) = when {
+        mostly(wet) == Sky.SLEET -> "rain and snow"
+        isSnow(wet) -> "snow"
+        else -> "rain"
+    }
+    private fun isSnow(wet: List<Hour>) = wet.count { it.sky.base == Sky.SNOW || it.degrees < 0 && it.code !in ICE } * 2 > wet.size
 
     /** From this many hours [ago] until this many [ahead]. */
     private fun hours(r: Report, ago: Long, ahead: Long): List<Hour> {
@@ -208,7 +229,6 @@ object WeatherTalk {
         return r.hours.filter { it.time > t.minusHours(ago + 1) && it.time < t.plusHours(ahead) }
     }
 
-    private val WET = setOf(Sky.RAIN, Sky.SNOW, Sky.THUNDER)
     /** Rain that freezes on the ground. */
     private val ICE = setOf(56, 57, 66, 67)
     /** From this chance in percent we say it can rain, also when the forecast itself is dry. */

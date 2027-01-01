@@ -74,7 +74,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/** All about the weather. It opens from the weather on the home screen, see [open]. */
+/** All about the weather. It is an app of its own in the list of apps, and it opens from the weather on the home screen, see [open]. */
 class WeatherActivity : ComponentActivity() {
     private lateinit var view: WeatherView
     private var kit by mutableStateOf<Kit?>(null)
@@ -107,7 +107,7 @@ class WeatherActivity : ComponentActivity() {
         view.day = dayOf(i)
     }
 
-    private fun dayOf(i: Intent) = i.getStringExtra(DAY)?.let(LocalDate::parse)
+    private fun dayOf(i: Intent) = i.getStringExtra(DAY)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -246,14 +246,14 @@ class WeatherView(private val c: Context, private val scope: CoroutineScope, /**
 }
 
 /** At the top and at the bottom. White stays readable on all of them. */
-private fun sky(h: Hour?): Pair<Color, Color> = if (h == null || h.light) when (h?.sky) {
+private fun sky(h: Hour?): Pair<Color, Color> = if (h == null || h.light) when (h?.sky?.base) {
     Sky.RAIN -> Color(0xFF4F88CB) to Color(0xFF769EC0)
     Sky.CLOUDY -> Color(0xFF5494DB) to Color(0xFF7CABCF)
     Sky.SNOW -> Color(0xFF6794C4) to Color(0xFF8FA9BE)
     Sky.FOG -> Color(0xFF6488AC) to Color(0xFF8A9EAF)
     Sky.THUNDER -> Color(0xFF465C82) to Color(0xFF667A94)
     else -> Color(0xFF5599E4) to Color(0xFF7EB0D3)
-} else when (h.sky) {
+} else when (h.sky.base) {
     Sky.RAIN -> Color(0xFF26334B) to Color(0xFF485A74)
     Sky.CLOUDY -> Color(0xFF243351) to Color(0xFF465978)
     Sky.SNOW -> Color(0xFF2D3D5C) to Color(0xFF596B87)

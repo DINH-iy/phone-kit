@@ -150,6 +150,12 @@ fun MovingSky(sky: Sky, light: Boolean, sun: Dp, on: Boolean, modifier: Modifier
             Sky.RAIN -> rain(specks, t, 80)
             Sky.THUNDER -> { flash(t); rain(specks, t, 90) }
             Sky.SNOW -> snow(specks, t)
+            Sky.SLEET -> { rain(specks, t, 45); snow(specks.drop(45), t) }
+            Sky.ICE -> { rain(specks, t, 60); stars(specks.drop(60), t) } // It glitters.
+            Sky.SHOWERS -> { if (light) glow(t, sun.toPx()) else stars(specks, t); clouds(specks, t, 3); rain(specks, t, 50) }
+            Sky.SNOW_SHOWERS -> { if (light) glow(t, sun.toPx()) else stars(specks, t); clouds(specks, t, 3); snow(specks.drop(40), t) }
+            Sky.HAIL -> { flash(t); rain(specks, t, 40); hail(specks.drop(40), t) }
+            Sky.THUNDER_SNOW -> { flash(t); snow(specks, t) }
             Sky.CLOUDY, Sky.FOG -> clouds(specks, t, 5)
             Sky.PARTLY -> { if (light) glow(t, sun.toPx()) else stars(specks, t); clouds(specks, t, 3) }
             Sky.CLEAR -> if (light) glow(t, sun.toPx()) else stars(specks, t)
@@ -176,6 +182,15 @@ private fun DrawScope.snow(all: List<Speck>, t: Float) {
         val y = ((f.y + t * (.05f + .06f * f.pace)) % 1f) * deep
         val x = f.x * size.width + 14 * density * sin(t * (.5f + f.pace) + f.x * TURN)
         drawCircle(Color.White.copy(alpha = (.5f + .45f * f.size) * (1 - y / deep)), (1.5f + 2.4f * f.size) * density, Offset(x, y))
+    }
+}
+
+/** Small balls that fall fast and straight. */
+private fun DrawScope.hail(all: List<Speck>, t: Float) {
+    val deep = size.height * .75f
+    for (h in all) {
+        val y = ((h.y + t * (1f + .5f * h.pace)) % 1f) * deep
+        drawCircle(Color.White.copy(alpha = (.5f + .4f * h.size) * (1 - y / deep)), (1.6f + 1.6f * h.size) * density, Offset(h.x * size.width, y))
     }
 }
 
