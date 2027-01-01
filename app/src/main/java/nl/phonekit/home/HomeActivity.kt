@@ -2,6 +2,7 @@ package nl.phonekit
 
 import android.app.WallpaperColors
 import android.app.WallpaperManager
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
@@ -55,6 +56,7 @@ class HomeActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = if (hand.busy) hand.letGo() else view.back() // Back never leaves the home screen.
         })
+        if (savedInstanceState == null) showWhat(intent)
         setContent { kit?.let { KitTheme(it) { HomeScreen(this, state, view, hand); StatusBar(); Bar() } } }
         window.insetsController?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_DEFAULT
         window.decorView.setWindowInsetsAnimationCallback(object : WindowInsetsAnimation.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
@@ -119,6 +121,14 @@ class HomeActivity : ComponentActivity() {
         if (intent.hasExtra(STAY)) return
         hand.letGo()
         view.goHome(animate = !gone)
+        showWhat(intent)
+    }
+
+    /** Asked for on the Phone Kit page. */
+    private fun showWhat(i: Intent) = when (i.getStringExtra(SHOW)) {
+        WIDGETS -> view.picking = Pick.WIDGETS
+        PAGES -> view.edit()
+        else -> {}
     }
 
     override fun onStart() {
@@ -314,6 +324,12 @@ class HomeActivity : ComponentActivity() {
     companion object {
         /** With this it comes back exactly as you left it, also when that was another page. */
         const val STAY = "stay"
+        private const val SHOW = "show"
+        const val WIDGETS = "widgets"
+        const val PAGES = "pages"
+
+        /** Goes to the home screen with the list of widgets or the page editor open. */
+        fun intent(c: Context, show: String): Intent = Intent(c, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(SHOW, show)
     }
 }
 
