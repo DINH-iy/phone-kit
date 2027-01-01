@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Parking</string>
+    <!-- Dark from the first moment, while the screen still has to be made. -->
+    <style name="Parking" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/park_dark</item>
+    </style>
+</resources>

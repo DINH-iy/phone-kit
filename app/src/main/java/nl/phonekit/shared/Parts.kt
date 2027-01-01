@@ -26,7 +26,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -36,12 +35,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -51,11 +44,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -68,11 +57,6 @@ val LocalKit = staticCompositionLocalOf<Kit> { error("no theme") }
 @Composable
 fun KitTheme(kit: Kit, content: @Composable () -> Unit) = CompositionLocalProvider(LocalKit provides kit, content = content)
 
-@OptIn(ExperimentalTextApi::class)
-val figtree = FontFamily(listOf(400, 500, 600).map {
-    Font(R.font.figtree, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it)))
-})
-
 @Composable
 fun Words(
     text: String, size: Int, line: Int, weight: Int, modifier: Modifier = Modifier,
@@ -81,21 +65,6 @@ fun Words(
     text, modifier,
     TextStyle(color, size.sp, FontWeight(weight), fontFamily = figtree, lineHeight = line.sp, textAlign = align),
 )
-
-/** A line drawing from the design, on a 24 x 24 grid unless told otherwise. */
-@Composable
-fun Drawing(
-    path: String, color: Color, width: Float, modifier: Modifier,
-    gridW: Float = 24f, filled: Boolean = false,
-) {
-    val p = remember(path) { PathParser().parsePathString(path).toPath() }
-    Canvas(modifier) {
-        scale(size.width / gridW, Offset.Zero) {
-            if (filled) drawPath(p, color, style = Fill)
-            drawPath(p, color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
-    }
-}
 
 @Composable
 fun Card(modifier: Modifier = Modifier, inside: PaddingValues = PaddingValues(16.dp, 6.dp), content: @Composable ColumnScope.() -> Unit) =
