@@ -88,10 +88,10 @@ private fun feature(at: ParkSpot, more: JSONObject) = JSONObject().put("type", "
 /** A label on the map: [text] is a price. */
 class ParkLabel(val at: ParkSpot, val text: String, val colour: Int, val chosen: Boolean)
 
-/** The map with what parking costs and where the meters are, with [meter] bigger. It goes to [look] each time [back] changes, or to where all [labels] can be seen. */
+/** The map with what parking costs and where the meters are, with [meter] bigger. [on] is what was tapped. It goes to [look] each time [back] changes, or to where all [labels] can be seen. */
 @Composable
 fun ParkMap(
-    d: ParkData?, come: LocalDateTime, me: ParkSpot?, to: ParkSpot?, look: ParkSpot, back: Int, labels: List<ParkLabel>, zone: String?, meter: ParkSpot?, /** What is over the map, in pixels. */ top: Int, low: Int, tap: (ParkSpot) -> Unit, modifier: Modifier,
+    d: ParkData?, come: LocalDateTime, me: ParkSpot?, to: ParkSpot?, look: ParkSpot, back: Int, labels: List<ParkLabel>, zone: String?, meter: ParkSpot?, on: ParkSpot?, /** What is over the map, in pixels. */ top: Int, low: Int, tap: (ParkSpot) -> Unit, modifier: Modifier,
 ) {
     val c = LocalContext.current
     val dp = c.resources.displayMetrics.density
@@ -160,6 +160,13 @@ fun ParkMap(
             (34 * dp).toInt(), top + (48 * dp).toInt(), (34 * dp).toInt(), low + (24 * dp).toInt(),
         ) else CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(look.lat, look.lon)).zoom(if (me == null && to == null) 6.8 else 14.5).padding(0.0, top.toDouble(), 0.0, low.toDouble()).build())
         if (first) { first = false; m.moveCamera(move) } else m.animateCamera(move, 500)
+    }
+    // What was tapped doesn't stay behind the panel. Otherwise the map stays where you put it.
+    LaunchedEffect(map, on, low) {
+        val m = map ?: return@LaunchedEffect
+        val at = on?.let { LatLng(it.lat, it.lon) } ?: return@LaunchedEffect
+        val y = m.projection.toScreenLocation(at).y
+        if (view.height > 0 && (y > view.height - low - 8 * dp || y < top + 40 * dp)) m.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(m.cameraPosition).target(at).padding(0.0, top.toDouble(), 0.0, low.toDouble()).build()), 400)
     }
     AndroidView({ view }, modifier)
 }

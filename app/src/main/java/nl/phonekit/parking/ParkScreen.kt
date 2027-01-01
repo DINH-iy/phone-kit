@@ -63,12 +63,12 @@ fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val high = maxHeight
         val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val peek = high * if (v.to == null) .46f else .55f
+        val middle = high * if (v.to == null) .46f else .55f
         val over = bar + 128.dp
-        BottomSheetScaffold(
-            sheetPeekHeight = peek, sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerLow, containerColor = MaterialTheme.colorScheme.surface,
-            sheetContent = { Column(Modifier.fillMaxWidth().height(high - over - 40.dp)) { Panel(v, askPlace, told) } },
-        ) { Over(v, peek.px(), over.px(), Modifier.padding(bottom = peek), askPlace) }
+        // Only the buttons for the kinds stay then.
+        val low = 58.dp + 48.dp * LocalDensity.current.fontScale.coerceAtLeast(1f) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        ParkingMap(v, (if (v.panel == PanelAt.LOW) low else middle).px(), over.px())
+        PullPanel(v.panel, minOf(low, middle), middle, maxOf(high - over + 8.dp, middle), { v.panel = it }, { Over(v, askPlace) }) { Panel(v, askPlace, told) }
         Top(v, Modifier.align(Alignment.TopCenter))
     }
     when (v.over) {
@@ -82,12 +82,10 @@ fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit) {
 @Composable
 private fun androidx.compose.ui.unit.Dp.px() = with(LocalDensity.current) { roundToPx() }
 
-/** The map and what floats on it. */
 @Composable
-private fun Over(v: ParkView, low: Int, top: Int, above: Modifier, askPlace: () -> Unit) = Box(Modifier.fillMaxSize()) {
-    val c = LocalContext.current
+private fun ParkingMap(v: ParkView, low: Int, top: Int) {
     val d = ParkBox.data
-    val look = v.spot ?: v.to?.at ?: v.me ?: ParkSpot(52.15, 5.35)
+    val look = v.to?.at ?: v.me ?: ParkSpot(52.15, 5.35)
     val labels = remember(v.shown, v.chosen) {
         v.shown.filter { it.total != null }.map { ch -> ParkLabel(ch.at, euro(ch.there!!).removeSuffix(".00"), v.colour(ch), ch === v.chosen) }
     }
@@ -100,19 +98,24 @@ private fun Over(v: ParkView, low: Int, top: Int, above: Modifier, askPlace: () 
         val (z, at) = if (parked != null && v.chosen == null && v.spot == null) d.zones.find { it.id == parked.zone } to parked.at else zone to (v.chosen?.at ?: here)
         if (z?.kind == ParkKind.STREET && at != null) ParkPlan.meter(d, z, at) else null
     }
-    ParkMap(d, v.come, v.me, v.to?.at, look, v.back, if (v.to == null) emptyList() else labels, zone?.id, meter?.at, top, low, { p ->
+    ParkMap(d, v.come, v.me, v.to?.at, look, v.back, if (v.to == null) emptyList() else labels, zone?.id, meter?.at, v.chosen?.at ?: v.spot, top, low, { p ->
         // A tap on a price is for that one.
         val near = v.shown.filter { it.total != null }.minByOrNull { it.at.far(p) }?.takeIf { it.at.far(p) < 45 }
         v.chosen = near
         v.spot = if (near == null) p else null
+        if (v.panel == PanelAt.LOW) v.panel = PanelAt.MIDDLE
     }, Modifier.fillMaxSize())
-    Box(above.fillMaxSize()) {
-        FloatingActionButton(
-            { if (ParkBox.allowed(c)) v.home() else askPlace() }, Modifier.align(Alignment.BottomEnd).padding(16.dp).semantics { contentDescription = "Where I am" },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.primary,
-        ) { ParkMark(ParkMarks.AIM, 24) }
-        Legend(Modifier.align(Alignment.BottomStart).padding(16.dp))
-    }
+}
+
+/** What floats on the map. */
+@Composable
+private fun BoxScope.Over(v: ParkView, askPlace: () -> Unit) {
+    val c = LocalContext.current
+    FloatingActionButton(
+        { if (ParkBox.allowed(c)) v.home() else askPlace() }, Modifier.align(Alignment.BottomEnd).padding(16.dp).semantics { contentDescription = "Where I am" },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.primary,
+    ) { ParkMark(ParkMarks.AIM, 24) }
+    Legend(Modifier.align(Alignment.BottomStart).padding(16.dp))
 }
 
 /** Where to go, and below it when, and how much money and time it may take. */
@@ -163,8 +166,10 @@ private fun Panel(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit)
     val c = LocalContext.current
     val d = ParkBox.data
     if (v.busy && v.to != null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 24.dp))
+    val scroll = key(v.chosen, v.spot, v.to) { rememberScrollState() }
+    LaunchedEffect(v.panel, scroll) { if (v.panel == PanelAt.LOW) scroll.scrollTo(0) }
     Column(
-        Modifier.fillMaxSize().verticalScroll(key(v.chosen, v.spot, v.to) { rememberScrollState() }).padding(horizontal = 16.dp).navigationBarsPadding().padding(top = 4.dp, bottom = 16.dp),
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).navigationBarsPadding().padding(top = 4.dp, bottom = 16.dp),
         Arrangement.spacedBy(12.dp),
     ) {
         ParkTimer.now?.let { ParkedCard(v, it) }

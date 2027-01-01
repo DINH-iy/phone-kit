@@ -108,6 +108,8 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
     var busy by mutableStateOf(false)
         private set
     var chosen by mutableStateOf<ParkChoice?>(null)
+    /** How far the panel is pulled up. */
+    var panel by mutableStateOf(PanelAt.MIDDLE)
     /** A place that was tapped on the map. */
     var spot by mutableStateOf<ParkSpot?>(null)
     var back by mutableIntStateOf(0)
@@ -142,6 +144,7 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         choices = emptyList()
         group = ParkGroup.ALL
         over = ParkOver.NOTHING
+        panel = PanelAt.MIDDLE
         back++
     }
 
