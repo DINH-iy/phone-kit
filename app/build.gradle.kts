@@ -30,6 +30,8 @@ android {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.foundation:foundation")
+    // For Parking, which looks like the apps of the Pixel itself.
+    implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.core:core:1.20.0")
     // The map under the rain.

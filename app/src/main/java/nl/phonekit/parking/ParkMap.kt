@@ -91,7 +91,7 @@ class ParkLabel(val at: ParkSpot, val text: String, val colour: Int, val chosen:
 /** The map with what parking costs and where the meters are, with [meter] bigger. It goes to [look] each time [back] changes, or to where all [labels] can be seen. */
 @Composable
 fun ParkMap(
-    d: ParkData?, come: LocalDateTime, me: ParkSpot?, to: ParkSpot?, look: ParkSpot, back: Int, labels: List<ParkLabel>, zone: String?, meter: ParkSpot?, tap: (ParkSpot) -> Unit, modifier: Modifier,
+    d: ParkData?, come: LocalDateTime, me: ParkSpot?, to: ParkSpot?, look: ParkSpot, back: Int, labels: List<ParkLabel>, zone: String?, meter: ParkSpot?, /** What is over the map, in pixels. */ top: Int, low: Int, tap: (ParkSpot) -> Unit, modifier: Modifier,
 ) {
     val c = LocalContext.current
     val dp = c.resources.displayMetrics.density
@@ -157,8 +157,8 @@ fun ParkMap(
         val near = labels.filter { it.at.far(look) < 2500 }
         val move = if (near.isNotEmpty()) CameraUpdateFactory.newLatLngBounds(
             LatLngBounds.Builder().include(LatLng(look.lat, look.lon)).apply { near.forEach { include(LatLng(it.at.lat, it.at.lon)) } }.include(LatLng(look.lat + .002, look.lon + .003)).include(LatLng(look.lat - .002, look.lon - .003)).build(),
-            (34 * dp).toInt(), (56 * dp).toInt(), (34 * dp).toInt(), (24 * dp).toInt(),
-        ) else CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(look.lat, look.lon)).zoom(if (me == null && to == null) 6.8 else 14.5).build())
+            (34 * dp).toInt(), top + (48 * dp).toInt(), (34 * dp).toInt(), low + (24 * dp).toInt(),
+        ) else CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(look.lat, look.lon)).zoom(if (me == null && to == null) 6.8 else 14.5).padding(0.0, top.toDouble(), 0.0, low.toDouble()).build())
         if (first) { first = false; m.moveCamera(move) } else m.animateCamera(move, 500)
     }
     AndroidView({ view }, modifier)
