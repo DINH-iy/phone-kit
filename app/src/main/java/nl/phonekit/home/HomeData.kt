@@ -18,7 +18,7 @@ private const val HIDDEN = "/hidden"
 
 /**
  * Something on the home screen and where it is. [what] is the key of an app, # and the id of a folder, @ and Android's
- * number of a widget, or an [Own] one of Phone Kit (a picture widget with / and the name of its file, and /hidden when it is blurred). [x] and [y] are its
+ * number of a widget, or an [Own] one of Phone Kit (a picture widget with / and the name of its file, and /hidden when it is blurred; the others with / and how solid you made the background). [x] and [y] are its
  * left column and top row, [w] and [h] how many it covers.
  * The same app can be in more than one place, so each has its own [id].
  */
@@ -35,6 +35,10 @@ data class Item(val what: String, val page: String, val x: Int, val y: Int, val 
     /** A picture that is blurred on the page, until you open it. */
     val hidden get() = own == Own.PICTURE && what.endsWith(HIDDEN)
     fun hide(on: Boolean) = copy(what = what.removeSuffix(HIDDEN) + if (on) HIDDEN else "")
+
+    /** How solid you made the background of one of our widgets, in percent. Null is how it is by itself. */
+    val solid get() = if (own != Own.PICTURE && isOwn) what.substringAfter('/', "").toIntOrNull() else null
+    fun solid(percent: Int) = copy(what = what.substringBefore('/') + "/" + percent)
 
     fun touches(o: Item) = page == o.page && x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h
 }

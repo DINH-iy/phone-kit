@@ -77,7 +77,7 @@ fun RainSoonCard(r: Report, clock24: Boolean, spot: String?) {
         Say(words, 15f, 600)
         // Without rain the words say it all.
         if (RainTalk.next(soon.line, now) != null) RainGraph(
-            RainGraphic(soon.line, now, soon.line.end, r.offset, clock24), Modifier.fillMaxWidth().height(96.dp), Color(0xDDFFFFFF), Color(0x40FFFFFF), 11.5f, true, words,
+            RainGraphic(soon.line, now, soon.line.end, r.offset, clock24), Modifier.fillMaxWidth().height(96.dp), Color(0xDDFFFFFF), Color(0x40FFFFFF), 11.5f, true, words, Water.CLEAR,
         )
     }
 }

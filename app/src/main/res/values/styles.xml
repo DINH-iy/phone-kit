@@ -17,10 +17,7 @@
         <item name="android:windowSplashScreenBackground">#5F9BD8</item>
         <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
     </style>
-    <style name="Rain" parent="PhoneKit">
-        <item name="android:windowBackground">#121212</item>
-        <item name="android:windowSplashScreenBackground">#121212</item>
-    </style>
+    <style name="Rain" parent="Weather" />
     <style name="Calendar" parent="PhoneKit">
         <item name="android:windowBackground">@color/paper</item>
         <item name="android:windowSplashScreenBackground">@color/paper</item>

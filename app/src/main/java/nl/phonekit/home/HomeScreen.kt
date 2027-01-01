@@ -193,6 +193,7 @@ fun HomeScreen(act: HomeActivity, state: HomeState, view: HomeView, hand: HomeHa
             WidgetPicker(act, places, { view.picking = null }, ::put) { id, w, h -> put(Item("@$id", "", 0, 0, w, h)) }
         }
         Sizing(state, hand, view, places)
+        Tinting(state, hand, places)
         Dragged(act, state, desk, view, places, hand)
         HoldMenu(hand, places)
         view.big?.let { b -> state.desk?.item(b.id)?.let { BigPicture(it, b.from, state, view, hand) } }

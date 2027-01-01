@@ -34,11 +34,11 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 /** The wallpaper shines through more than with the other cards, like on the pictures it was made after. */
-private val Kit.glass get() = Color(if (dark) 0xC41A1A1C else 0xD9F6F6F6)
+val Kit.glass get() = Color(if (dark) 0xC41A1A1C else 0xD9F6F6F6)
 
 /** A month on the home screen. Without [live] it is only there to look at. */
 @Composable
-fun CalendarWidget(modifier: Modifier, live: Boolean) {
+fun CalendarWidget(modifier: Modifier, back: Color, live: Boolean) {
     val c = LocalContext.current
     remember { CalendarBox.load(c) }
     var month by remember { mutableStateOf(YearMonth.from(CalendarBox.today)) }
@@ -53,7 +53,7 @@ fun CalendarWidget(modifier: Modifier, live: Boolean) {
     val here = remember { arrayOf(Rect.Zero) }
     fun open(d: LocalDate, new: Boolean = false) = CalendarActivity.open(screen, here[0], d, new)
     val today = CalendarBox.today
-    val at = modifier.onGloballyPositioned { here[0] = it.boundsInWindow() }.clip(RoundedCornerShape(28.dp)).background(kit.glass)
+    val at = modifier.onGloballyPositioned { here[0] = it.boundsInWindow() }.clip(RoundedCornerShape(28.dp)).background(back)
     if (!CalendarBox.allowed) return Box(
         at.then(if (live) Modifier.clickable(null, null, role = Role.Button) { open(today) } else Modifier).padding(20.dp), Alignment.Center,
     ) { Words("Tap to see your calendar", 15, 20, 500, align = TextAlign.Center) }

@@ -31,8 +31,17 @@ import androidx.compose.ui.semantics.setProgress
 import java.time.ZoneOffset
 
 val RAIN = Color(0xFF2F66D6)
-private val RAIN_TOP = Color(0xFF5C93FF)
-private val MARK = Color(0xFFE5484D)
+private val MARK = Color(0xFF1F5FC4)
+
+/** The colours of the water: at the top, at the bottom, and its edge. */
+class Water(val top: Color, val bottom: Color, val edge: Color) {
+    companion object {
+        /** On a dark or light background. */
+        val DEEP = Water(Color(0xF25C93FF), Color(0xCC2F66D6), Color(0xFF5C93FF))
+        /** On the blue of the weather screen, the same as in its card with the rain per hour. */
+        val CLEAR = Water(Color(0xE67FD4EA), Color(0x598CC4EC), Color(0xFF9DEBF5))
+    }
+}
 
 /** What a graph of the rain shows: from [now] to [to], and the line to draw. */
 class RainGraphic(val line: RainLine, val now: Long, val to: Long, val offset: ZoneOffset, val clock24: Boolean)
@@ -50,7 +59,7 @@ class GraphInk(c: Context, val words: Color, val lines: Color) {
 private fun height(mm: Double): Float = (if (mm <= 2.5) .72 * mm / 2.5 else .72 + .26 * (1 - 2.5 / mm)).toFloat()
 
 /** The whole drawing, also for the picture in a notification. [grown] goes from 0 to 1 when it appears. [text] is the size of the letters. */
-fun DrawScope.rainGraph(g: RainGraphic, ink: GraphInk, text: Float, grown: Float, at: Long?, levels: Boolean) {
+fun DrawScope.rainGraph(g: RainGraphic, ink: GraphInk, text: Float, grown: Float, at: Long?, levels: Boolean, colours: Water = Water.DEEP) {
     val top = text * 2.3f
     val high = size.height - top
     val wide = size.width
@@ -81,8 +90,8 @@ fun DrawScope.rainGraph(g: RainGraphic, ink: GraphInk, text: Float, grown: Float
             shape.cubicTo(mid, a.y, mid, b.y, b.x, b.y)
         }
         val water = Path().apply { addPath(shape); lineTo(wide, size.height); lineTo(0f, size.height); close() }
-        drawPath(water, Brush.verticalGradient(listOf(RAIN_TOP.copy(alpha = .95f), RAIN.copy(alpha = .8f)), size.height - high * .72f, size.height))
-        drawPath(shape, RAIN_TOP, style = Stroke(1.6f * density, cap = StrokeCap.Round))
+        drawPath(water, Brush.verticalGradient(listOf(colours.top, colours.bottom), size.height - high * .72f, size.height))
+        drawPath(shape, colours.edge, style = Stroke(1.6f * density, cap = StrokeCap.Round))
     }
     drawLine(ink.lines, Offset(0f, size.height - density / 2), Offset(wide, size.height - density / 2), density)
     if (levels) for (l in Pour.entries) {
@@ -112,7 +121,7 @@ fun DrawScope.rainGraph(g: RainGraphic, ink: GraphInk, text: Float, grown: Float
 
     if (at != null) {
         val here = x(at).coerceIn(density, wide - density)
-        drawLine(MARK, Offset(here, text * 1.35f), Offset(here, size.height), 2.2f * density)
+        drawLine(Color.White, Offset(here, text * 1.35f), Offset(here, size.height), 2.2f * density)
         val dot = Offset(here, y(g.line.at(at)))
         drawCircle(Color.White, 5.5f * density, dot)
         drawCircle(MARK, 3.8f * density, dot)
@@ -122,7 +131,7 @@ fun DrawScope.rainGraph(g: RainGraphic, ink: GraphInk, text: Float, grown: Float
 /** With [pick] you choose a time by touching it or dragging over it. */
 @Composable
 fun RainGraph(
-    g: RainGraphic, modifier: Modifier, words: Color, lines: Color, text: Float = 12f, levels: Boolean = true, spoken: String,
+    g: RainGraphic, modifier: Modifier, words: Color, lines: Color, text: Float = 12f, levels: Boolean = true, spoken: String, colours: Water = Water.DEEP,
     at: (() -> Long)? = null, pick: ((Long) -> Unit)? = null,
 ) {
     val c = LocalContext.current
@@ -158,5 +167,5 @@ fun RainGraph(
             progressBarRangeInfo = ProgressBarRangeInfo((at() - g.now) / 60_000f, 0f..(g.to - g.now) / 60_000f)
             setProgress { send?.invoke((g.now + (it * 60_000).toLong()).coerceIn(g.now, g.to)); true }
         }
-    }) { rainGraph(g, ink, text * density * fontScale.coerceAtMost(1.3f), grows.part, at?.invoke(), levels) }
+    }) { rainGraph(g, ink, text * density * fontScale.coerceAtMost(1.3f), grows.part, at?.invoke(), levels, colours) }
 }
