@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 15:05
+Last updated: 1 January 2027, 15:14
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -14,7 +14,7 @@ Last updated: 1 January 2027, 15:05
 
 ## 2. Ready
 
-Finished on 1 January 2027, 15:05, **not on the Pixel yet**:
+Finished on 1 January 2027, 15:05, on the Pixel since 15:14 (tried on the test phone, not yet by hand on the Pixel):
 
 - [x] **Rain in the look of the weather app**, without the Share button.
 - [x] **Maps of rain, snow, clouds and wind.** The rain has the colours of the example: pale, dark and red, with the same limits as the graph. The wind has arrows with the speed and moving streaks. The map also loads faster.
