@@ -48,7 +48,6 @@ class RainSoon(val line: RainLine, val asked: Long) {
  * It is asked while you look at it, and by [RainWatch] when you want to be told.
  */
 object RainBox {
-    const val CREDIT = "https://www.buienradar.nl/"
     const val FIVE = 300_000L
 
     private val known = mutableStateMapOf<String, RainSoon>()

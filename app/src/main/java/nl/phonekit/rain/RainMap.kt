@@ -15,6 +15,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlin.math.abs
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
@@ -36,16 +38,18 @@ import org.maplibre.android.style.sources.ImageSource
 
 /**
  * The map under the rain. It is drawn on the phone by MapLibre, from the free map of OpenFreeMap.org, which is made from
- * OpenStreetMap and asks for no account. Its look is our own, in assets/rainmap.json. It only asks for the piece of map
- * that is on the screen, and keeps that for the next time.
+ * OpenStreetMap and asks for no account. Its look is our own, in assets/rainmap.json. Most of the map is in the app, see
+ * [MapPieces]. Only what isn't is fetched, and kept for the next time.
  */
-private object MapSetup {
+object MapSetup {
     private var done = false
 
     fun run(c: Context) {
         if (done) return
         done = true
         MapLibre.getInstance(c.applicationContext)
+        // The map in the app is also there without internet.
+        MapLibre.setConnected(true)
         HttpRequestUtil.setOkHttpClient(RainPictures.client(c.applicationContext))
     }
 }
@@ -79,13 +83,21 @@ private class RainLayers(private val style: Style) {
         now = all.filter { it.picture != null }.sortedBy { it.picture!!.time }
     }
 
-    fun show(time: Long) {
+    /** One sharp picture at a time. Two over each other are a blur, because the rain has moved in between. Only the wind [flows]. */
+    fun show(time: Long, flows: Boolean) {
         if (now.isEmpty()) return
+        if (!flows) {
+            val nearest = now.minBy { abs(it.picture!!.time - time) }
+            // First the new one, so there is never a moment without.
+            clear(nearest, 1f)
+            for (l in now) if (l !== nearest) clear(l, 0f)
+            return
+        }
         val after = now.firstOrNull { it.picture!!.time >= time } ?: now.last()
         val before = now.lastOrNull { it.picture!!.time <= time } ?: now.first()
         val from = before.picture!!.time
         val to = after.picture!!.time
-        val part = if (to <= from) 1f else (((time - from).toFloat() / (to - from) - .25f) * 2).coerceIn(0f, 1f) // Mostly one clear picture.
+        val part = if (to <= from) 1f else (time - from).toFloat() / (to - from)
         for (l in now) clear(l, if (l === after) part else if (l === before) 1 - part else 0f)
     }
 
@@ -136,11 +148,16 @@ fun RainMap(lat: Double, lon: Double, pictures: List<RainPicture>, at: () -> Lon
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
+    /** The map itself is there. Until then only one picture goes over it, because all of them together hold it up. */
+    var whole by remember { mutableStateOf(false) }
     val bad by rememberUpdatedState(failed)
     LaunchedEffect(view) {
         view.addOnDidFailLoadingMapListener { bad() }
+        view.addOnDidFinishRenderingMapListener { fully -> if (fully) whole = true }
         view.getMapAsync { m ->
             map = m
+            // It doesn't have to fetch a coarse map first.
+            m.prefetchZoomDelta = 0
             m.setLatLngBoundsForCameraTarget(LatLngBounds.from(RainBox.NORTH + 1, RainBox.EAST + 1, RainBox.SOUTH - 1, RainBox.WEST - 1))
             m.setStyle(Style.Builder().fromJson(c.assets.open("rainmap.json").use { String(it.readBytes()) })) {
                 it.addImage("pin", pin(dp))
@@ -158,10 +175,16 @@ fun RainMap(lat: Double, lon: Double, pictures: List<RainPicture>, at: () -> Lon
         if (first) first = false else m.animateCamera(CameraUpdateFactory.newCameraPosition(around()), 600)
     }
     val layers = remember(style) { style?.let(::RainLayers) }
-    LaunchedEffect(layers, pictures) {
+    val flows = wind != null
+    LaunchedEffect(style) {
+        if (style == null) return@LaunchedEffect
+        delay(1500)
+        whole = true
+    }
+    LaunchedEffect(layers, pictures, flows, whole) {
         layers ?: return@LaunchedEffect
-        layers.put(pictures)
-        snapshotFlow(at).collect { layers.show(it) }
+        layers.put(if (whole) pictures else listOfNotNull(pictures.minByOrNull { abs(it.time - at()) }))
+        snapshotFlow(at).collect { layers.show(it, flows) }
     }
     Box(modifier.fillMaxSize()) {
         AndroidView({ view }, Modifier.fillMaxSize())

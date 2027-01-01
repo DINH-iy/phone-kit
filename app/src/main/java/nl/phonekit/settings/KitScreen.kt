@@ -19,10 +19,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /** The parts of Phone Kit that can be switched off on the Phone Kit page. */
@@ -77,6 +76,11 @@ fun KitScreen(
                 }
             }
             RoundButton("Permissions", permissions, Modifier.padding(top = 8.dp).fillMaxWidth().height(56.dp), kit.control, kit.text, 17)
+            // The only place that says so: the makers of the maps and the weather ask for it.
+            Words(
+                "Weather: Open-Meteo, Buienradar, RainViewer. Maps: OpenFreeMap © OpenMapTiles, data from OpenStreetMap.", 12, 17, 400,
+                Modifier.fillMaxWidth().padding(12.dp, 8.dp), Color(kit.quiet), TextAlign.Center,
+            )
         }
     }
 }

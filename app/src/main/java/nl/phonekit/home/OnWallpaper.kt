@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -209,7 +209,7 @@ class Renewing(val busy: Boolean, val press: () -> Unit)
 
 /** It turns as long as it is being asked. It looks as big as its [modifier] says, but there is more room around it to touch. */
 @Composable
-private fun RenewButton(renew: Renewing, colour: Color, shadow: Boolean, modifier: Modifier) {
+fun RenewButton(renew: Renewing, colour: Color, shadow: Boolean, modifier: Modifier) {
     val turn = remember { Animatable(0f) }
     LaunchedEffect(renew.busy) {
         if (!ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
@@ -235,13 +235,13 @@ private val RENEW = listOf(Stroke(Marks.RENEW, 2.2f))
 
 /** The small weather, with this many of the coming [days]. */
 @Composable
-fun WeatherNow(r: Report, days: Int, renew: Renewing) {
+fun WeatherNow(r: Report, days: Int) {
     val now = r.current()
     Column(Modifier, Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // On both sides as much room as the button in the corner needs.
+        Row(Modifier.padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
             Pin(Modifier)
-            WallWords(r.place, 16, 20, 500, Modifier.weight(1f, fill = false).padding(horizontal = 5.dp).clearAndSetSemantics { })
-            RenewButton(renew, Color.White, true, Modifier.size(24.dp, 20.dp))
+            WallWords(r.place, 16, 20, 500, Modifier.weight(1f, fill = false).padding(start = 5.dp).clearAndSetSemantics { })
         }
         Row(Modifier.clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
             SkyDrawing(now.sky, now.light, Color.White, 44.dp, true)
@@ -278,20 +278,19 @@ fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier, renew: Renewing
         val chance = maxWidth >= 134.dp + 65.dp * big
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
             val spoken = "${r.place}, ${now.degrees} degrees, ${now.sky.label}" + today?.let { ", high ${it.high}, low ${it.low}" }.orEmpty()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
-                    SkyDrawing(now.sky, now.light, kit.cloud, 38.dp, false, pale = !kit.dark)
-                    Words("${now.degrees}°", 32, 38, 400, Modifier.padding(start = 10.dp))
-                    Spacer(Modifier.weight(1f))
-                    if (names) Column(horizontalAlignment = Alignment.End) {
-                        BasicText(
-                            r.place, Modifier.padding(start = 4.dp), TextStyle(Color(kit.text), 14.sp, FontWeight(600), fontFamily = figtree, lineHeight = 18.sp),
-                            overflow = TextOverflow.Ellipsis, maxLines = 1,
-                        )
-                        today?.let { Words("${it.high}° / ${it.low}°", 13, 18, 400, color = quiet) }
-                    }
+            Row(
+                Modifier.fillMaxWidth().padding(end = if (renew != null) 28.dp else 0.dp).clearAndSetSemantics { contentDescription = spoken },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SkyDrawing(now.sky, now.light, kit.cloud, 38.dp, false, pale = !kit.dark)
+                Words("${now.degrees}°", 32, 38, 400, Modifier.padding(start = 10.dp))
+                if (names) Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    BasicText(
+                        r.place, Modifier, TextStyle(Color(kit.text), 14.sp, FontWeight(600), fontFamily = figtree, lineHeight = 18.sp),
+                        overflow = TextOverflow.Ellipsis, maxLines = 1,
+                    )
+                    today?.let { Words("${it.high}° / ${it.low}°", 13, 18, 400, color = quiet) }
                 }
-                if (renew != null) RenewButton(renew, quiet, false, Modifier.padding(start = 6.dp).size(24.dp, 38.dp))
             }
             if (left >= HOURS * text) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 r.nextHours(hours).forEach { h ->
@@ -313,6 +312,7 @@ fun WeatherCard(r: Report, clock24: Boolean, modifier: Modifier, renew: Renewing
                 }
             }
         }
+        if (renew != null) RenewButton(renew, quiet, false, Modifier.align(Alignment.TopEnd).offset(x = 4.dp).size(24.dp))
     }
 }
 

@@ -115,7 +115,7 @@ class RainWatch : JobService() {
             val open = PendingIntent.getActivity(c, 0, RainActivity.intent(c), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             c.getSystemService(NotificationManager::class.java).notify(CHANNEL, 1, Notification.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_rain_small).setColor(0xFF2F66D6.toInt()).setContentTitle(title).setContentText(text)
-                .setStyle(Notification.BigPictureStyle().bigPicture(picture(c, RainGraphic(line, now, line.end, r.offset, clock24))).setSummaryText(text))
+                .setStyle(Notification.BigPictureStyle().bigPicture(picture(c, RainGraphic(line, now, line.end, r.offset, clock24) { RainTalk.snow(r, it) })).setSummaryText(text))
                 .setCategory(Notification.CATEGORY_EVENT).setAutoCancel(true).setContentIntent(open)
                 // Old news goes away by itself.
                 .setTimeoutAfter((rain.until ?: line.end) - now).build())

@@ -208,6 +208,8 @@ class WeatherView(private val c: Context, private val scope: CoroutineScope, /**
         if (!extras) return@coroutineScope
         launch { withContext(Dispatchers.IO) { WeatherKept.air(c, r, older) }?.let { air = it } }
         launch { withContext(Dispatchers.IO) { WeatherMap.rain(c, r, older) }.let { if (it != null || older != null) rain = it } }
+        // A tap on the map there opens the big one.
+        if (older != null && RainBox.onMap(r.lat, r.lon)) launch(Dispatchers.IO) { RainPictures.warm(c) }
     }
 
     fun openMenu() {

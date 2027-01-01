@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color.TRANSPARENT
 import android.net.ConnectivityManager
-import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
@@ -64,6 +63,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -199,20 +199,29 @@ class RainView(private val c: Context, private val scope: CoroutineScope) {
         val k = kind
         loading = scope.launch {
             if (k == RainKind.WIND) return@launch blow()
-            val all = withContext(Dispatchers.IO) { runCatching { RainPictures.list(c, k, System.currentTimeMillis()) }.getOrNull() }
-            noMap = all.isNullOrEmpty()
-            if (all.isNullOrEmpty()) return@launch
-            val new = mutableListOf<RainPicture>()
             val empty = pictures.isEmpty()
             val look = at.coerceAtLeast(System.currentTimeMillis())
+            suspend fun fetch(t: Long, url: String) = withContext(Dispatchers.IO) { runCatching { RainPicture(t, RainPictures.picture(c, k, url)) }.getOrNull() }
+            var all = RainPictures.kept(k, RainPictures.FRESH)
+            if (all == null) {
+                // What was there a moment ago is shown until the new one is there.
+                val old = if (empty) launch { RainPictures.kept(k, 900_000)?.minByOrNull { abs(it.first - look) }?.let { (t, url) -> fetch(t, url)?.let { pictures = listOf(it) } } } else null
+                all = withContext(Dispatchers.IO) { runCatching { RainPictures.list(c, k, System.currentTimeMillis()) }.getOrNull() }
+                old?.cancelAndJoin()
+            }
+            noMap = all.isNullOrEmpty() && pictures.isEmpty()
+            if (all.isNullOrEmpty()) return@launch
+            val new = mutableListOf<RainPicture>()
             val few = Semaphore(6)
             suspend fun one(t: Long, url: String) {
-                val p = few.withPermit { withContext(Dispatchers.IO) { runCatching { RainPicture(t, RainPictures.picture(c, k, url)) }.getOrNull() } } ?: return
+                val p = few.withPermit { fetch(t, url) } ?: return
                 new += p
                 if (empty) pictures = new.sortedBy { it.time }
             }
             val order = all.sortedBy { abs(it.first - look) }
-            coroutineScope { for ((t, url) in order) launch { one(t, url) } }
+            // The first one alone, then it has the whole connection to itself.
+            order.first().let { (t, url) -> one(t, url) }
+            coroutineScope { for ((t, url) in order.drop(1)) launch { one(t, url) } }
             noMap = new.isEmpty()
             if (new.isNotEmpty()) pictures = new.sortedBy { it.time }
             if (new.size == all.size) picturesAsked = System.currentTimeMillis()
@@ -232,9 +241,11 @@ class RainView(private val c: Context, private val scope: CoroutineScope) {
         picturesAsked = System.currentTimeMillis()
     }
 
-    /** On Wi-Fi the pictures are already fetched while you look at the graph. */
+    /** On Wi-Fi all pictures are already fetched while you look at the graph, otherwise only the first. */
     fun ahead() {
+        MapSetup.run(c)
         if (map || !c.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) load(600_000)
+        else scope.launch(Dispatchers.IO) { RainPictures.warm(c) }
     }
 }
 
@@ -259,6 +270,8 @@ private fun RainScreen(places: WeatherView, view: RainView, tell: (Boolean) -> U
         // Only while you look at it.
         life.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
+                // What you look at comes first: the map or the graph.
+                if (view.map) view.ahead()
                 view.ask(r, RainBox.FIVE)
                 view.ahead()
                 delay(60_000)
@@ -358,23 +371,23 @@ private fun Body(places: WeatherView, view: RainView, r: Report) {
     val soon = RainBox.of(r)?.takeIf { it.fresh(view.now) }
     val long = view.day && !view.map
     val line = remember(r, soon, long, view.now / 3_600_000) { if (long) RainBox.day(r) else soon?.line }
-    if (line == null) return Column(Modifier.fillMaxSize().padding(28.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+    // The map doesn't wait for the graph under it.
+    if (line == null && !view.map) return Column(Modifier.fillMaxSize().padding(28.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         if (view.busy || !view.failed && !long) Say("Looking up the rain…", 16f, 500, quiet = true) else {
             Say(if (long) "The next 24 hours aren't known here." else "No rain forecast. Is there internet?", 16f, 500, align = TextAlign.Center)
             if (long) WideButton("Next 2 hours") { view.day = false }
         }
     }
-    val g = RainGraphic(line, view.now, line.end, r.offset, places.clock24)
-    val at = { view.at.coerceIn(g.now, g.to) }
+    val g = line?.let { l -> RainGraphic(l, view.now, l.end, r.offset, places.clock24) { RainTalk.snow(r, it) } }
+    val at = { if (g == null) view.at.coerceAtLeast(view.now) else view.at.coerceIn(g.now, g.to) }
     val pick = { t: Long -> view.playing = false; view.at = t }
-    if (!view.map) Column(Modifier.fillMaxSize().padding(10.dp, 10.dp, 10.dp, 0.dp), Arrangement.spacedBy(10.dp)) {
+    if (!view.map && g != null && line != null) Column(Modifier.fillMaxSize().padding(10.dp), Arrangement.spacedBy(10.dp)) {
         Row(Modifier.card().padding(25.dp, 14.dp, 16.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Say(RainTalk.words(line, view.now, RainTalk.snow(r, view.now)) { clockOf(it, r.offset, places.clock24) }, 17f, 600, Modifier.weight(1f).padding(end = 12.dp), lines = 2)
             Spans(view)
         }
         Values(r, line, at(), places.clock24)
         RainGraph(g, Modifier.card().weight(1f).padding(20.dp, 18.dp, 20.dp, 20.dp), WORDS, LINES, 12.5f, true, "Rain per moment", Water.CLEAR, at, pick)
-        Credit("Rain by Buienradar".takeIf { !long && RainBox.onMap(r.lat, r.lon) } ?: "Forecast by Open-Meteo", if (!long && RainBox.onMap(r.lat, r.lon)) RainBox.CREDIT else "https://open-meteo.com/", Modifier.align(Alignment.End))
     } else Column(Modifier.fillMaxSize().padding(10.dp), Arrangement.spacedBy(10.dp)) {
         Values(r, line, at(), places.clock24)
         Box(Modifier.card().weight(1f)) {
@@ -382,8 +395,10 @@ private fun Body(places: WeatherView, view: RainView, r: Report) {
             else Radar(r, view, at)
         }
         Row(Modifier.card().padding(start = 6.dp, top = 12.dp, end = 20.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Player(view, g)
-            RainGraph(g, Modifier.weight(1f).height(104.dp), WORDS, LINES, 11.5f, false, "Rain per moment", Water.CLEAR, at, pick)
+            if (g == null) Spacer(Modifier.height(104.dp)) else {
+                Player(view, g)
+                RainGraph(g, Modifier.weight(1f).height(104.dp), WORDS, LINES, 11.5f, false, "Rain per moment", Water.CLEAR, at, pick)
+            }
         }
     }
 }
@@ -402,7 +417,7 @@ private fun Spans(view: RainView) = Row(Modifier.clip(CircleShape).background(Co
 
 /** The time, the rain, the temperature and the wind at that time. */
 @Composable
-private fun Values(r: Report, line: RainLine, at: Long, clock24: Boolean) = Row(Modifier.card().padding(8.dp, 13.dp)) {
+private fun Values(r: Report, line: RainLine?, at: Long, clock24: Boolean) = Row(Modifier.card().padding(8.dp, 13.dp)) {
     val h = RainTalk.hour(r, at)
     val one: @Composable RowScope.(String, Color, String, Float, Boolean) -> Unit = { mark, colour, text, turn, filled ->
         Column(Modifier.weight(1f).semantics(true) { }, Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
@@ -411,7 +426,7 @@ private fun Values(r: Report, line: RainLine, at: Long, clock24: Boolean) = Row(
         }
     }
     one(CLOCK, Color.White, clockOf(at, r.offset, clock24), 0f, false)
-    one(Marks.DROP, Color(0xFFA6E6FF), "${WeatherTalk.millimetres(line.at(at).let { if (it < .05) 0.0 else it })} mm/h", 0f, true)
+    one(Marks.DROP, Color(0xFFA6E6FF), line?.let { l -> "${WeatherTalk.millimetres(l.at(at).let { if (it < .05) 0.0 else it })} mm/h" } ?: "–", 0f, true)
     one(Marks.WARMTH, SUN, h?.let { "${it.degrees} °C" } ?: "–", 0f, false)
     // It points to where the wind goes.
     one("M12 3l6.500 17l-6.500-4l-6.500 4z", Color.White, h?.wind?.let { "$it km/h" } ?: "–", (h?.from ?: 0) + 180f, true)
@@ -443,7 +458,7 @@ private fun BoxScope.Radar(r: Report, view: RainView, at: () -> Long) {
         else -> emptyList()
     }
     if (view.kind == RainKind.WIND) Row(
-        Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 38.dp).clip(CircleShape).background(ON_MAP).padding(11.dp, 6.dp).clearAndSetSemantics { },
+        Modifier.align(Alignment.BottomStart).padding(10.dp).clip(CircleShape).background(ON_MAP).padding(11.dp, 6.dp).clearAndSetSemantics { },
         Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
     ) {
         Say("0", 11f, 500)
@@ -451,17 +466,13 @@ private fun BoxScope.Radar(r: Report, view: RainView, at: () -> Long) {
         Say("110 km/h", 11f, 500)
     }
     if (marks.isNotEmpty()) Row(
-        Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 38.dp).clip(CircleShape).background(ON_MAP).padding(11.dp, 6.dp).clearAndSetSemantics { },
+        Modifier.align(Alignment.BottomStart).padding(10.dp).clip(CircleShape).background(ON_MAP).padding(11.dp, 6.dp).clearAndSetSemantics { },
         Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
         for ((name, colour) in marks) Row(Modifier, Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
             Box(Modifier.size(11.dp).clip(CircleShape).background(Color(colour).copy(alpha = 1f)).border(1.dp, Color(0x99FFFFFF), CircleShape))
             Say(name, 11f, 500, lines = 1)
         }
-    }
-    Row(Modifier.align(Alignment.BottomCenter).padding(8.dp).clip(CircleShape).background(ON_MAP).padding(horizontal = 6.dp)) {
-        if (view.kind == RainKind.WIND) Credit("Open-Meteo", "https://open-meteo.com/", Modifier, true) else Credit("Buienradar", RainBox.CREDIT, Modifier, true)
-        Credit("OpenFreeMap © OpenMapTiles, OpenStreetMap", "https://www.openstreetmap.org/copyright", Modifier, true)
     }
 }
 
@@ -479,17 +490,6 @@ private fun Player(view: RainView, g: RainGraphic) {
         }
     }
     Press(if (view.playing) PAUSE else PLAY, if (view.playing) "Pause" else "Play") { view.playing = !view.playing }
-}
-
-@Composable
-private fun Credit(text: String, link: String, modifier: Modifier, onMap: Boolean = false) {
-    val c = LocalContext.current
-    Say(
-        text, if (onMap) 9.5f else 11.5f, 500,
-        modifier.clickable(role = Role.Button) { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } }
-            .then(if (onMap) Modifier.padding(6.dp, 4.dp) else Modifier.padding(16.dp, 0.dp, 16.dp, 8.dp)),
-        quiet = true, lines = 1,
-    )
 }
 
 /** Behind the bell: when it tells you about rain. */

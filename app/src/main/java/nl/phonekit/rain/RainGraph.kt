@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -18,6 +17,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -38,13 +38,15 @@ class Water(val top: Color, val bottom: Color, val edge: Color) {
     companion object {
         /** On a dark or light background. */
         val DEEP = Water(Color(0xF25C93FF), Color(0xCC2F66D6), Color(0xFF5C93FF))
-        /** On the blue of the weather screen, the same as in its card with the rain per hour. */
-        val CLEAR = Water(Color(0xE67FD4EA), Color(0x598CC4EC), Color(0xFF9DEBF5))
+        /** On the blue of the weather screen: a lot deeper than that blue, without a line along the top. */
+        val CLEAR = Water(Color(0xFF1440C4), Color(0xE62C6BEE), Color.Transparent)
+        /** Snow is white. */
+        val SNOW = Water(Color(0xFAFFFFFF), Color(0xCCD3E8FF), Color.Transparent)
     }
 }
 
-/** What a graph of the rain shows: from [now] to [to], and the line to draw. */
-class RainGraphic(val line: RainLine, val now: Long, val to: Long, val offset: ZoneOffset, val clock24: Boolean)
+/** What a graph of the rain shows: from [now] to [to], the line to draw, and when it is [snow]. */
+class RainGraphic(val line: RainLine, val now: Long, val to: Long, val offset: ZoneOffset, val clock24: Boolean, val snow: (Long) -> Boolean = { false })
 
 /** The letters in a graph. */
 class GraphInk(c: Context, val words: Color, val lines: Color) {
@@ -90,13 +92,28 @@ fun DrawScope.rainGraph(g: RainGraphic, ink: GraphInk, text: Float, grown: Float
             shape.cubicTo(mid, a.y, mid, b.y, b.x, b.y)
         }
         val water = Path().apply { addPath(shape); lineTo(wide, size.height); lineTo(0f, size.height); close() }
-        drawPath(water, Brush.verticalGradient(listOf(colours.top, colours.bottom), size.height - high * .72f, size.height))
-        drawPath(shape, colours.edge, style = Stroke(1.6f * density, cap = StrokeCap.Round))
+        // Rain and snow each have their own piece. It can change with every hour.
+        var from = g.now
+        while (from < g.to) {
+            val snow = g.snow(from)
+            var end = from
+            while (end < g.to && g.snow(end) == snow) end += 300_000
+            end = end.coerceAtMost(g.to)
+            val look = if (snow) Water.SNOW else colours
+            clipRect(x(from) - if (from == g.now) 2 * density else 0f, 0f, x(end) + if (end == g.to) 2 * density else 0f, size.height) {
+                drawPath(water, Brush.verticalGradient(listOf(look.top, look.bottom), size.height - high * .72f, size.height))
+                drawPath(shape, look.edge, style = Stroke(2.2f * density, cap = StrokeCap.Round))
+            }
+            from = end
+        }
     }
     drawLine(ink.lines, Offset(0f, size.height - density / 2), Offset(wide, size.height - density / 2), density)
-    if (levels) for (l in Pour.entries) {
+    if (levels) {
+        // White words, also over white snow.
+        if (colours === Water.CLEAR) p.setShadowLayer(3 * density, 0f, 0f, 0xB3103060.toInt())
         p.textAlign = Paint.Align.RIGHT
-        on.drawText(l.label, wide - 2 * density, size.height - height(l.from) * high - 4 * density, p)
+        for (l in Pour.entries) on.drawText(l.label, wide - 2 * density, size.height - height(l.from) * high - 4 * density, p)
+        p.clearShadowLayer()
     }
 
     // The times at the top: every half hour, or every four hours for a whole day.
@@ -121,6 +138,7 @@ fun DrawScope.rainGraph(g: RainGraphic, ink: GraphInk, text: Float, grown: Float
 
     if (at != null) {
         val here = x(at).coerceIn(density, wide - density)
+        drawLine(MARK.copy(alpha = .55f), Offset(here, text * 1.35f), Offset(here, size.height), 4.2f * density)
         drawLine(Color.White, Offset(here, text * 1.35f), Offset(here, size.height), 2.2f * density)
         val dot = Offset(here, y(g.line.at(at)))
         drawCircle(Color.White, 5.5f * density, dot)
