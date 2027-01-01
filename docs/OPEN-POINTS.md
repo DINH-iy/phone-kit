@@ -19,7 +19,7 @@ On the Pixel since 1 January 2027, 16:52 (tried on the test phone, not yet by ha
 
 - [x] **Google Discover in the page editor**: a card before the first page with a switch, like on the S22.
 - [x] **Dots**: two stripes for Google Discover and a little house for the main page.
-- [x] **Google Discover slides along with your finger**, through the small app "Discover helper". **Device care** may now read the temperature of the CPU.
+- [x] **Device care** may now read the temperature of the CPU.
 
 On the Pixel since 1 January 2027, 16:36 (tried on the test phone, not yet by hand on the Pixel):
 
@@ -161,6 +161,7 @@ Nothing at the moment.
 
 These can't be solved, only made less visible.
 
+- **Google Discover that slides along with your finger.** Since December 2026 the Google app refuses this for every home screen that isn't Google's or the maker's own. So the swipe opens the Google app. It works with an older Google app and our small "Discover helper".
 - **Separate app sound right after a restart without Wi-Fi.** It can only start on a Wi-Fi network where you allowed Wireless debugging. Once it runs, it goes on without Wi-Fi too. It stops when USB debugging goes off.
 - **Two ordinary Bluetooth speakers at the same time.** Only with newer LE Audio devices, and then both play the same.
 - **Swiping to the next page in Firefox.** Android lets an app go back in another app, but not forward. An add-on inside Firefox can do both.
