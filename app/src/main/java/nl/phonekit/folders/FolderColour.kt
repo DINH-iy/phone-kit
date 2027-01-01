@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
 import nl.phonekit.FolderStore.madeColours
@@ -104,16 +105,16 @@ fun FolderColours(state: HomeState, f: Folder, colour: Int, preview: () -> Int, 
                 // A folder that can hardly be seen would look as if nothing happened.
                 ColourButton("Theme shade ${i + 1}", s, colour looksLike s, 26.dp, 3.dp) { set(s.opacity(max(colour.opaque, 30))) }
             }
-            Box(
-                Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = more).semantics { contentDescription = "More colours" },
-                Alignment.Center,
-            ) {
-                Box(Modifier.size(28.dp).rotate(-90f).clip(CircleShape).background(rainbow).border(2.5.dp, Color(kit.text), CircleShape))
-            }
+            MoreColours(28.dp, 2.5.dp, more)
             SmallButton("Close colours", "M6 6l12 12M18 6L6 18", close)
         }
     }
 }
+
+@Composable
+fun MoreColours(size: Dp, ring: Dp, press: () -> Unit) = Box(
+    Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = press).semantics { contentDescription = "More colours" }, Alignment.Center,
+) { Box(Modifier.size(size).rotate(-90f).clip(CircleShape).background(rainbow).border(ring, Color(LocalKit.current.text), CircleShape)) }
 
 private val rainbow = Brush.sweepGradient(
     listOf(0xFFE2574C, 0xFFE0A83C, 0xFF6DB35A, 0xFF3DA7B5, 0xFF4A72CF, 0xFFA55BC2, 0xFFE2574C).map { Color(it) }
@@ -180,7 +181,7 @@ fun Context.keepColour(colour: Int) {
 }
 
 /** Seven buttons next to each other. */
-private val SEVEN = 336.dp
+val SEVEN = 336.dp
 private const val RECENT = 6
 private fun hex(colour: Int) = "#%06X".format(colour and 0xFFFFFF)
 

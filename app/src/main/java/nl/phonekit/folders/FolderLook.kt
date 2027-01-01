@@ -14,6 +14,8 @@ data class FolderLook(
     val grid: Int = 3,
     /** Null is grey. */
     val shade: Shade? = null,
+    /** Any other colour, without opacity. It goes before [shade]. */
+    val own: Int? = null,
     /** In percent. Null until you change it, because dark and light don't start with the same. */
     val opacity: Int? = null,
     /** The corners, in percent of the width. */
@@ -22,7 +24,7 @@ data class FolderLook(
     fun opacity(kit: Kit) = opacity ?: if (kit.dark) 55 else 50
 
     /** The colour of every folder that has no colour of its own. */
-    fun colour(c: Context, kit: Kit) = (shade?.color(c, kit, light = true) ?: grey(kit)).opacity(opacity(kit))
+    fun colour(c: Context, kit: Kit) = (own ?: shade?.color(c, kit, light = true) ?: grey(kit)).opacity(opacity(kit))
 
     /** The small icons in a folder of [size] pixels wide. Slow: call it away from the main thread. */
     fun draw(c: Context, inside: List<App>, size: Int, kit: Kit): Bitmap? {
@@ -65,6 +67,7 @@ object FolderStore {
         FolderLook(
             grid = getInt("grid", d.grid),
             shade = Shade.entries.find { it != Shade.AUTO && it.name == getString("shade", null) },
+            own = if (contains("own")) getInt("own", 0) else null,
             opacity = if (contains("opacity")) getInt("opacity", 0) else null,
             round = getInt("round", d.round),
         )
@@ -74,6 +77,7 @@ object FolderStore {
         val before = load(c)
         look(c).value = l
         prefs(c).edit().putInt("grid", l.grid).putString("shade", l.shade?.name).putInt("round", l.round)
+            .apply { if (l.own != null) putInt("own", l.own) else remove("own") }
             .apply { if (l.opacity != null) putInt("opacity", l.opacity) }
             .apply()
         if (l.grid != before.grid) HomeState.changed()

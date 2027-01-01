@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 22:24
+Last updated: 1 January 2027, 22:30
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -14,6 +14,10 @@ Last updated: 1 January 2027, 22:24
 
 
 ## 2. Ready
+
+On the Pixel since 1 January 2027, 22:30 (tried on the test phone, not yet by hand on the Pixel):
+
+- [x] **Folders: any colour you like.** The round button with all colours on the Folders page.
 
 On the Pixel since 1 January 2027, 22:24 (tried on the test phone, not yet by hand on the Pixel):
 

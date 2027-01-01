@@ -1,5 +1,6 @@
 package nl.phonekit
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -9,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +33,12 @@ fun FolderScreen(back: () -> Unit) {
     val kit = LocalKit.current
     val look = FolderStore.load(context)
     val set = { l: FolderLook -> FolderStore.save(context, l) }
+    var more by rememberSaveable { mutableStateOf(false) }
+    // What you chose here is among the recent colours the next time.
+    DisposableEffect(Unit) {
+        val first = look.own
+        onDispose { FolderStore.load(context).own?.takeIf { it != first }?.let(context::keepColour) }
+    }
 
     Column(Modifier.page().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Title("Folders", back)
@@ -47,12 +55,23 @@ fun FolderScreen(back: () -> Unit) {
             }
             Card(inside = PaddingValues(16.dp, 8.dp)) {
                 Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.SpaceBetween) {
-                    ColourButton("Grey", FolderLook.grey(kit), look.shade == null) { set(look.copy(shade = null)) }
+                    ColourButton("Grey", FolderLook.grey(kit), look.own == null && look.shade == null) { set(look.copy(shade = null, own = null)) }
                     (Shade.entries - Shade.THEME - Shade.AUTO).forEach { s ->
-                        ColourButton(s.label, s.color(context, kit, light = true), look.shade == s) { set(look.copy(shade = s)) }
+                        ColourButton(s.label, s.color(context, kit, light = true), look.own == null && look.shade == s) { set(look.copy(shade = s, own = null)) }
                     }
+                    MoreColours(32.dp, if (look.own != null) 4.dp else 1.dp) { more = !more }
                 }
                 ForAll()
+            }
+            AnimatedVisibility(more) {
+                Card(inside = PaddingValues(0.dp, 16.dp)) {
+                    Column(Modifier.align(Alignment.CenterHorizontally).width(SEVEN), Arrangement.spacedBy(8.dp)) {
+                        val now = remember(kit) { derivedStateOf { FolderStore.load(context).colour(context, kit).opacity(100) } }
+                        val pick = { new: Int -> FolderStore.save(context, FolderStore.load(context).copy(own = new.opacity(100))) }
+                        ColourChoice(now, pick)
+                        RecentColours(now, pick)
+                    }
+                }
             }
             Card {
                 SliderRow("Opacity", look.opacity(kit), 0..100) { set(look.copy(opacity = it)) }
