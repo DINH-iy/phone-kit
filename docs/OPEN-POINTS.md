@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 1:46
+Last updated: 1 January 2027, 2:57
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -13,6 +13,15 @@ Nothing at the moment.
 
 ## 2. Ready
 
+On the Pixel since 1 January 2027, 2:57:
+
+- [x] **Weather: swipe left and right** to the next or previous day, on the same screen. The Back button goes back to today. Over the card with the hours, your finger first scrolls through the hours.
+- [x] **Weather: 26 funny people** with the real Wojak faces. Who you see depends on the season, the weather, the time and special days like New Year, King's Day, Halloween and Christmas.
+- [x] **Weather widget: dark see-through background**, so it is easier to read.
+- [x] **Picture widget: always the whole picture.** Tap it to see it big, with Blur, Change and Remove under it, in the look of Google's own buttons. Double tap or two fingers zoom in. Tap next to it to close it. A blurred picture says "SPOILER" on the home screen.
+- [x] **Names under the icons all have the same size.**
+- [x] **Separate app sound: one switch**, "Start after a restart". No more steps and no code to type. You need your own Wi-Fi once to switch it on, and after a restart. Playing works without Wi-Fi.
+
 On the Pixel since 1 January 2027, 1:45:
 
 - [x] **New name**: Fuck Google Restrictions.
@@ -21,7 +30,7 @@ On the Pixel since 1 January 2027, 1:45:
 
 On the Pixel since 1 January 2027, 1:33:
 
-- [x] **Separate app sound without the PC.** Set it up once: Fuck Google Restrictions, Separate app sound, and follow the 4 steps on that page. After that it starts by itself after every restart, as soon as the phone is on your own Wi-Fi.
+- [x] **Separate app sound without the PC.** Set it up once: Fuck Google Restrictions, Separate app sound, and follow the 4 steps on that page. After that it starts by itself after every restart, as soon as the phone is on your own Wi-Fi. (Easier now, see above.)
 
 On the Pixel since 31 December 2026, 23:51:
 
@@ -76,7 +85,7 @@ These were only tested on the test phone on the computer.
 
 - [ ] **The calendar with your Google and Outlook accounts.** It was only tested with pretend calendars.
 - [ ] **Reminders**: they come from Google Calendar or Outlook, as before. Fuck Google Restrictions can give them too, that switch is off. With both on, you get them twice.
-- [ ] **Setting up Separate app sound on the phone**, and whether it starts by itself after a restart.
+- [ ] **Separate app sound after a restart**: switch on "Start after a restart" once, restart the phone, and see if it starts by itself.
 - [ ] **Separate app sound with your own Bluetooth speaker.** This is the most important one: it was only tested with a pretend speaker, and a real Pixel can handle sound differently.
 - [ ] **The new animations**: smooth, and not too slow or too much?
 - [ ] **The weather screen**: is everything readable and smooth, and does it open quickly?
