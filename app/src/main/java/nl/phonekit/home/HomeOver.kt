@@ -54,8 +54,10 @@ fun HoldMenu(hand: HomeHand, places: Places) {
     // Wider for large text, so everything stays on one line.
     val wide = (WIDTH * density.fontScale).coerceIn(WIDTH, places.width - 24.dp)
     val height = ROW * menu.rows.size + 16.dp
-    val below = near.bottom + 28.dp + height < places.height - 60.dp
-    val top = if (below) near.bottom + 28.dp else (near.top - 12.dp - height).coerceAtLeast(56.dp)
+    // Under an icon is its name, mostly on one or two lines.
+    val under = near.bottom + if (near.bottom - near.top < 70.dp) 45.dp else 28.dp
+    val below = under + height < places.height - 60.dp
+    val top = if (below) under else (near.top - 12.dp - height).coerceAtLeast(56.dp)
     val left = ((near.left + near.right) / 2 - wide / 2).coerceIn(12.dp, places.width - wide - 12.dp)
     val grow = remember(menu) { Animatable(0f) }
     LaunchedEffect(menu) { grow.animateTo(1f, tween(140)) }
