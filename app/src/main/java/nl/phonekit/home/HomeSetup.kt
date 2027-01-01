@@ -62,7 +62,7 @@ private const val HOUSE = "M4 11l8-7 8 7v7.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM9.5 
 
 /** Asks to become the home app. */
 @Composable
-private fun askForHome(): () -> Unit {
+fun askForHome(): () -> Unit {
     val c = LocalContext.current
     val asked = remember { longArrayOf(0) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
