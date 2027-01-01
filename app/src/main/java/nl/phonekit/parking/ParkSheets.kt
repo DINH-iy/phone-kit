@@ -58,6 +58,16 @@ private val STAYS = listOf(30, 60, 90, 120, 150, 180, 240, 300, 360, 480, 600, 7
 
 @Composable
 fun TimeSheet(v: ParkView) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        listOf("Only prices" to true, "Arrive and leave" to false).forEachIndexed { i, (name, peek) ->
+            SegmentedButton(v.peek == peek, { v.peek(peek) }, SegmentedButtonDefaults.itemShape(i, 2), Modifier.heightIn(min = 48.dp), icon = {}) { Txt(name, 15f, 500, lines = 1) }
+        }
+    }
+    if (v.peek) {
+        DayAndTime("Prices at", v.come, v.now, v.later != null, { PickChip("Now", v.later == null) { v.arrive(null) } }, true) { t -> v.arrive(t.takeIf { it.isAfter(v.now) }) }
+        Txt("What an hour costs then.", 14f, 400, quiet = true)
+        return
+    }
     Txt("Arrive", 16f, 400)
     DayAndTime("Arrive at", v.come, v.now, v.later != null, { PickChip("Now", v.later == null) { v.arrive(null) } }) { t -> v.arrive(t.takeIf { it.isAfter(v.now) }) }
     Txt("Leave", 16f, 400, Modifier.padding(top = 4.dp))
@@ -67,9 +77,9 @@ fun TimeSheet(v: ParkView) {
     SlideLine("Park for", lasts(v.stay), STAYS.size, stay) { v.stay = STAYS[it] }
 }
 
-/** A day and a time to choose, not before [least]. With [on] they are chosen now. */
+/** A day and a time to choose, not before [least]. With [on] they are chosen now. With [both] the time comes right after the day. */
 @Composable
-fun DayAndTime(title: String, at: LocalDateTime, least: LocalDateTime, on: Boolean, first: @Composable () -> Unit = {}, set: (LocalDateTime) -> Unit) {
+fun DayAndTime(title: String, at: LocalDateTime, least: LocalDateTime, on: Boolean, first: @Composable () -> Unit = {}, both: Boolean = false, set: (LocalDateTime) -> Unit) {
     val clock24 = DateFormat.is24HourFormat(LocalContext.current)
     var pick by remember { mutableIntStateOf(0) }
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
@@ -84,7 +94,7 @@ fun DayAndTime(title: String, at: LocalDateTime, least: LocalDateTime, on: Boole
             override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis / 86_400_000 in from.toEpochDay()..from.toEpochDay() + 31
             override fun isSelectableYear(year: Int) = year in from.year..from.year + 1
         })
-        DatePickerDialog({ pick = 0 }, { TextButton({ days.selectedDateMillis?.let { set(LocalDate.ofEpochDay(it / 86_400_000).atTime(at.toLocalTime())) }; pick = 0 }) { Text("OK") } }, dismissButton = { TextButton({ pick = 0 }) { Text("Cancel") } }) { DatePicker(days) }
+        DatePickerDialog({ pick = 0 }, { TextButton({ days.selectedDateMillis?.let { set(LocalDate.ofEpochDay(it / 86_400_000).atTime(at.toLocalTime())) }; pick = if (both) 2 else 0 }) { Text(if (both) "Next" else "OK") } }, dismissButton = { TextButton({ pick = 0 }) { Text("Cancel") } }) { DatePicker(days) }
     }
     if (pick == 2) {
         val clock = rememberTimePickerState(at.hour, at.minute, clock24)

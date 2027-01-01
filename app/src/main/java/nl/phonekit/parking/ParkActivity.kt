@@ -95,11 +95,25 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
     /** When you leave, if you chose that instead of how long you stay. */
     var until by mutableStateOf<LocalDateTime?>(null)
         private set
-    private var length by mutableIntStateOf(120)
+    /** How long you stay when nothing else says so. */
+    var length by mutableIntStateOf(120)
+        private set
+    /** You only want to see what an hour costs at [come], without saying when you leave. */
+    var peek by mutableStateOf(false)
+        private set
+    /** The time to leave, for after looking at prices. */
+    private var left: LocalDateTime? = null
     /** In minutes. */
     var stay: Int
-        get() = until?.let { ChronoUnit.MINUTES.between(come, it).toInt() }?.takeIf { it > 0 } ?: length
-        set(v) { length = v; until = null }
+        get() = if (peek) 60 else until?.let { ChronoUnit.MINUTES.between(come, it).toInt() }?.takeIf { it > 0 } ?: length
+        set(v) { length = v; until = null; peek = false }
+
+    fun peek(on: Boolean) {
+        if (on == peek) return
+        if (on) left = until
+        peek = on
+        until = if (on) null else left?.takeIf { it.isAfter(come) }
+    }
 
     /** You come then, or now with null. When you leave stays the same if it can. */
     fun arrive(t: LocalDateTime?) {

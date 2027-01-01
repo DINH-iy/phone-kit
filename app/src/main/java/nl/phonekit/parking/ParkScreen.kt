@@ -172,7 +172,7 @@ private fun Top(v: ParkView, modifier: Modifier) = Column(
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
         val at = v.later
         val until = v.until?.let { (if (it.toLocalDate() == v.come.toLocalDate()) "" else day(it.toLocalDate()) + " ") + it.exact(clock24) }
-        Chip(ParkMarks.CLOCK, "${if (at == null) "Now" else (if (at.toLocalDate() == v.now.toLocalDate()) "" else day(at.toLocalDate()) + " ") + at.exact(clock24)}${if (until == null) " · " + lasts(v.stay) else " – $until"}", "When") { v.over = ParkOver.TIME }
+        Chip(ParkMarks.CLOCK, "${if (at == null) "Now" else (if (at.toLocalDate() == v.now.toLocalDate()) "" else day(at.toLocalDate()) + " ") + at.exact(clock24)}${if (v.peek) "" else if (until == null) " · " + lasts(v.stay) else " – $until"}", "When") { v.over = ParkOver.TIME }
         val car = v.car
         Chip(ParkMarks.PEOPLE, "${car.people}", "People") { v.over = ParkOver.LIMITS }
         Chip(ParkMarks.EURO, if (car.spend == 0) "Any" else (car.spend / 100.0).let { if (it % 1 == 0.0) "${it.toInt()}" else "%.2f".format(java.util.Locale.ROOT, it) }, "Money at most") { v.over = ParkOver.LIMITS }
@@ -323,7 +323,7 @@ private fun Choices(v: ParkView) {
     var open by remember(v.to, v.group) { mutableStateOf(v.group != ParkGroup.ALL) }
     if (more.isNotEmpty() && !open) ParkButton("${more.size} more", Modifier.fillMaxWidth()) { open = true }
     if (open) Block(more.size) { i, shape -> ChoiceRow(v, more[i].first, shape, not = more[i].second) }
-    Txt("Minutes are one way. Prices include the way back." + if (v.shown.any(v::about)) " ~ is an estimate." else "", 12.5f, 400, Modifier.padding(horizontal = 8.dp), quiet = true)
+    Txt((if (v.peek) "Prices are for 1 hour. " else "") + "Minutes are one way. Prices include the way back." + if (v.shown.any(v::about)) " ~ is an estimate." else "", 12.5f, 400, Modifier.padding(horizontal = 8.dp), quiet = true)
     val own = v.own
     TextButton({ if (own == null) v.over = ParkOver.OWN else v.compare(null) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Txt(if (own == null) "+ Compare another place" else "Remove ${own.name}", 15f, 500, lines = 1) }
     if (ParkBox.guessed && !v.busy) Txt("No roads found, so times are a guess.", 12f, 400, Modifier.padding(horizontal = 8.dp), quiet = true)
@@ -458,6 +458,7 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
             }
             Column(horizontalAlignment = Alignment.End) {
                 Txt(v.price(ch), 26f, 600, color = Color(v.colour(ch)))
+                if (v.peek && (ch.there ?: 0) > 0) Txt("1 hour", 13f, 400, quiet = true)
                 if (ch.total != null && ch.fuel > 0) Txt("+ ~${euro(ch.fuel)} driving", 12.5f, 400, quiet = true)
             }
             SaveTrip(v, v.trip(ch, name))
@@ -466,7 +467,7 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
             val come = ch.come ?: v.come
             Times("Leave" to come.minusMinutes(drive.toLong()), "Park" to come, "There" to there(v, ch))
         }
-        if (v.chosen != null) {
+        if (v.chosen != null && !v.peek) {
             // The car has to go at the end, so you have to be on your way before that.
             val end = v.until ?: (ch.come ?: v.come).plusMinutes(v.stay.toLong())
             val back = end.minusMinutes(ch.walk.toLong())
@@ -508,7 +509,7 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
             ParkButton("Park here", Modifier.weight(1f), !away) {
                 told {
                     val now = System.currentTimeMillis()
-                    ParkTimer.start(c, Parked(name, code, ch.zone?.id.orEmpty(), v.me?.takeIf { it.far(ch.at) < 300 } ?: ch.at, now, v.until?.let(::millis)?.takeIf { it > now } ?: (now + v.stay * 60_000L), v.car.plate))
+                    ParkTimer.start(c, Parked(name, code, ch.zone?.id.orEmpty(), v.me?.takeIf { it.far(ch.at) < 300 } ?: ch.at, now, v.until?.let(::millis)?.takeIf { it > now } ?: (now + (if (v.peek) v.length else v.stay) * 60_000L), v.car.plate))
                     v.go(null)
                 }
             }

@@ -81,11 +81,11 @@ fun DayCard(v: ParkView, chosen: ParkChoice?) {
     ParkCard {
         val today = v.now.toLocalDate()
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            for (i in 0L..6L) today.plusDays(i).takeIf { now.until == null || it.atStartOfDay().isBefore(now.until) }?.let { on -> FilterChip(on == day, { day = on }, { Txt(day(on), 14f, 500, lines = 1) }) }
+            for (on in ((0L..6L).map(today::plusDays) + first).distinct()) if (now.until == null || on.atStartOfDay().isBefore(now.until)) { FilterChip(on == day, { day = on }, { Txt(day(on), 14f, 500, lines = 1) }) }
         }
         val from = if (now.day == today) v.now else now.day.atStartOfDay()
-        // With a time to leave, later is always cheaper, so then there is no best time.
-        val says = remember(now, from, clock24) { if (now.until == null) best(now, from, clock24) else now.rates?.let { paid(it, clock24) } ?: "Until ${day(now.until.toLocalDate())} ${now.until.exact(clock24)}" }
+        // Who only looks at prices wants to know when it is paid. With a time to leave, later is always cheaper, so then there is no best time.
+        val says = remember(now, from, clock24, v.peek) { if (now.until == null && (!v.peek || now.rates == null)) best(now, from, clock24) else now.rates?.let { paid(it, clock24) } ?: now.until?.let { "Until ${day(it.toLocalDate())} ${it.exact(clock24)}" }.orEmpty() }
         val name = if (chosen == null && now.rates != null) one?.title() else null
         // The bar under the finger. Its price comes over the other words, so the chart stays where it is.
         var held by remember(now) { mutableStateOf<Int?>(null) }
@@ -95,7 +95,7 @@ fun DayCard(v: ParkView, chosen: ParkChoice?) {
                 val here = now.here.takeIf { now.day == first && !v.come.isBefore(from) }
                 val least = ParkDay.cheapest(now.all, from).firstOrNull()
                 val cents = least?.cents
-                if (now.until == null && here != null && cents != null && here > cents) Txt("Saves ${price(here - cents, least.rough || now.all.any { it.rough && it.cents == here })}", 14f, 400, quiet = true)
+                if (now.until == null && !v.peek && here != null && cents != null && here > cents) Txt("Saves ${price(here - cents, least.rough || now.all.any { it.rough && it.cents == here })}", 14f, 400, quiet = true)
             }
             held?.let { now.all.getOrNull(it)?.to(it) }?.let { (m, it) ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
