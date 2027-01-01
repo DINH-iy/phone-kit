@@ -186,9 +186,11 @@ fun PartRow(
 ) {
     val kit = LocalKit.current
     val press: () -> Unit = open ?: { if (allowed) change?.invoke(!on) else fix() }
+    // The arrow belongs to the part that you can press.
+    val arrow = allowed && change == null
     val tap = if (open != null) "open" else if (!allowed) "fix" else if (on) "switch off" else "switch on"
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(start = 8.dp, end = 16.dp),
+        Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(start = 8.dp, end = if (arrow) 8.dp else 16.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
         Row(
@@ -200,16 +202,16 @@ fun PartRow(
             Box(Modifier.size(44.dp).clip(RoundedCornerShape(16.dp)).background(Color(kit.tile)), Alignment.Center) {
                 Drawing(drawing, Color(kit.icon), 1.7f, Modifier.size(24.dp))
             }
-            Column {
+            Column(Modifier.weight(1f)) {
                 Words(name, 17, 22, 600)
                 Words(if (allowed) does else missing, 14, 19, 400, color = Color(kit.quiet))
             }
+            if (arrow) Drawing("M9.500 6l6 6l-6 6", Color(kit.quiet), 1.8f, Modifier.padding(end = 6.dp).size(22.dp))
         }
         if (!allowed) RoundButton(repair, fix, Modifier.height(48.dp).widthIn(min = 70.dp), kit.accent, kit.onAccent, 16, "$repair $name")
         else if (change != null) Box(
             Modifier.size(56.dp, 48.dp).toggleable(on, role = Role.Switch, onValueChange = change).semantics { contentDescription = name },
             Alignment.Center,
         ) { Toggle(on) }
-        else Drawing("M9.500 6l6 6l-6 6", Color(kit.quiet), 1.8f, Modifier.padding(end = 6.dp).size(22.dp))
     }
 }
