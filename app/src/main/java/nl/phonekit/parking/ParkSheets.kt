@@ -215,7 +215,7 @@ private fun OneCar(v: ParkView) {
         for (f in ParkCar.FUELS) PickChip(say(f), f == car.fuel) { v.change(car.copy(fuel = f, uses = if ((f == ParkCar.ELECTRIC) == electric) car.uses else if (f == ParkCar.ELECTRIC) 18.0 else 6.5)) }
     }
     fun uses(by: Double) = v.change(car.copy(uses = ((car.uses + by) * 10).roundToInt() / 10.0))
-    Steps(if (electric) say("kWh per 100 km") else say("Litres per 100 km"), "${car.uses}", if (car.uses > 1) ({ uses(-.5) }) else null) { uses(.5) }
+    Steps(if (electric) say("kWh per 100 km") else say("Litres per 100 km"), "%.1f".format(ParkWords.locale, car.uses), if (car.uses > 1) ({ uses(-.5) }) else null) { uses(.5) }
     SwitchLine(say("OV card"), car.card) { v.change(car.copy(card = it)) }
     if (!car.card) Txt(say("P+R is often only cheap with one."), 13.5f, 400, quiet = true)
 }
@@ -245,7 +245,7 @@ private fun mark(s: ParkFound) = when (s) {
     ParkFound.GARAGE -> "M9 19V5h4.500a4 4 0 0 1 0 8H9"
 }
 
-private fun far(metres: Double) = if (metres < 950) "${(metres / 50).roundToInt() * 50} m" else if (metres < 9500) "%.1f km".format(java.util.Locale.ROOT, metres / 1000) else "${(metres / 1000).roundToInt()} km"
+private fun far(metres: Double) = if (metres < 950) "${(metres / 50).roundToInt() * 50} m" else if (metres < 9500) "%.1f km".format(ParkWords.locale, metres / 1000) else "${(metres / 1000).roundToInt()} km"
 
 /** Finds a place while you type. */
 @Composable

@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 2 January 2027, 00:17
+Last updated: 2 January 2027, 00:38
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -15,6 +15,14 @@ Last updated: 2 January 2027, 00:17
 - [ ] **Ticket prices need renewing** on 1 June 2027 (NS) and 1 January 2028 (all). Until that is done the app shows them with a "~" by itself. How: tools/fares/make.cjs. The prices of the P+Rs themselves are in ParkRides.kt, each with its source.
 
 ## 2. Ready
+
+On the Pixel since 2 January 2027, 00:38 (tried on the test phone, not yet by hand on the Pixel):
+
+- [x] **Parking: a time slider on the map.** The button "Only prices" at the top switches it on. The arrows go a day back or ahead, and the map changes colour while you slide.
+- [x] **Parking: a lighter map.** Only the part you look at is made, with a bit around it. From far away the shapes are simpler and the parking meters are left out.
+- [x] **Parking in Dutch**, with your own translation. It follows the phone, or choose it at the car button, under "Language". The words are in app/src/main/assets/parking/nl.json, and `node tools/words/check.cjs` checks them.
+
+All of this is also in the app for the family (version 1.8).
 
 On the Pixel since 2 January 2027, 00:16 (tried on the test phone, not yet by hand on the Pixel):
 

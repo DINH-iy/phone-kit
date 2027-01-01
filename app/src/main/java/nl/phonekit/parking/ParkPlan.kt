@@ -38,9 +38,10 @@ data class ParkAsk(
 enum class ParkSort(private val word: String) { FREE("Free street"), STREET("Street"), BLUE("Blue zone"), GARAGE("Garage"), LOT("Car park"), RIDE("P+R"); val label get() = say(word) }
 
 /** What belongs together in the row of buttons above the list. */
-enum class ParkGroup(val label: String, private vararg val sorts: ParkSort) {
+enum class ParkGroup(private val word: String, private vararg val sorts: ParkSort) {
     ALL("All", *ParkSort.entries.toTypedArray()), STREET("Street", ParkSort.STREET, ParkSort.FREE, ParkSort.BLUE), GARAGE("Garage", ParkSort.GARAGE, ParkSort.LOT), RIDE("P+R", ParkSort.RIDE);
 
+    val label get() = say(word)
     fun has(c: ParkChoice) = c.sort in sorts
 }
 

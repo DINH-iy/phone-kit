@@ -182,7 +182,7 @@ private fun Top(v: ParkView, modifier: Modifier) = Column(
         Chip(ParkMarks.EURO, say("Only prices"), if (v.peek) say("On") else say("Off"), v.peek) { v.peek(!v.peek) }
         val car = v.car
         Chip(ParkMarks.PEOPLE, "${car.people}", say("People")) { v.over = ParkOver.LIMITS }
-        Chip(ParkMarks.EURO, if (car.spend == 0) say("Any") else (car.spend / 100.0).let { if (it % 1 == 0.0) "${it.toInt()}" else "%.2f".format(java.util.Locale.ROOT, it) }, say("Money at most")) { v.over = ParkOver.LIMITS }
+        Chip(ParkMarks.EURO, if (car.spend == 0) say("Any") else (car.spend / 100.0).let { if (it % 1 == 0.0) "${it.toInt()}" else "%.2f".format(ParkWords.locale, it) }, say("Money at most")) { v.over = ParkOver.LIMITS }
         Chip(ParkMarks.WALK, say("{n} min", car.walk), say("Walk at most")) { v.over = ParkOver.LIMITS }
         Chip(ParkMarks.TRANSIT, when (car.ride) { 0 -> say("No"); Int.MAX_VALUE -> say("Any"); else -> say("{n} min", car.ride) }, say("Transit at most")) { v.over = ParkOver.LIMITS }
         Chip(SEAT, say(ParkCar.EASE[car.ease].first), say("What counts more")) { v.over = ParkOver.LIMITS }
