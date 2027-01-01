@@ -5,8 +5,8 @@ import java.time.LocalDate
 import java.util.Base64
 import kotlin.math.roundToInt
 
-/** What a ticket costs for one person, one way, in cents. Only when it is [sure] it is the real price. [by] is what you take, and [to] is where you get out. */
-class ParkFare(val cents: Int, val sure: Boolean, val by: String, val to: String = "")
+/** What a ticket costs for one person, one way, in cents. Only when it is [sure] it is the real price. [by] is what you take, and [to] is where you get out. A [deal] is one price for everybody, there and back. */
+class ParkFare(val cents: Int, val sure: Boolean, val by: String, val to: String = "", val deal: Boolean = false)
 
 /** An amount, with a "~" when it is [rough]: then it is an estimate. */
 fun price(cents: Int?, rough: Boolean): String = if (cents == null) "?" else if (!rough) euro(cents) else if (cents == 0) "Free?" else "~" + euro(cents)
@@ -26,6 +26,8 @@ object ParkFares {
     /** As far as you walk from a stop. In metres in a straight line. */
     private const val NEAR = 900
     private const val NEAR_TRAIN = 1200
+    /** Further than this from all stops, another bus doesn't help either. */
+    private const val REACH = 2500
 
     fun read(from: InputStream) {
         val all = from.bufferedReader().readLines().iterator()
@@ -58,6 +60,12 @@ object ParkFares {
         if (r.by == RideBy.TRAIN) train(at, to, day)?.let { return it }
         return ParkFare(ParkRides.ticket(r.by, at.far(to) / 1000), false, r.by.label.replaceFirstChar { it.uppercase() })
     }
+
+    /** Its metro, tram or bus gets near [to]. True when we don't have its stops. */
+    fun near(r: ParkRide, to: ParkSpot) = cities[r.name]?.stops?.any { it.at.far(to) < REACH } ?: true
+
+    /** Both are at the same station. */
+    fun same(a: ParkSpot, b: ParkSpot) = trains?.stations.orEmpty().let { all -> all.isNotEmpty() && all.minBy { it.at.far(a) } === all.minBy { it.at.far(b) } }
 
     private fun train(from: ParkSpot, to: ParkSpot, day: LocalDate): ParkFare? {
         val t = trains ?: return null
