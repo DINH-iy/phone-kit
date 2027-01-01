@@ -149,7 +149,7 @@ class RainView(private val c: Context, private val scope: CoroutineScope) {
     /** The next day instead of the next two hours. */
     var day by mutableStateOf(false)
     /** The time you look at, and now. */
-    var at by mutableLongStateOf(0L)
+    var at by mutableLongStateOf(System.currentTimeMillis())
     var now by mutableLongStateOf(System.currentTimeMillis())
     var playing by mutableStateOf(false)
     var settings by mutableStateOf(false)
@@ -173,8 +173,37 @@ class RainView(private val c: Context, private val scope: CoroutineScope) {
             least?.join()
         } finally {
             now = System.currentTimeMillis()
-            if (at < now) at = now
+            if (at < now && !past) at = now
             busy = false
+        }
+    }
+
+    /** Outside the Netherlands and Belgium it is the map of the world. That has no snow and clouds of its own. */
+    var world by mutableStateOf(false)
+        private set
+    private var area: MapArea? = null
+    private var spot: Pair<Double, Double>? = null
+
+    /** On the map of the world the radar only goes back in time. */
+    val past get() = world && map && kind == RainKind.RAIN
+    /** The moments of that radar, see [RainPictures.radar]. */
+    var radar by mutableStateOf<List<Pair<Long, String>>>(emptyList())
+        private set
+
+    /** Has to be known before anything is loaded. */
+    fun goTo(r: Report) {
+        val home = RainBox.onMap(r.lat, r.lon)
+        val there = if (home) null else r.lat to r.lon
+        if (area != null && there == spot) return
+        val before = area
+        spot = there
+        world = !home
+        area = if (home) RainBox.HOME else areaAround(r.lat, r.lon)
+        if (world && kind !in WORLDLY) kind = RainKind.RAIN
+        if (before != null) {
+            at = now
+            playing = false
+            empty()
         }
     }
 
@@ -185,20 +214,40 @@ class RainView(private val c: Context, private val scope: CoroutineScope) {
     fun show(k: RainKind) {
         if (k == kind) return
         kind = k
+        // There the radar is about the past and the wind about the coming hours.
+        if (world) {
+            playing = false
+            at = now
+        }
+        empty()
+        load(0)
+    }
+
+    private fun empty() {
         loading?.cancel()
         loading = null
         pictures = emptyList()
         wind = null
+        radar = emptyList()
         picturesAsked = 0
-        load(0)
     }
 
     /** All pictures of the map. The one for the time you look at comes first, and each can be seen as soon as it is there. */
     fun load(older: Long) {
+        val area = area ?: return
         if (loading?.isActive == true || System.currentTimeMillis() - picturesAsked in 0..<older) return
         val k = kind
         loading = scope.launch {
-            if (k == RainKind.WIND) return@launch blow()
+            if (k == RainKind.WIND) return@launch blow(area)
+            if (area !== RainBox.HOME) {
+                val all = withContext(Dispatchers.IO) { runCatching { RainPictures.radar(c) }.getOrNull() }
+                noMap = all.isNullOrEmpty() && radar.isEmpty()
+                if (!all.isNullOrEmpty()) {
+                    radar = all
+                    picturesAsked = System.currentTimeMillis()
+                }
+                return@launch
+            }
             val empty = pictures.isEmpty()
             val look = at.coerceAtLeast(System.currentTimeMillis())
             suspend fun fetch(t: Long, url: String) = withContext(Dispatchers.IO) { runCatching { RainPicture(t, RainPictures.picture(c, k, url)) }.getOrNull() }
@@ -232,8 +281,8 @@ class RainView(private val c: Context, private val scope: CoroutineScope) {
     var wind by mutableStateOf<WindField?>(null)
         private set
 
-    private suspend fun blow() {
-        val (field, colours) = withContext(Dispatchers.IO) { runCatching { WindField.ask(c).let { it to it.pictures() } }.getOrNull() } ?: (null to emptyList())
+    private suspend fun blow(area: MapArea) {
+        val (field, colours) = withContext(Dispatchers.IO) { runCatching { WindField.ask(c, area).let { it to it.pictures() } }.getOrNull() } ?: (null to emptyList())
         noMap = field == null
         if (field == null) return
         wind = field
@@ -245,8 +294,10 @@ class RainView(private val c: Context, private val scope: CoroutineScope) {
     fun ahead() {
         MapSetup.run(c)
         if (map || !c.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) load(600_000)
-        else scope.launch(Dispatchers.IO) { RainPictures.warm(c) }
+        else if (!world) scope.launch(Dispatchers.IO) { RainPictures.warm(c) }
     }
+
+    companion object { val WORLDLY = listOf(RainKind.RAIN, RainKind.WIND) }
 }
 
 /** A bit darker than what is behind it, as on the weather screen. */
@@ -267,6 +318,8 @@ private fun RainScreen(places: WeatherView, view: RainView, tell: (Boolean) -> U
     val life = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(r?.lat, r?.lon, r == null) {
         r ?: return@LaunchedEffect
+        view.goTo(r)
+        if (view.map) view.load(600_000)
         // Only while you look at it.
         life.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
@@ -372,13 +425,19 @@ private fun Body(places: WeatherView, view: RainView, r: Report) {
     val long = view.day && !view.map
     val line = remember(r, soon, long, view.now / 3_600_000) { if (long) RainBox.day(r) else soon?.line }
     // The map doesn't wait for the graph under it.
+    // Going from the map to the graph, it is about now again.
+    LaunchedEffect(view.past) { if (!view.past && view.at < view.now) view.at = view.now }
     if (line == null && !view.map) return Column(Modifier.fillMaxSize().padding(28.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         if (view.busy || !view.failed && !long) Say("Looking up the rain…", 16f, 500, quiet = true) else {
             Say(if (long) "The next 24 hours aren't known here." else "No rain forecast. Is there internet?", 16f, 500, align = TextAlign.Center)
             if (long) WideButton("Next 2 hours") { view.day = false }
         }
     }
-    val g = line?.let { l -> RainGraphic(l, view.now, l.end, r.offset, places.clock24) { RainTalk.snow(r, it) } }
+    val radar = view.radar
+    val g = line?.let { l ->
+        if (!view.past) RainGraphic(l, view.now, l.end, r.offset, places.clock24) { RainTalk.snow(r, it) }
+        else if (radar.size < 2) null else RainGraphic(l, radar.first().first, radar.last().first, r.offset, places.clock24, true) { RainTalk.snow(r, it) }
+    }
     val at = { if (g == null) view.at.coerceAtLeast(view.now) else view.at.coerceIn(g.now, g.to) }
     val pick = { t: Long -> view.playing = false; view.at = t }
     if (!view.map && g != null && line != null) Column(Modifier.fillMaxSize().padding(10.dp), Arrangement.spacedBy(10.dp)) {
@@ -391,8 +450,9 @@ private fun Body(places: WeatherView, view: RainView, r: Report) {
     } else Column(Modifier.fillMaxSize().padding(10.dp), Arrangement.spacedBy(10.dp)) {
         Values(r, line, at(), places.clock24)
         Box(Modifier.card().weight(1f)) {
-            if (!RainBox.onMap(r.lat, r.lon)) Say("The rain map is only for the Netherlands, Belgium and a bit around them.", 16f, 500, Modifier.align(Alignment.Center).padding(32.dp), align = TextAlign.Center)
-            else Radar(r, view, at)
+            // Every place far away starts with a new map.
+            val world = !RainBox.onMap(r.lat, r.lon)
+            key(world, if (world) r.lat to r.lon else null) { Radar(r, view, world, at) }
         }
         Row(Modifier.card().padding(start = 6.dp, top = 12.dp, end = 20.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             if (g == null) Spacer(Modifier.height(104.dp)) else {
@@ -433,10 +493,10 @@ private fun Values(r: Report, line: RainLine?, at: Long, clock24: Boolean) = Row
 }
 
 @Composable
-private fun BoxScope.Radar(r: Report, view: RainView, at: () -> Long) {
+private fun BoxScope.Radar(r: Report, view: RainView, world: Boolean, at: () -> Long) {
     var broken by remember { mutableStateOf(false) }
-    RainMap(r.lat, r.lon, view.pictures, at, view.wind, view.back, { broken = true }, Modifier)
-    if (view.pictures.isEmpty()) Say(
+    RainMap(r.lat, r.lon, if (world) view.radar else null, view.pictures, at, view.wind, view.back, { broken = true }, Modifier)
+    if (view.pictures.isEmpty() && view.radar.isEmpty()) Say(
         if (view.noMap) "No pictures. Is there internet?" else "Loading the map…", 14f, 600,
         Modifier.align(Alignment.Center).clip(CircleShape).background(ON_MAP).padding(14.dp, 7.dp),
     ) else if (broken) LaunchedEffect(Unit) { delay(5000); broken = false }
@@ -446,14 +506,15 @@ private fun BoxScope.Radar(r: Report, view: RainView, at: () -> Long) {
         Alignment.Center,
     ) { Drawing(AIM, Color.White, 2f, Modifier.size(24.dp)) }
     Row(Modifier.align(Alignment.TopStart).padding(10.dp).clip(CircleShape).background(ON_MAP).padding(3.dp)) {
-        for (k in RainKind.entries) Box(
+        for (k in if (world) RainView.WORLDLY else RainKind.entries) Box(
             Modifier.heightIn(min = 40.dp).clip(CircleShape).background(if (view.kind == k) Color(0x4DFFFFFF) else Color.Transparent)
                 .semantics { selected = view.kind == k }.clickable(role = Role.Tab) { view.show(k) }.padding(horizontal = 14.dp),
             Alignment.Center,
         ) { Say(k.label, 13.5f, 600, quiet = view.kind != k, lines = 1) }
     }
     val marks = when (view.kind) {
-        RainKind.RAIN -> listOf("Light" to RainPictures.PALE, "Moderate" to RainPictures.DARK, "Heavy" to RainPictures.RED)
+        RainKind.RAIN -> listOf("Light" to RainPictures.PALE, "Moderate" to RainPictures.DARK, "Heavy" to RainPictures.RED) +
+            if (world) listOf("Snow" to -1, "No radar" to 0xFF16210F.toInt()) else emptyList()
         RainKind.SNOW -> listOf("Snow" to -1, "Rain" to RainPictures.DARK)
         else -> emptyList()
     }

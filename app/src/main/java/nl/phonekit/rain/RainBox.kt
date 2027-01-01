@@ -40,6 +40,11 @@ class RainSoon(val line: RainLine, val asked: Long) {
     fun fresh(now: Long) = line.end - now > 1_800_000
 }
 
+/** A piece of the map, in degrees. */
+class MapArea(val north: Double, val south: Double, val west: Double, val east: Double) {
+    fun has(lat: Double, lon: Double) = lat in south..north && lon in west..east
+}
+
 /**
  * The rain of the next two hours. In and around the Netherlands and Belgium it is the one of Buienradar.nl, which works it
  * out from the weather radars: free for personal use, as long as its name is with it. In the rest of the world Open-Meteo
@@ -86,9 +91,10 @@ object RainBox {
         return RainLine(start, FIVE, lines.map { (n, _) -> n.toInt().let { if (it <= 0) 0.0 else 10.0.pow((it - 109) / 32.0) } })
     }
 
+    /** Also the past two hours, for under the map of the world. */
     private fun far(lat: Double, lon: Double): RainLine {
         val j = JSONObject(String(WeatherBox.get(
-            "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&minutely_15=precipitation&forecast_minutely_15=10&timeformat=unixtime"
+            "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&minutely_15=precipitation&past_minutely_15=9&forecast_minutely_15=10&timeformat=unixtime"
         ))).getJSONObject("minutely_15")
         val times = j.getJSONArray("time")
         val rain = j.getJSONArray("precipitation")
@@ -112,6 +118,8 @@ object RainBox {
     const val WEST = 0.0
     const val EAST = 10.0
     fun onMap(lat: Double, lon: Double) = lat in SOUTH..NORTH && lon in WEST..EAST
+
+    val HOME = MapArea(NORTH, SOUTH, WEST, EAST)
 
     private val DUTCH = ZoneId.of("Europe/Amsterdam")
 }

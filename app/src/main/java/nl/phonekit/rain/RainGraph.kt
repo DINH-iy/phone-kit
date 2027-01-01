@@ -45,8 +45,8 @@ class Water(val top: Color, val bottom: Color, val edge: Color) {
     }
 }
 
-/** What a graph of the rain shows: from [now] to [to], the line to draw, and when it is [snow]. */
-class RainGraphic(val line: RainLine, val now: Long, val to: Long, val offset: ZoneOffset, val clock24: Boolean, val snow: (Long) -> Boolean = { false })
+/** What a graph of the rain shows: from [now] to [to], the line to draw, and when it is [snow]. When it is about the [past], now is at the right. */
+class RainGraphic(val line: RainLine, val now: Long, val to: Long, val offset: ZoneOffset, val clock24: Boolean, val past: Boolean = false, val snow: (Long) -> Boolean = { false })
 
 /** The letters in a graph. */
 class GraphInk(c: Context, val words: Color, val lines: Color) {
@@ -121,15 +121,18 @@ fun DrawScope.rainGraph(g: RainGraphic, ink: GraphInk, text: Float, grown: Float
     val every = if (day) 4 * 3_600_000L else 1_800_000L
     val shift = g.offset.totalSeconds * 1000L
     var t = Math.floorDiv(g.now + shift, every) * every + every - shift
-    drawLine(ink.words, Offset(density, text * 1.35f), Offset(density, size.height), 1.5f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4 * density, 4 * density)))
-    p.textAlign = Paint.Align.LEFT
-    on.drawText("Now", 0f, text, p)
-    val free = p.measureText("Now") + text * .6f
+    val edge = if (g.past) wide - density else density
+    drawLine(ink.words, Offset(edge, text * 1.35f), Offset(edge, size.height), 1.5f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4 * density, 4 * density)))
+    p.textAlign = if (g.past) Paint.Align.RIGHT else Paint.Align.LEFT
+    on.drawText("Now", if (g.past) wide else 0f, text, p)
+    val now = p.measureText("Now") + text * .6f
+    val free = if (g.past) 0f else now
+    val last = if (g.past) wide - now else wide
     p.textAlign = Paint.Align.CENTER
     while (t < g.to) {
         val word = clockOf(t, g.offset, g.clock24)
         val half = p.measureText(word) / 2
-        if (x(t) - half > free && x(t) + half < wide) {
+        if (x(t) - half > free && x(t) + half < last) {
             on.drawText(word, x(t), text, p)
             drawLine(ink.lines, Offset(x(t), text * 1.35f), Offset(x(t), text * 2.1f), density)
         }

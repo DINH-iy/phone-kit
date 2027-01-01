@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -11,6 +12,7 @@ import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import kotlin.math.pow
 import okhttp3.Cache
 import okhttp3.Dispatcher
 import okhttp3.Interceptor
@@ -27,6 +29,13 @@ class RainPicture(val time: Long, val picture: Bitmap)
 /** What you can see on the map. [type] is the name Buienradar has for it. The wind is not from there, see [WindField]. */
 enum class RainKind(val label: String, val type: String) {
     RAIN("Rain", "RadarMapRainWebmercatorNL"), SNOW("Snow", "RadarMapSnowWebmercatorNL"), CLOUDS("Clouds", "RadarMapCloudWebmercatorNL"), WIND("Wind", "")
+}
+
+/** The radar of the world gets our own colours on its way in. */
+private val worldly = Interceptor { chain ->
+    val answer = chain.proceed(chain.request())
+    if (!answer.isSuccessful || !answer.request.url.host.endsWith(".rainviewer.com") || "/radar/" !in answer.request.url.encodedPath) answer
+    else answer.newBuilder().body(RainPictures.worldly(answer.body!!.bytes()).toResponseBody(answer.body!!.contentType())).build()
 }
 
 /**
@@ -75,7 +84,7 @@ object RainPictures {
         .cache(Cache(File(c.cacheDir, "rain"), 60L shl 20))
         // By itself it would say which app and which phone this is.
         .addInterceptor { it.proceed(it.request().newBuilder().header("User-Agent", "Android").build()) }
-        .addInterceptor(MapPieces(c.applicationContext))
+        .addInterceptor(MapPieces(c.applicationContext)).addInterceptor(worldly)
         .addNetworkInterceptor {
             val answer = it.proceed(it.request())
             if (!it.request().url.host.endsWith("buienradar.nl") || "metadata" in it.request().url.encodedPath || answer.code >= 400) answer
@@ -128,6 +137,55 @@ object RainPictures {
             b.setPixels(p, 0, b.width, 0, y, b.width, 1)
         }
         return b
+    }
+
+    // ---- The rest of the world ----
+
+    /** The radar of the past two hours, one every 10 minutes, as addresses of pieces of map. There is no free one for the coming hours. */
+    fun radar(c: Context): List<Pair<Long, String>> {
+        val all = JSONObject(String(get(c, "https://api.rainviewer.com/public/weather-maps.json")))
+        val host = all.getString("host")
+        check(host.startsWith("https://") && host.endsWith(".rainviewer.com")) { "Another address" }
+        val past = all.getJSONObject("radar").getJSONArray("past")
+        return (0..<past.length()).map { past.getJSONObject(it) }.map { it.getLong("time") * 1000 to "$host${it.getString("path")}/512/{z}/{x}/{y}/2/1_1.png" }.sortedBy { it.first }
+    }
+
+    /** Where no radar looks is dark here. */
+    fun unseen(radar: String) = radar.substringBefore("/v2/") + "/v2/coverage/0/512/{z}/{x}/{y}/0/0_0.png"
+
+    /** A piece of that radar in our own colours. */
+    fun worldly(file: ByteArray): ByteArray {
+        val b = BitmapFactory.decodeByteArray(file, 0, file.size, BitmapFactory.Options().apply { inMutable = true }) ?: return file
+        val p = IntArray(b.width * b.height)
+        b.getPixels(p, 0, b.width, 0, 0, b.width, b.height)
+        // There are not even 200 colours in it.
+        val done = HashMap<Int, Int>()
+        for (i in p.indices) if (p[i] != 0) p[i] = done.getOrPut(p[i]) { echo(p[i]) }
+        b.setPixels(p, 0, b.width, 0, 0, b.width, b.height)
+        return ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+
+    /** From its colour to how strong the radar saw it (dBZ, from the table of RainViewer), and from that to millimetres. */
+    private fun echo(p: Int): Int {
+        val r = Color.red(p)
+        val g = Color.green(p)
+        val b = Color.blue(p)
+        fun on(x: Int, vararg steps: Pair<Int, Double>): Double {
+            val i = steps.indexOfLast { it.first <= x }.coerceIn(0, steps.size - 2)
+            val (m, n) = steps[i] to steps[i + 1]
+            return m.second + (n.second - m.second) * ((x - m.first).toDouble() / (n.first - m.first)).coerceIn(0.0, 1.0)
+        }
+        if (b == 255 && r < 216) {
+            val snow = on(255 - r, 48 to -10.0, 64 to 10.0, 96 to 15.0, 160 to 25.0, 255 to 55.0)
+            return if (snow < 3) 0 else mix(Color.argb(130, 215, 236, 255), Color.argb(250, 255, 255, 255), ((snow - 3) / 25).toFloat().coerceIn(0f, 1f))
+        }
+        val dbz = when {
+            Color.alpha(p) < 255 -> on(Color.alpha(p), 0x24 to -7.0, 0x59 to 3.0, 0x82 to 8.0, 0xB4 to 13.0, 0xC4 to 15.0)
+            r < 200 && b > g -> on(255 - g, 255 - 0xDD to 15.0, 255 - 0xBA to 18.0, 255 - 0x88 to 23.0, 255 - 0x62 to 28.0, 255 - 0x4A to 33.0)
+            r == 255 && b == 0 -> on(255 - g, 255 - 0xEE to 35.0, 255 - 0xC5 to 38.0, 255 - 0x8B to 43.0, 255 - 0x1B to 47.0)
+            else -> 50.0
+        }
+        return if (dbz < 3) 0 else colour((10.0.pow(dbz / 10) / 200).pow(.625))
     }
 
     private fun rain(c: Int) = if (Color.blue(c) < 205) HARD[Color.red(c)] else SOFT[Color.red(c)]
