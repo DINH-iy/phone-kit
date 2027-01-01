@@ -75,7 +75,10 @@ class ParkActivity : ComponentActivity() {
     }
 }
 
-enum class ParkOver { NOTHING, SEARCH, TIME, CAR, LIMITS }
+enum class ParkOver { NOTHING, SEARCH, TIME, CAR, LIMITS, PAY }
+
+/** What it takes to find the best place, in this order. */
+enum class ParkStep(val label: String) { PRICES("Prices"), DRIVE("Drive"), WALK("Walk"), DONE("") }
 
 /** What the parking screen shows. */
 class ParkView(private val c: Context, private val scope: CoroutineScope) {
@@ -111,8 +114,10 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
     val tips by derivedStateOf { asked?.let { ParkPlan.tips(shown, it) }.orEmpty() }
     var asked by mutableStateOf<ParkAsk?>(null)
         private set
-    var busy by mutableStateOf(false)
+    /** What is being worked out now. Null when there is nothing to do. */
+    var step by mutableStateOf<ParkStep?>(null)
         private set
+    val busy get() = step != null && step != ParkStep.DONE
     var chosen by mutableStateOf<ParkChoice?>(null)
     /** How far the panel is pulled up. */
     var panel by mutableStateOf(PanelAt.MIDDLE)
@@ -205,18 +210,23 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
             return
         }
         planning?.cancel()
-        if (d == null || to == null) return
+        if (d == null || to == null) { step = null; return }
         planned = d
         cost = car.fuel to car.uses
         planning = scope.launch {
-            busy = true
+            step = ParkStep.PRICES
             val ask = ParkAsk(to.at, come, stay, car.people, car.walk, car.card, me, ParkBox.perKm(c, car), later == null, car.spend, car.ride)
             asked = ask
             val all = withContext(Dispatchers.Default) { ParkPlan.start(d, ask) }
             renew(ParkPlan.finish(d, all, ask), false)
             delay(700) // Not for every tap on a plus.
-            renew(ParkBox.routes(d, all, ask) { renew(it, false) }, true)
-            busy = false
+            step = ParkStep.DRIVE
+            renew(ParkBox.routes(d, all, ask) { renew(it, false); step = ParkStep.WALK }, true)
+            if (!ParkBox.guessed) {
+                step = ParkStep.DONE
+                delay(900)
+            }
+            step = null
         }
     }
 
@@ -241,7 +251,7 @@ fun euro(cents: Int): String = if (cents == 0) "Free" else "€" + String.format
 fun long(minutes: Int) = when {
     minutes < 60 -> "$minutes min"
     minutes % 60 == 0 -> "${minutes / 60} h"
-    else -> "${minutes / 60} h ${minutes % 60}"
+    else -> "${minutes / 60} h %02d".format(Locale.ROOT, minutes % 60)
 }
 
 fun day(d: LocalDate): String = when (ChronoUnit.DAYS.between(LocalDate.now(), d)) {

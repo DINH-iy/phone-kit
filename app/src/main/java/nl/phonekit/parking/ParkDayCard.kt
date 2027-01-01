@@ -77,7 +77,7 @@ fun DayCard(v: ParkView, one: ParkChoice?) {
         Box {
             Column(Modifier.alpha(if (held == null) 1f else 0f), Arrangement.spacedBy(2.dp)) {
                 Txt(says, 17f, 600, Modifier.semantics { heading() })
-                val here = now.here.takeIf { now.day == first }
+                val here = now.here.takeIf { now.day == first && !v.come.isBefore(from) }
                 val least = ParkDay.cheapest(now.all, from).firstOrNull()?.cents
                 if (here != null && least != null && here > least) Txt("Saves ${euro(here - least)}", 14f, 400, quiet = true)
             }
@@ -90,7 +90,7 @@ fun DayCard(v: ParkView, one: ParkChoice?) {
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Bars(now, v.come, from, says, held, { held = it }) { t -> v.later = if (t.isAfter(v.now)) t else null }
+            Bars(now, v.come, from, says, held, { held = it }) { t -> v.later = t.takeIf { it.isAfter(v.now) || !it.plusMinutes(30).isAfter(v.now) } }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 for (t in if (clock24) listOf("0", "6", "12", "18", "24") else listOf("12 AM", "6 AM", "12 PM", "6 PM", "12 AM")) Txt(t, 12f, 400, quiet = true, lines = 1)
             }
@@ -136,11 +136,9 @@ private fun Bars(p: DayPrices, come: LocalDateTime, from: LocalDateTime, says: S
     val most = p.all.maxOf { it.cents ?: 0 }.coerceAtLeast(1)
     val chosen by rememberUpdatedState(choose)
     val holding by rememberUpdatedState(hold)
-    // What is over can't be chosen.
-    val least by rememberUpdatedState(p.all.indexOfFirst { it.at.plusMinutes(30).isAfter(from) }.coerceAtLeast(0))
     val touch = LocalHapticFeedback.current
     Canvas(Modifier.fillMaxWidth().height(96.dp).semantics { contentDescription = says }.pointerInput(p) {
-        fun bar(x: Float) = (x / size.width * p.all.size).toInt().coerceIn(least, p.all.lastIndex)
+        fun bar(x: Float) = (x / size.width * p.all.size).toInt().coerceIn(p.all.indices)
         awaitEachGesture {
             val down = awaitFirstDown()
             // Sideways or a short wait is for the chart. Up and down is for the list.
@@ -173,7 +171,7 @@ private fun Bars(p: DayPrices, come: LocalDateTime, from: LocalDateTime, says: S
             val high = low + (size.height - top - low) * (m.cents ?: 0) / most
             val gone = !m.at.plusMinutes(30).isAfter(from)
             val on = if (held != null) i == held else !come.isBefore(m.at) && come.isBefore(m.at.plusMinutes(30))
-            drawRoundRect(Color(hourColour(m, p.stay)).copy(alpha = if (gone) .3f else if (held != null && !on) .5f else 1f), Offset(i * wide + gap / 2, size.height - high), Size(wide - gap, high), CornerRadius(2.dp.toPx()))
+            drawRoundRect(Color(hourColour(m, p.stay)).copy(alpha = if (on) 1f else if (gone) .3f else if (held != null) .5f else 1f), Offset(i * wide + gap / 2, size.height - high), Size(wide - gap, high), CornerRadius(2.dp.toPx()))
             if (on) drawCircle(Color.White, 3.dp.toPx(), Offset((i + .5f) * wide, size.height - high - 5.dp.toPx()))
         }
     }
