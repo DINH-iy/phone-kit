@@ -22,7 +22,8 @@ On the Pixel since 1 January 2027, 18:06 (tried on the test phone, not yet by ha
   - Where are you going: the cheapest ways first. On the street, a free street outside the zones, a garage, or a P+R with public transport. With the walk, the drive, the fuel and the tickets.
   - Your car by number plate: what it uses, and if it fits in a garage.
   - Park here: remembers where the car is and warns 10 minutes before the time is over.
-  - Paying is in ParkBee or Q-Park, which say they ask no fee for parking on the street. The zone code is copied for you. Starting parking in the register (NPR) ourselves needs a contract with SHPV, a check by RDW and a certificate. The one open way we found is a text message to SMSParking, which costs €0.35 each time or €2.35 a month plus €0.16 (looked up 1 January 2027).
+  - The nearest parking meter for the zone you are in, with the way to it, and all known meters as a P on the map. There you pay with your bank card, without an account or a fee. The places are from the open data of the RDW. Utrecht gives about one point for each zone, so there it is less exact.
+  - Paying is also possible in ParkBee or Q-Park, which say they ask no fee for parking on the street. The zone code is copied for you. Starting parking in the register (NPR) ourselves needs a contract with SHPV, a check by RDW and a certificate. The one open way we found is a text message to SMSParking, which costs €0.35 each time or €2.35 a month plus €0.16 (looked up 1 January 2027).
 
 On the Pixel since 1 January 2027, 17:18 (tried on the test phone, not yet by hand on the Pixel):
 
@@ -148,6 +149,7 @@ On the Pixel since 31 December 2026, 17:00:
 
 - [ ] **Parking without a fee**: park once for a short time with ParkBee and look if you only pay the price of the street. An old page of Q-Park still mentions a fee of €0.31.
 - [ ] **Parking**: is the zone the same as on the sign?
+- [ ] **Parking**: is there really a meter where the app says so?
 These were only tested on the test phone on the computer.
 
 - [ ] **The calendar with your Google and Outlook accounts.** It was only tested with pretend calendars.

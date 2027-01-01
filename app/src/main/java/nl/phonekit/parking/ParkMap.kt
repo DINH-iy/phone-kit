@@ -88,10 +88,10 @@ private fun feature(at: ParkSpot, more: JSONObject) = JSONObject().put("type", "
 /** A label on the map: [text] is a price. */
 class ParkLabel(val at: ParkSpot, val text: String, val colour: Int, val chosen: Boolean)
 
-/** The map with what parking costs. It goes to [look] each time [back] changes, or to where all [labels] can be seen. */
+/** The map with what parking costs and where the meters are, with [meter] bigger. It goes to [look] each time [back] changes, or to where all [labels] can be seen. */
 @Composable
 fun ParkMap(
-    d: ParkData?, come: LocalDateTime, me: ParkSpot?, to: ParkSpot?, look: ParkSpot, back: Int, labels: List<ParkLabel>, zone: String?, tap: (ParkSpot) -> Unit, modifier: Modifier,
+    d: ParkData?, come: LocalDateTime, me: ParkSpot?, to: ParkSpot?, look: ParkSpot, back: Int, labels: List<ParkLabel>, zone: String?, meter: ParkSpot?, tap: (ParkSpot) -> Unit, modifier: Modifier,
 ) {
     val c = LocalContext.current
     val dp = c.resources.displayMetrics.density
@@ -116,6 +116,8 @@ fun ParkMap(
             m.setStyle(Style.Builder().fromJson(c.assets.open("parkmap.json").use { String(it.readBytes()) })) {
                 it.addImage("pin", flag(dp))
                 it.addImage("shield", mapShield(dp))
+                it.addImage("meter", sign(dp, 15f))
+                it.addImage("nearest", sign(dp, 26f))
                 style = it
             }
         }
@@ -126,6 +128,15 @@ fun ParkMap(
         val all = withContext(Dispatchers.Default) { zonesAt(d, come, zone) }
         s.getSourceAs<GeoJsonSource>("zones")?.setGeoJson(all)
     }
+    LaunchedEffect(style, d) {
+        val s = style ?: return@LaunchedEffect
+        if (d == null) return@LaunchedEffect
+        val all = withContext(Dispatchers.Default) {
+            d.meters.joinToString(",", """{"type":"FeatureCollection","features":[""", "]}") { """{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[${it.at.lon},${it.at.lat}]}}""" }
+        }
+        s.getSourceAs<GeoJsonSource>("meters")?.setGeoJson(all)
+    }
+    LaunchedEffect(style, meter) { style?.getSourceAs<GeoJsonSource>("meter")?.setGeoJson(point(meter)) }
     LaunchedEffect(style, me) { style?.getSourceAs<GeoJsonSource>("me")?.setGeoJson(point(me)) }
     LaunchedEffect(style, to) { style?.getSourceAs<GeoJsonSource>("here")?.setGeoJson(point(to)) }
     LaunchedEffect(style, labels) {
@@ -169,6 +180,15 @@ private fun label(l: ParkLabel, dp: Float): Bitmap {
         if (l.chosen) on.drawPath(shape, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 2f })
         on.drawText(l.text, x, tall / 2 + 2 - (paint.ascent() + paint.descent()) / 2, paint.apply { color = Color.parseColor("#14181E") })
     }
+}
+
+/** A parking meter: a white P on blue. */
+private fun sign(dp: Float, size: Float): Bitmap = Bitmap.createBitmap((size * dp).toInt(), (size * dp).toInt(), Bitmap.Config.ARGB_8888).also { b ->
+    val on = Canvas(b).apply { scale(dp, dp) }
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size * .68f; isFakeBoldText = true; textAlign = Paint.Align.CENTER }
+    on.drawRoundRect(0f, 0f, size, size, size * .25f, size * .25f, paint.apply { color = Color.WHITE })
+    on.drawRoundRect(size * .07f, size * .07f, size * .93f, size * .93f, size * .19f, size * .19f, paint.apply { color = Color.parseColor("#2F6FE4") })
+    on.drawText("P", size / 2, size / 2 - (paint.ascent() + paint.descent()) / 2, paint.apply { color = Color.WHITE })
 }
 
 /** Where you want to go. */

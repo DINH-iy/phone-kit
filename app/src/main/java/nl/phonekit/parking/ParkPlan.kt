@@ -60,6 +60,12 @@ object ParkPlan {
         return best.first to if (day != null && day.cents < cost.cents) day else cost
     }
 
+    /** The nearest meter for [z]: what you pay at another one is not for here. Further than a quarter of an hour is no help. */
+    fun meter(d: ParkData, z: ParkZone, at: ParkSpot): ParkMeter? {
+        val codes = z.codes.toHashSet()
+        return d.meters.filter { it.manager == z.manager && it.code in codes }.minByOrNull { it.at.far(at) }?.takeIf { it.at.far(at) < STRIDE * 15 }
+    }
+
     /** Where the edge of [z] is the nearest, and then a bit inside. */
     private fun nearest(z: ParkZone, to: ParkSpot): ParkSpot {
         if (z.has(to.lat, to.lon)) return to

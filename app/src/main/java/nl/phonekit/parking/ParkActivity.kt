@@ -42,6 +42,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -221,8 +222,15 @@ private fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> 
             }
             val here = v.spot ?: v.me.takeIf { v.to == null }
             val zone = v.chosen?.zone ?: remember(here, d, v.come, v.stay) { here?.let(v::at)?.zone }
+            val parked = ParkTimer.now
+            // The meter for what is shown below: a place that was chosen, or else the car.
+            val meter = remember(d, zone, here, v.chosen, parked) {
+                if (d == null) return@remember null
+                val (z, at) = if (parked != null && v.chosen == null && v.spot == null) d.zones.find { it.id == parked.zone } to parked.at else zone to (v.chosen?.at ?: here)
+                if (z?.kind == ParkKind.STREET && at != null) ParkPlan.meter(d, z, at) else null
+            }
             Box(Modifier.fillMaxWidth().weight(.85f)) {
-                ParkMap(d, v.come, v.me, v.to?.at, look, v.back, if (v.to == null) emptyList() else labels, zone?.id, { p ->
+                ParkMap(d, v.come, v.me, v.to?.at, look, v.back, if (v.to == null) emptyList() else labels, zone?.id, meter?.at, { p ->
                     // A tap on a price is for that one.
                     val near = v.choices.filter { it.total != null }.minByOrNull { it.at.far(p) }?.takeIf { it.at.far(p) < 45 }
                     v.chosen = near
@@ -404,6 +412,7 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
                 Press(COPY, "Copy the zone code") { copy(c, codes[0]) }
             } else Say(if (codes.isEmpty()) "The zone code is on the sign on the street." else "The zone code is different for each street here. Look at the sign.", 14.5f, 500)
         }
+        if (ch.sort == ParkSort.STREET) ch.zone?.let { MeterRow(it, ch.at) }
         if (cost != null && cost.longest in 1..<v.stay) Warning("You may park here for ${long(cost.longest)} at most.")
         if (cost?.unsure == true) Warning("It is ${holidayAt(v)}. This place doesn't say if that has other prices.")
         if (ch.old(v.come.toLocalDate().number())) Warning("This price is from ${cost!!.since / 10_000}. It is probably higher now.")
@@ -449,7 +458,27 @@ fun ParkButton(label: String, modifier: Modifier = Modifier, colour: Color = SOF
     modifier.heightIn(min = 48.dp).clip(CircleShape).background(colour).clickable(role = Role.Button, onClick = press).padding(16.dp, 8.dp), Alignment.Center,
 ) { Say(label, 15f, 600, align = TextAlign.Center) }
 
-/** The car is parked. Paying is done in another app, without a fee. */
+/** Where the nearest meter is, and the way to it. */
+@Composable
+private fun MeterRow(z: ParkZone, at: ParkSpot, button: Color = SOFT) {
+    val c = LocalContext.current
+    val d = ParkBox.data ?: return
+    val m = remember(d, z, at) { ParkPlan.meter(d, z, at) } ?: return
+    val far = (at.far(m.at) / 10).roundToInt() * 10
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+            Say("Nearest known meter", 13f, 400, quiet = true)
+            Say(m.name.ifEmpty { "See the P on the map" }, 15.5f, 600, lines = 2)
+            // Some cities give one point for a whole area.
+            val only = remember(d, z) { m.name.isEmpty() && d.meters.count { it.manager == z.manager && it.code == m.code } == 1 }
+            Say(if (far < 20) "Right here" else "$far m, ${ParkPlan.walk(at, m.at).coerceAtLeast(1)} min walk", 13f, 400, quiet = true)
+            if (only) Say("One point for the whole zone. There can be a closer one.", 13f, 400, quiet = true)
+        }
+        ParkButton("Walk there", colour = button) { open(c, "google.navigation:q=${m.at.lat},${m.at.lon}&mode=w", "geo:0,0?q=${m.at.lat},${m.at.lon}") }
+    }
+}
+
+/** The car is parked. Paying is done at a meter or in another app, without a fee. */
 @Composable
 private fun ParkedCard(v: ParkView, p: Parked) {
     val c = LocalContext.current
@@ -471,9 +500,17 @@ private fun ParkedCard(v: ParkView, p: Parked) {
             Say(p.code, 22f, 600)
             Press(COPY, "Copy the zone code") { copy(c, p.code) }
         }
-        Say("Start and stop paying in one of these. They ask nothing on top of the price on the street. This app can't see if you did.", 13.5f, 400, quiet = true)
+        if (d != null && zone?.kind == ParkKind.STREET) {
+            MeterRow(zone, p.at, BLUE)
+            // At a meter you pay ahead.
+            val left = ((p.until - maxOf(t, p.from) + 59_999) / 60_000).toInt()
+            val ahead = remember(d, zone, left) { if (left <= 0) null else d.price(zone, LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(p.until), java.time.ZoneId.systemDefault()).minusMinutes(left.toLong()), left) }
+            if (ahead != null) Line("At the meter, until ${until.exact(clock24)}", if (ahead.cents == 0) "Free" else "about ${euro(ahead.cents)}")
+            if (v.car.plate.isNotEmpty()) Line("Your number plate", v.car.plate)
+        }
+        Say((if (zone?.kind == ParkKind.STREET) "Pay at a meter with your bank card, or in one of these apps." else "Start and stop paying in one of these.") + " They say they ask no fee. This app can't see if you paid.", 13.5f, 400, quiet = true)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            ParkButton("ParkBee", Modifier.weight(1f), BLUE) { pay(c, "ParkBee", "market://details?id=com.parkbee.mobile", p.code) }
+            ParkButton("ParkBee", Modifier.weight(1f), if (zone?.kind == ParkKind.STREET) SOFT else BLUE) { pay(c, "ParkBee", "market://details?id=com.parkbee.mobile", p.code) }
             ParkButton("Q-Park", Modifier.weight(1f)) { pay(c, "Q-Park", "market://search?q=Q-Park&c=apps", p.code) }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
