@@ -1,0 +1,181 @@
+package nl.phonekit
+
+import java.time.LocalDateTime
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** A point on the map. */
+data class ParkSpot(val lat: Double, val lon: Double) {
+    /** In metres, in a straight line. */
+    fun far(to: ParkSpot) = hypot((to.lat - lat) * METRE, (to.lon - lon) * METRE * cos(Math.toRadians(lat)))
+    fun moved(north: Double, east: Double) = ParkSpot(lat + north / METRE, lon + east / (METRE * cos(Math.toRadians(lat))))
+
+    private companion object { const val METRE = 111_195.0 }
+}
+
+/** What you ask: to go [to] a place, [come] there at a time and [stay] that many minutes. */
+data class ParkAsk(
+    val to: ParkSpot, val come: LocalDateTime, val stay: Int, val people: Int, /** The longest walk in minutes. */ val walk: Int,
+    /** With an OV card instead of a bank card. */ val card: Boolean,
+    val from: ParkSpot?, /** What driving a kilometre costs, in cents. */ val perKm: Double,
+)
+
+enum class ParkSort(val label: String) { FREE("Free street"), STREET("Street"), BLUE("Blue zone"), GARAGE("Garage"), LOT("Car park"), RIDE("P+R") }
+
+/** One way to park. */
+class ParkChoice(
+    val sort: ParkSort, val name: String, val at: ParkSpot, val zone: ParkZone?, val ride: ParkRide?, val cost: ParkCost?,
+    /** For parking, null when it isn't known. */ val park: Int?, /** For the tickets. */ val ov: Int = 0,
+    /** On foot, or in public transport. */ val walk: Int = 0,
+    val km: Double? = null, val drive: Int? = null, val fuel: Int = 0,
+) {
+    val total get() = park?.let { it + ov + fuel }
+    /** Without the driving, which is about the same for all of them. */
+    val there get() = park?.let { it + ov }
+    val minutes get() = (drive ?: 0) + walk
+    /** The price is from years ago, as garages seldom change it. */
+    fun old(today: Int) = cost != null && sort != ParkSort.STREET && cost.cents > 0 && cost.since < today - 15_000
+    fun over(stay: Int) = cost != null && cost.longest in 1..<stay
+
+    fun with(at: ParkSpot = this.at, name: String = this.name, walk: Int = this.walk, km: Double? = this.km, drive: Int? = this.drive, fuel: Int = this.fuel) =
+        ParkChoice(sort, name, at, zone, ride, cost, park, ov, walk, km, drive, fuel)
+}
+
+object ParkPlan {
+    /** About how far you walk in a minute in a straight line, in metres. Streets are never straight. */
+    private const val STRIDE = 62.0
+
+    /** The area for paid parking on the street here, and what it costs. An area that is only about day tickets goes together with the other one. */
+    fun here(d: ParkData, at: ParkSpot, come: LocalDateTime, stay: Int): Pair<ParkZone, ParkCost?>? {
+        val all = d.zones.filter { it.kind == ParkKind.STREET && it.has(at.lat, at.lon) }.map { it to d.price(it, come, stay) }
+        val main = all.filter { !it.first.ticket }.ifEmpty { all }
+        // When two say something else, the dear one is the safe one.
+        val best = main.maxByOrNull { it.second?.cents ?: Int.MAX_VALUE } ?: return null
+        val cost = best.second ?: return best
+        val day = all.filter { it.first.ticket }.mapNotNull { it.second }.minByOrNull { it.cents }
+        return best.first to if (day != null && day.cents < cost.cents) day else cost
+    }
+
+    /** Where the edge of [z] is the nearest, and then a bit inside. */
+    private fun nearest(z: ParkZone, to: ParkSpot): ParkSpot {
+        if (z.has(to.lat, to.lon)) return to
+        val wide = 111_195.0 * cos(Math.toRadians(to.lat))
+        var least = Double.MAX_VALUE
+        var px = 0.0
+        var py = 0.0
+        fun x(v: Int) = (v / ParkZone.GRID - to.lon) * wide
+        fun y(v: Int) = (v / ParkZone.GRID - to.lat) * 111_195.0
+        for (r in z.rings) for (i in r.indices step 2) {
+            val j = if (i == 0) r.size - 2 else i - 2
+            val ax = x(r[j]); val ay = y(r[j + 1])
+            val bx = x(r[i]) - ax; val by = y(r[i + 1]) - ay
+            val long = bx * bx + by * by
+            val t = if (long == 0.0) 0.0 else (-(ax * bx + ay * by) / long).coerceIn(0.0, 1.0)
+            val cx = ax + t * bx; val cy = ay + t * by
+            val far = hypot(cx, cy)
+            if (far < least) { least = far; px = cx; py = cy }
+        }
+        val more = (least + 20) / max(least, 1.0)
+        val inside = to.moved(py * more, px * more)
+        return if (z.has(inside.lat, inside.lon)) inside else to.moved(py, px)
+    }
+
+    private fun near(z: ParkZone, to: ParkSpot, metres: Double): Boolean {
+        val north = (metres / 111_195.0 * ParkZone.GRID).toInt()
+        val east = (north / cos(Math.toRadians(to.lat))).toInt()
+        val x = (to.lon * ParkZone.GRID).toInt()
+        val y = (to.lat * ParkZone.GRID).toInt()
+        return x > z.west - east && x < z.east + east && y > z.south - north && y < z.north + north
+    }
+
+    /** What could do, before it is known how far it really is. The best ones come later, see [finish]. */
+    fun start(d: ParkData, ask: ParkAsk): List<ParkChoice> {
+        val reach = ask.walk * STRIDE * 1.15
+        val close = d.zones.filter { it.rings.isNotEmpty() && near(it, ask.to, reach) }
+        val made = ArrayList<ParkChoice>()
+
+        // Streets: each time you walk further it has to be cheaper.
+        var least = Int.MAX_VALUE
+        close.filter { it.kind == ParkKind.STREET && !it.ticket }.map { it to nearest(it, ask.to) }.filter { it.second.far(ask.to) < reach }.sortedBy { it.second.far(ask.to) }.forEach { (_, at) ->
+            val (zone, cost) = here(d, at, ask.come, ask.stay) ?: return@forEach
+            if (cost == null || cost.cents >= least) return@forEach
+            if (cost.longest == 0 || cost.longest >= ask.stay) least = cost.cents
+            made += ParkChoice(ParkSort.STREET, zone.name, at, zone, null, cost, cost.cents, walk = walk(at, ask.to))
+        }
+        close.filter { it.kind == ParkKind.BLUE }.forEach { z ->
+            val longest = disc(d, z, ask.come, ask.stay) ?: return@forEach
+            val at = nearest(z, ask.to)
+            if (at.far(ask.to) < reach && longest >= ask.stay && here(d, at, ask.come, ask.stay) == null)
+                made += ParkChoice(ParkSort.BLUE, z.name, at, z, null, null, 0, walk = walk(at, ask.to))
+        }
+
+        // Streets where nothing is known about paying. Two in each direction, so there is a choice when one is a canal.
+        if (least > 0 && close.any { it.kind == ParkKind.STREET }) {
+            val walls = close.filter { it.kind == ParkKind.STREET || it.kind == ParkKind.BLUE || it.kind == ParkKind.PERMIT }
+            for (way in 0 until 12) {
+                var found = 0
+                var far = 100.0
+                while (far < reach && found < 2) {
+                    val at = ask.to.moved(far * cos(way * PI / 6), far * sin(way * PI / 6))
+                    if (walls.none { it.has(at.lat, at.lon) } && open(at, walls)) {
+                        made += ParkChoice(ParkSort.FREE, "", at, null, null, null, 0, walk = walk(at, ask.to))
+                        found++
+                        far += 120
+                    }
+                    far += 60
+                }
+            }
+        }
+
+        d.zones.filter { (it.kind == ParkKind.GARAGE || it.kind == ParkKind.LOT) && near(ParkSpot(it.lat, it.lon), ask.to, reach) }.forEach { z ->
+            val at = ParkSpot(z.lat, z.lon)
+            val cost = d.price(z, ask.come, ask.stay)
+            made += ParkChoice(if (z.kind == ParkKind.LOT) ParkSort.LOT else ParkSort.GARAGE, z.name, at, z, null, cost, cost?.cents, walk = walk(at, ask.to))
+        }
+
+        ParkRides.all.map { it to ParkSpot(it.lat, it.lon).far(ask.to) / 1000 }.filter { it.second in 1.2..12.0 }.sortedBy { it.second }.take(5).forEach { (r, km) ->
+            val (park, ov) = ParkRides.cost(r, ask.come, ask.stay, ask.people, ask.card, km) ?: return@forEach
+            made += ParkChoice(ParkSort.RIDE, r.name, ParkSpot(r.lat, r.lon), null, r, null, park, ov, ParkRides.minutes(r.by, km))
+        }
+        return made
+    }
+
+    /** Not a small hole between the zones. That is a mistake on the map, or a square without cars. */
+    private fun open(at: ParkSpot, walls: List<ParkZone>) =
+        (0 until 8).count { i -> at.moved(170 * cos(i * PI / 4), 170 * sin(i * PI / 4)).let { p -> walls.none { it.has(p.lat, p.lon) } } } >= 5
+
+    private fun near(at: ParkSpot, to: ParkSpot, metres: Double) = at.far(to) < metres
+    fun walk(at: ParkSpot, to: ParkSpot) = (at.far(to) / STRIDE).roundToInt()
+
+    /** How long you may stay in a blue zone with a parking disc. Null when that isn't known. */
+    fun disc(d: ParkData, z: ParkZone, come: LocalDateTime, stay: Int): Int? {
+        val date = come.toLocalDate().number()
+        val day = ParkDays[come.dayOfWeek.value - 1]
+        val from = come.hour * 60 + come.minute
+        val all = z.rules.filter { it.from <= date && it.to > date }.flatMap { r -> d.frames["${z.manager}|${r.id}"].orEmpty().filter { it.from <= date && it.to > date } }
+        if (all.isEmpty()) return null
+        val now = all.filter { it.day == day && it.start < from + stay && it.end > from }
+        if (now.isEmpty()) return Int.MAX_VALUE
+        return now.minOf { it.longest }.takeIf { it > 0 }
+    }
+
+    /** With the real distances, the cheapest first. What is not known for sure comes last. */
+    fun finish(d: ParkData, all: List<ParkChoice>, ask: ParkAsk): List<ParkChoice> {
+        val today = ask.come.toLocalDate().number()
+        val walls = d.zones.filter { it.kind == ParkKind.STREET || it.kind == ParkKind.BLUE || it.kind == ParkKind.PERMIT }
+        val good = all.filter { it.sort == ParkSort.RIDE || it.walk <= ask.walk + 2 }.filter { c ->
+            // The nearest street may be over the line.
+            c.sort != ParkSort.FREE || (c.name.isNotEmpty() && walls.none { it.has(c.at.lat, c.at.lon) })
+        }
+        val free = good.filter { it.sort == ParkSort.FREE }.sortedBy { it.walk }.distinctBy { it.name }.take(2)
+        val rides = good.filter { it.sort == ParkSort.RIDE }.sortedBy { it.total }.take(3)
+        val rest = good.filter { it.sort != ParkSort.FREE && it.sort != ParkSort.RIDE }.sortedWith(compareBy({ it.total ?: Int.MAX_VALUE }, { it.walk }))
+        val known = rest.filter { it.total != null }
+        return (free + rides + known.take(12) + rest.filter { it.total == null }.sortedBy { it.walk }.take(3))
+            .sortedWith(compareBy({ it.total == null }, { it.over(ask.stay) }, { it.old(today) }, { it.total ?: 0 }, { it.minutes }))
+    }
+}

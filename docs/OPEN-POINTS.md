@@ -15,6 +15,15 @@ Last updated: 1 January 2027, 17:18
 
 ## 2. Ready
 
+Finished, but **not on the Pixel yet** (tried on the test phone):
+
+- [x] **Parking**, an app of its own in the list of apps.
+  - A map of the Netherlands with what an hour costs in each zone, with the real prices, day tickets, free evenings and holidays.
+  - Where are you going: the cheapest ways first. On the street, a free street outside the zones, a garage, or a P+R with public transport. With the walk, the drive, the fuel and the tickets.
+  - Your car by number plate: what it uses, and if it fits in a garage.
+  - Park here: remembers where the car is and warns 10 minutes before the time is over.
+  - Paying is in ParkBee or Q-Park, which say they ask no fee for parking on the street. The zone code is copied for you. Only companies with a contract can start parking themselves.
+
 On the Pixel since 1 January 2027, 17:18 (tried on the test phone, not yet by hand on the Pixel):
 
 - [x] **Mixed weather**: rain and snow, rain and sun, snow and sun, freezing rain, thunder with hail, thunder with snow. With their own drawing and words.
@@ -137,6 +146,8 @@ On the Pixel since 31 December 2026, 17:00:
 
 ## 3. To check on the real phone
 
+- [ ] **Parking without a fee**: park once for a short time with ParkBee and look if you only pay the price of the street. An old page of Q-Park still mentions a fee of €0.31.
+- [ ] **Parking**: is the zone the same as on the sign?
 These were only tested on the test phone on the computer.
 
 - [ ] **The calendar with your Google and Outlook accounts.** It was only tested with pretend calendars.
@@ -162,7 +173,7 @@ These were only tested on the test phone on the computer.
 
 ## 4. Questions for you
 
-Nothing at the moment.
+- **Parking: exact public transport times.** Now the time and price of public transport are an estimate, and "See the trip" opens Google Maps. A free planner (Transitous) can give the exact trip inside the app, but only for apps whose code is public, and it wants a contact address. Do you want that?
 
 ## 5. What Android doesn't allow
 
