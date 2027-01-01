@@ -160,6 +160,7 @@ private fun Top(v: ParkView, modifier: Modifier) = Column(
         val until = v.until?.let { (if (it.toLocalDate() == v.come.toLocalDate()) "" else day(it.toLocalDate()) + " ") + it.exact(clock24) }
         Chip(ParkMarks.CLOCK, "${if (at == null) "Now" else (if (at.toLocalDate() == v.now.toLocalDate()) "" else day(at.toLocalDate()) + " ") + at.exact(clock24)}${if (until == null) " · " + lasts(v.stay) else " – $until"}", "When") { v.over = ParkOver.TIME }
         val car = v.car
+        Chip(ParkMarks.PEOPLE, "${car.people}", "People") { v.over = ParkOver.LIMITS }
         Chip(ParkMarks.EURO, if (car.spend == 0) "Any" else (car.spend / 100.0).let { if (it % 1 == 0.0) "${it.toInt()}" else "%.2f".format(java.util.Locale.ROOT, it) }, "Money at most") { v.over = ParkOver.LIMITS }
         Chip(ParkMarks.WALK, "${car.walk} min", "Walk at most") { v.over = ParkOver.LIMITS }
         Chip(ParkMarks.TRANSIT, when (car.ride) { 0 -> "No"; Int.MAX_VALUE -> "Any"; else -> "${car.ride} min" }, "Transit at most") { v.over = ParkOver.LIMITS }

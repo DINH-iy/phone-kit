@@ -62,6 +62,12 @@ object DeviceBox {
         }
     }
 
+    /** Only once. How busy the phone is can only be told after looking twice. */
+    suspend fun once(c: Context) = withContext(Dispatchers.IO) {
+        if (before == null) runCatching { read(c.applicationContext) }.onSuccess { delay(1000) }
+        runCatching { read(c.applicationContext) }.getOrNull()
+    }?.let { now = it }
+
     private fun read(c: Context): Vitals {
         val b = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: Intent()
         val battery = c.getSystemService(BatteryManager::class.java)

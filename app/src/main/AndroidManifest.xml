@@ -234,6 +234,84 @@
                 <data android:mimeType="vnd.android.cursor.dir/event" />
             </intent-filter>
         </activity>
+        <!-- Our own widgets, for other home screens like the one of the Pixel. -->
+        <receiver
+            android:name=".OutWeather"
+            android:exported="false"
+            android:label="Weather">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/out_weather" />
+        </receiver>
+        <receiver
+            android:name=".OutForecast"
+            android:exported="false"
+            android:label="Weather forecast">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/out_forecast" />
+        </receiver>
+        <receiver
+            android:name=".OutRain"
+            android:exported="false"
+            android:label="Rain">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/out_rain" />
+        </receiver>
+        <receiver
+            android:name=".OutCalendar"
+            android:exported="false"
+            android:label="Calendar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/out_calendar" />
+        </receiver>
+        <receiver
+            android:name=".OutDevice"
+            android:exported="false"
+            android:label="Device care">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/out_device" />
+        </receiver>
+        <receiver
+            android:name=".OutPhoto"
+            android:exported="false"
+            android:label="Picture">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/out_picture" />
+        </receiver>
+        <service
+            android:name=".OutJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- Lets you choose the picture for such a widget, and shows it big. -->
+        <activity
+            android:name=".OutPictureActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Gives the reminders of events. Off until you choose that. -->
         <receiver
             android:name=".CalendarRemind"

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Our widgets on another home screen: a picture, with invisible buttons over it. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/out_picture"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="yes"
+        android:scaleType="fitXY" />
+
+    <FrameLayout
+        android:id="@+id/out_spots"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+</FrameLayout>

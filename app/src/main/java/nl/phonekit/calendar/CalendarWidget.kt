@@ -36,12 +36,12 @@ import java.time.YearMonth
 /** The wallpaper shines through more than with the other cards, like on the pictures it was made after. */
 val Kit.glass get() = Color(if (dark) 0xC41A1A1C else 0xD9F6F6F6)
 
-/** A month on the home screen. Without [live] it is only there to look at. */
+/** A month on the home screen, [first] to begin with. Without [live] it is only there to look at. */
 @Composable
-fun CalendarWidget(modifier: Modifier, card: RoundedCornerShape, back: Color, live: Boolean) {
+fun CalendarWidget(modifier: Modifier, card: RoundedCornerShape, back: Color, live: Boolean, first: YearMonth? = null) {
     val c = LocalContext.current
     remember { CalendarBox.load(c) }
-    var month by remember { mutableStateOf(YearMonth.from(CalendarBox.today)) }
+    var month by remember { mutableStateOf(first ?: YearMonth.from(CalendarBox.today)) }
     if (live) LifecycleStartEffect(Unit) {
         CalendarBox.watch()
         // Coming back it is about now again.
@@ -65,7 +65,7 @@ fun CalendarWidget(modifier: Modifier, card: RoundedCornerShape, back: Color, li
             Column(Modifier.fillMaxSize().padding(start = 6.dp, end = 4.dp, bottom = if (low) 4.dp else 10.dp)) {
                 val size = if (low || narrow) 40.dp else 48.dp
                 Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 4.dp, top = if (low) 0.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Press(size, "M14.500 6l-6 6l6 6", "Previous month", live) { month = month.minusMonths(1) }
+                    Press(size, "M14.500 6l-6 6l6 6", "Previous month", Spots.BACK, live) { month = month.minusMonths(1) }
                     val title = month.title()
                     Line(
                         if (narrow) title.substringBefore(' ') else title, 15, 600,
@@ -74,10 +74,10 @@ fun CalendarWidget(modifier: Modifier, card: RoundedCornerShape, back: Color, li
                             .semantics { liveRegion = LiveRegionMode.Polite }.widthIn(min = (if (narrow) 38.dp else 80.dp) * LocalDensity.current.fontScale)
                             .padding(horizontal = 2.dp, vertical = 10.dp).wrapContentWidth(),
                     )
-                    Press(size, "M9.500 6l6 6l-6 6", "Next month", live) { month = month.plusMonths(1) }
+                    Press(size, "M9.500 6l6 6l-6 6", "Next month", Spots.NEXT, live) { month = month.plusMonths(1) }
                     Spacer(Modifier.weight(1f))
-                    Press(size, CROSSED, "Add event", live) { open(if (YearMonth.from(today) == month) today else month.atDay(1), new = true) }
-                    Box(Modifier.size(size), Alignment.Center) { if (live) TodayButton { month = YearMonth.from(CalendarBox.today) } else TodayButton { } }
+                    Press(size, CROSSED, "Add event", Spots.ADD, live) { open(if (YearMonth.from(today) == month) today else month.atDay(1), new = true) }
+                    Box(Modifier.size(size).spot(Spots.NOW), Alignment.Center) { if (live) TodayButton { month = YearMonth.from(CalendarBox.today) } else TodayButton { } }
                 }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val columns = Columns(maxWidth, CalendarBox.choices.numbers)
@@ -98,6 +98,6 @@ fun CalendarWidget(modifier: Modifier, card: RoundedCornerShape, back: Color, li
 }
 
 @Composable
-private fun Press(size: Dp, mark: String, label: String, live: Boolean, press: () -> Unit) = Box(
-    Modifier.size(size).then(if (live) Modifier.clickable(null, null, role = Role.Button, onClick = press) else Modifier).semantics { contentDescription = label }, Alignment.Center,
+private fun Press(size: Dp, mark: String, label: String, spot: String, live: Boolean, press: () -> Unit) = Box(
+    Modifier.size(size).spot(spot).then(if (live) Modifier.clickable(null, null, role = Role.Button, onClick = press) else Modifier).semantics { contentDescription = label }, Alignment.Center,
 ) { Drawing(mark, Color(LocalKit.current.text), 2f, Modifier.size(22.dp)) }

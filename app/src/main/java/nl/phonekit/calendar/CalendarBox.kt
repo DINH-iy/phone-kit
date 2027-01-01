@@ -224,6 +224,16 @@ object CalendarBox {
         changed()
     }
 
+    /** Waits until this month was read. For somebody who shows it once and doesn't [watch]. */
+    suspend fun ready(m: YearMonth) {
+        if (watching == 0) {
+            look()
+            changed()
+        }
+        need(m)
+        job?.join()
+    }
+
     fun leave() {
         if (--watching > 0) return
         app.unregisterReceiver(clock)

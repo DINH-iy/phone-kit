@@ -105,6 +105,12 @@ class RainActivity : ComponentActivity() {
         view.tell = RainWatch.on(this)
     }
 
+    /** What was asked here is also news for the widgets. */
+    override fun onStop() {
+        super.onStop()
+        Out.again(this, listOf(Own.WEATHER, Own.FORECAST, Own.RAIN))
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         arrive(intent)

@@ -141,7 +141,7 @@ fun RenewButton(renew: Renewing, colour: Color, shadow: Boolean, modifier: Modif
     }
     Box(modifier, Alignment.Center) {
         Box(
-            Modifier.requiredSize(44.dp).clickable(null, null, role = Role.Button, onClick = renew.press)
+            Modifier.requiredSize(44.dp).spot(Spots.RENEW).clickable(null, null, role = Role.Button, onClick = renew.press)
                 .semantics { contentDescription = "Update the weather" },
             Alignment.Center,
         ) {
@@ -246,7 +246,7 @@ private fun DayRow(d: Day, modifier: Modifier, long: Boolean, chance: Boolean, p
     val quiet = Color(kit.quiet)
     val spoken = "${d.date.long()}, ${d.sky.label}, high ${d.high}, low ${d.low}" + d.rain?.let { ", $it percent chance of rain" }.orEmpty()
     val tap = if (press == null) Modifier else Modifier.clickable(null, null, onClickLabel = "Open this day", role = Role.Button, onClick = press)
-    Box(modifier.fillMaxWidth().then(tap).semantics { contentDescription = spoken }, Alignment.Center) {
+    Box(modifier.fillMaxWidth().then(if (press == null) Modifier else Modifier.spot(Spots.DAY + d.date)).then(tap).semantics { contentDescription = spoken }, Alignment.Center) {
         Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
             Words(if (long) d.date.long() else d.date.short(), 14, 24, 600, Modifier.weight(1f))
             if (d.rain != null && chance) {
