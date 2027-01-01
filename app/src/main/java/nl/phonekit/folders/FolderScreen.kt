@@ -52,11 +52,33 @@ fun FolderScreen(back: () -> Unit) {
                         ColourButton(s.label, s.color(context, kit, light = true), look.shade == s) { set(look.copy(shade = s)) }
                     }
                 }
+                ForAll()
             }
             Card {
                 SliderRow("Opacity", look.opacity(kit), 0..100) { set(look.copy(opacity = it)) }
                 SliderRow("Roundness", look.round, 5..50) { set(look.copy(round = it)) }
             }
+        }
+    }
+}
+
+/** Folders with a colour of their own get the one of this page too. Only there when there are any. */
+@Composable
+private fun ForAll() {
+    val state = HomeState.get(LocalContext.current)
+    val desk = state.desk ?: return
+    // What they had, for Undo.
+    var before by remember { mutableStateOf(emptyMap<String, Int>()) }
+    val own = desk.folders.filter { it.colour != null }
+    if (own.isEmpty() && before.isEmpty()) return
+    val kit = LocalKit.current
+    PlainButton(if (own.isNotEmpty()) "Use for all folders" else "Undo", kit.accent, Modifier.fillMaxWidth()) {
+        if (own.isNotEmpty()) {
+            before = own.associate { it.id to it.colour!! }
+            state.change(desk.copy(folders = desk.folders.map { it.copy(colour = null) }))
+        } else {
+            state.change(desk.copy(folders = desk.folders.map { f -> f.copy(colour = before[f.id] ?: f.colour) }))
+            before = emptyMap()
         }
     }
 }

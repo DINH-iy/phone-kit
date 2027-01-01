@@ -38,6 +38,9 @@
     <!-- For the temperature of the processor in Device care. Android only gives it from a PC, once. -->
     <uses-permission android:name="android.permission.DUMP" tools:ignore="ProtectedPermissions" />
 
+    <!-- Given over the cable too: for the seconds in the clock. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+
     <!-- So the rain alerts go on after a restart. Android itself starts them, and only when they are on. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- For the warning that the parking time is over. That has to be on time. -->

@@ -1,8 +1,11 @@
 package nl.phonekit
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -65,6 +68,7 @@ fun KitScreen(
             WeatherRow(permissions)
             PartRow("Rain", Marks.UMBRELLA, true, true, {}, { c.startActivity(RainActivity.intent(c)) }, change = null)
             PartRow("Calendar", Span.MONTH.mark, true, true, {}, { c.startActivity(Intent(c, CalendarActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, change = null)
+            SecondsRow()
             PartRow(
                 Part.CONNECT, "Open on connect",
                 "M4 5.5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM16 9.5a4 4 0 0 1 0 5M18.5 7a8 8 0 0 1 0 10",
@@ -96,6 +100,19 @@ fun PartRow(part: Part, name: String, drawing: String, allowed: Boolean, fix: ()
     var on by remember { mutableStateOf(Switches.on(context, part)) }
     PartRow(name, drawing, on, allowed, fix, open) { on = it; Switches.set(context, part, it) }
 }
+
+/** The clock of Android can count the seconds, but has no switch for it. Only there when the app was allowed to over the cable. */
+@Composable
+private fun SecondsRow() {
+    val c = LocalContext.current
+    if (c.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) return
+    var on by remember { mutableStateOf(Settings.Secure.getInt(c.contentResolver, SECONDS, 0) == 1) }
+    PartRow("Seconds in the clock", "M12 3.5a8.500 8.500 0 1 0 0 17a8.500 8.500 0 1 0 0-17zM12 7.500V12l3 2", on, true, {}, null) {
+        if (runCatching { Settings.Secure.putInt(c.contentResolver, SECONDS, if (it) 1 else 0) }.getOrDefault(false)) on = it
+    }
+}
+
+private const val SECONDS = "clock_seconds"
 
 /** A part without settings or permission. */
 @Composable
