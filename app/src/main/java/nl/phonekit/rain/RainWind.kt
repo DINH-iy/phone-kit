@@ -46,14 +46,20 @@ private fun worldY(lat: Double) = .5 - ln(tan(PI / 4 + Math.toRadians(lat) / 2))
 private fun lonAt(x: Double) = x * 360 - 180
 private fun latAt(y: Double) = Math.toDegrees(2 * atan(exp((.5 - y) * 2 * PI)) - PI / 2)
 
-/** The wind on a grid over the whole map, per hour, in km/h: [east] to the right and [south] down. Each row goes from west to east, from the south up. */
-class WindField(private val times: LongArray, private val east: Array<FloatArray>, private val south: Array<FloatArray>) {
+/** The piece of the map around a place, a bit more than you see at first. */
+fun areaAround(lat: Double, lon: Double): MapArea {
+    val y = worldY(lat)
+    return MapArea(latAt((y - .034).coerceAtLeast(.02)), latAt((y + .034).coerceAtMost(.98)), lon - 10, lon + 10)
+}
+
+/** The wind on a grid over the whole [area], per hour, in km/h: [east] to the right and [south] down. Each row goes from west to east, from the south up. */
+class WindField(val area: MapArea, private val times: LongArray, private val east: Array<FloatArray>, private val south: Array<FloatArray>) {
     /** In between it is worked out. Gives how fast it goes to the right and down. */
     fun at(time: Long, lat: Double, lon: Double): Offset {
         val h = ((time - times[0]) / 3_600_000f).coerceIn(0f, times.size - 1f)
         val hour = h.toInt().coerceAtMost(times.size - 2)
-        val x = ((lon - RainBox.WEST) / (RainBox.EAST - RainBox.WEST) * (COLUMNS - 1)).coerceIn(0.0, COLUMNS - 1.0)
-        val y = ((lat - RainBox.SOUTH) / (RainBox.NORTH - RainBox.SOUTH) * (ROWS - 1)).coerceIn(0.0, ROWS - 1.0)
+        val x = ((lon - area.west) / (area.east - area.west) * (COLUMNS - 1)).coerceIn(0.0, COLUMNS - 1.0)
+        val y = ((lat - area.south) / (area.north - area.south) * (ROWS - 1)).coerceIn(0.0, ROWS - 1.0)
         val i = x.toInt().coerceAtMost(COLUMNS - 2)
         val j = y.toInt().coerceAtMost(ROWS - 2)
         val fx = (x - i).toFloat()
@@ -68,12 +74,12 @@ class WindField(private val times: LongArray, private val east: Array<FloatArray
 
     /** The colours for under the arrows, one picture per hour. They go through the same way as those of the rain. */
     fun pictures(): List<RainPicture> = times.map { time ->
-        val top = worldY(RainBox.NORTH)
-        val bottom = worldY(RainBox.SOUTH)
+        val top = worldY(area.north)
+        val bottom = worldY(area.south)
         val p = IntArray(WIDE * HIGH)
         for (y in 0..<HIGH) {
             val lat = latAt(top + (bottom - top) * (y + .5) / HIGH)
-            for (x in 0..<WIDE) p[y * WIDE + x] = colour(at(time, lat, RainBox.WEST + (RainBox.EAST - RainBox.WEST) * (x + .5) / WIDE).getDistance())
+            for (x in 0..<WIDE) p[y * WIDE + x] = colour(at(time, lat, area.west + (area.east - area.west) * (x + .5) / WIDE).getDistance())
         }
         RainPicture(time, Bitmap.createBitmap(p, WIDE, HIGH, Bitmap.Config.ARGB_8888))
     }
@@ -98,23 +104,24 @@ class WindField(private val times: LongArray, private val east: Array<FloatArray
             return android.graphics.Color.argb(178, one(16), one(8), one(0))
         }
 
-        /** One question for all points of the grid. It is the forecast of KNMI, as for the weather itself. Kept for half an hour. Slow: call it away from the main thread. */
-        fun ask(c: Context): WindField {
-            val kept = WeatherKept.get(c, KEPT, 1_800_000)
+        /** One question for all points of the grid. It is the forecast of KNMI, as for the weather itself, and in the rest of the world the best one there. Kept for half an hour. Slow: call it away from the main thread. */
+        fun ask(c: Context, area: MapArea): WindField {
+            val home = area === RainBox.HOME
+            val name = if (home) "all.wind" else "${number(area.north)}_${number(area.west)}.wind"
+            val kept = WeatherKept.get(c, name, 1_800_000)
             val answer = kept ?: run {
-                val lats = (0..<ROWS).flatMap { j -> List(COLUMNS) { number(RainBox.SOUTH + (RainBox.NORTH - RainBox.SOUTH) * j / (ROWS - 1)) } }
-                val lons = (0..<ROWS).flatMap { List(COLUMNS) { i -> number(RainBox.WEST + (RainBox.EAST - RainBox.WEST) * i / (COLUMNS - 1)) } }
+                val lats = (0..<ROWS).flatMap { j -> List(COLUMNS) { number(area.south + (area.north - area.south) * j / (ROWS - 1)) } }
+                val lons = (0..<ROWS).flatMap { List(COLUMNS) { i -> number((area.west + (area.east - area.west) * i / (COLUMNS - 1) + 540) % 360 - 180) } }
                 val ask = "https://api.open-meteo.com/v1/forecast?latitude=${lats.joinToString(",")}&longitude=${lons.joinToString(",")}" +
                     "&hourly=wind_speed_10m,wind_direction_10m&forecast_hours=5&timeformat=unixtime"
-                runCatching { WeatherBox.get("$ask&models=knmi_seamless").also { read(it) } }.getOrElse { WeatherBox.get(ask) }
+                if (!home) WeatherBox.get(ask) else runCatching { WeatherBox.get("$ask&models=knmi_seamless").also { read(it, area) } }.getOrElse { WeatherBox.get(ask) }
             }
-            return read(answer).also { if (kept == null) WeatherKept.put(c, KEPT, answer) }
+            return read(answer, area).also { if (kept == null) WeatherKept.put(c, name, answer) }
         }
 
-        private const val KEPT = "all.wind"
         private fun number(v: Double) = String.format(Locale.ROOT, "%.2f", v)
 
-        private fun read(answer: ByteArray): WindField {
+        private fun read(answer: ByteArray, area: MapArea): WindField {
             val all = JSONArray(String(answer))
             check(all.length() == ROWS * COLUMNS)
             val hours = (0..<all.length()).map { all.getJSONObject(it).getJSONObject("hourly") }
@@ -131,7 +138,7 @@ class WindField(private val times: LongArray, private val east: Array<FloatArray
                     south[i][k] = (cos(way) * speed.getDouble(i)).toFloat()
                 }
             }
-            return WindField(LongArray(t.length()) { t.getLong(it) * 1000 }, east, south)
+            return WindField(area, LongArray(t.length()) { t.getLong(it) * 1000 }, east, south)
         }
     }
 }
@@ -172,6 +179,7 @@ fun WindOver(map: MapLibreMap, field: WindField, at: () -> Long) {
                 s.way = field.at(time, latAt(s.y), lonAt(s.x)) * (1.5f * density)
                 continue
             }
+            if (field.area !== RainBox.HOME && !field.area.has(latAt(s.y), lonAt(s.x))) { s.age = s.life; continue }
             s.age += seconds
             s.x += s.way.x * seconds / world
             s.y += s.way.y * seconds / world
@@ -186,6 +194,8 @@ fun WindOver(map: MapLibreMap, field: WindField, at: () -> Long) {
         for (j in ceil(top / gap).toInt()..floor((top + size.height / world) / gap).toInt()) for (i in ceil(left / gap).toInt()..floor((left + size.width / world) / gap).toInt()) {
             val wx = i * gap + if (j % 2 == 0) 0.0 else gap / 2
             val wy = j * gap
+            // In the rest of the world the wind is only known around the place.
+            if (field.area !== RainBox.HOME && !field.area.has(latAt(wy), lonAt(wx))) continue
             val wind = field.at(time, latAt(wy), lonAt(wx))
             arrow(Offset(((wx - left) * world).toFloat(), ((wy - top) * world).toFloat()), wind)
             drawContext.canvas.nativeCanvas.drawText(

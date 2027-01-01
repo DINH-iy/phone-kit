@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -29,12 +30,17 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.module.http.HttpRequestUtil
+import org.maplibre.android.style.layers.Property.NONE
+import org.maplibre.android.style.layers.Property.VISIBLE
 import org.maplibre.android.style.layers.PropertyFactory.rasterFadeDuration
 import org.maplibre.android.style.layers.PropertyFactory.rasterOpacity
+import org.maplibre.android.style.layers.PropertyFactory.visibility
 import org.maplibre.android.style.layers.RasterLayer
 import org.maplibre.android.style.layers.TransitionOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.android.style.sources.ImageSource
+import org.maplibre.android.style.sources.RasterSource
+import org.maplibre.android.style.sources.TileSet
 
 /**
  * The map under the rain. It is drawn on the phone by MapLibre, from the free map of OpenFreeMap.org, which is made from
@@ -55,7 +61,7 @@ object MapSetup {
 }
 
 /** Every picture of the rain is a layer of its own that is there all the time, so going through them is only making one faint and the next one clear. */
-private class RainLayers(private val style: Style) {
+private class RainLayers(private val style: Style, private val area: MapArea) {
     private class Layer(val name: String) { var picture: RainPicture? = null; var clear = 0f }
 
     private val all = mutableListOf<Layer>()
@@ -71,7 +77,7 @@ private class RainLayers(private val style: Style) {
             val free = all.find { it.picture == null }
             if (free != null) style.getSourceAs<ImageSource>(free.name)?.setImage(p.picture)
             val l = free ?: Layer("rain${all.size}").also { l ->
-                style.addSource(ImageSource(l.name, AREA, p.picture))
+                style.addSource(ImageSource(l.name, corners, p.picture))
                 style.addLayerBelow(
                     RasterLayer(l.name, l.name).apply { setProperties(rasterOpacity(0f), rasterFadeDuration(0f)); rasterOpacityTransition = TransitionOptions(0, 0) },
                     "borders",
@@ -107,22 +113,65 @@ private class RainLayers(private val style: Style) {
         style.getLayerAs<RasterLayer>(l.name)?.setProperties(rasterOpacity(by))
     }
 
+    private val corners get() = LatLngQuad(LatLng(area.north, area.west), LatLng(area.north, area.east), LatLng(area.south, area.east), LatLng(area.south, area.west))
+}
+
+/** The radar of the whole world. Each moment is a layer of its own, that fetches only the pieces that are on the screen. */
+private class WorldLayers(private val style: Style) {
+    private class Layer(val time: Long, val name: String) { var clear = 0f }
+
+    private var all = emptyList<Layer>()
+
+    fun put(radar: List<Pair<Long, String>>) {
+        if (radar.isNotEmpty() && style.getSource(DARK) == null) {
+            style.addSource(RasterSource(DARK, TileSet("2.2.0", RainPictures.unseen(radar[0].second)).apply { maxZoom = 6f }, 512))
+            style.addLayerBelow(RasterLayer(DARK, DARK).apply { setProperties(rasterOpacity(.38f), rasterFadeDuration(0f)) }, "borders")
+        }
+        for (l in all) if (radar.none { it.first == l.time }) {
+            style.removeLayer(l.name)
+            style.removeSource(l.name)
+        }
+        all = radar.map { (time, url) ->
+            all.find { it.time == time } ?: Layer(time, "radar$time").also { l ->
+                // Further in there is nothing more to see.
+                style.addSource(RasterSource(l.name, TileSet("2.2.0", url).apply { maxZoom = 6f }, 512))
+                style.addLayerBelow(
+                    RasterLayer(l.name, l.name).apply { setProperties(visibility(NONE), rasterFadeDuration(0f)); rasterOpacityTransition = TransitionOptions(0, 0) },
+                    "borders",
+                )
+            }
+        }
+    }
+
+    /** A layer is only fetched when it isn't switched off. With [others] they all are, but you don't see them. */
+    fun show(time: Long, others: Boolean) {
+        if (all.isEmpty()) return
+        val nearest = all.minBy { abs(it.time - time) }
+        clear(nearest, 1f)
+        for (l in all) if (l !== nearest) clear(l, if (others || l.clear > 0f) BARELY else 0f)
+    }
+
+    private fun clear(l: Layer, by: Float) {
+        if (l.clear == by) return
+        l.clear = by
+        style.getLayerAs<RasterLayer>(l.name)?.setProperties(visibility(VISIBLE), rasterOpacity(by))
+    }
+
     private companion object {
-        val AREA = LatLngQuad(
-            LatLng(RainBox.NORTH, RainBox.WEST), LatLng(RainBox.NORTH, RainBox.EAST), LatLng(RainBox.SOUTH, RainBox.EAST), LatLng(RainBox.SOUTH, RainBox.WEST),
-        )
+        const val DARK = "unseen"
+        const val BARELY = .003f
     }
 }
 
-/** The map with the rain at the time that [at] gives. It goes to the place again each time [back] changes. */
+/** Without [radar] it is the map of home, and otherwise that of the whole world. It shows the rain at the time that [at] gives. It goes to the place again each time [back] changes. */
 @Composable
-fun RainMap(lat: Double, lon: Double, pictures: List<RainPicture>, at: () -> Long, wind: WindField?, back: Int, failed: () -> Unit, modifier: Modifier) {
+fun RainMap(lat: Double, lon: Double, radar: List<Pair<Long, String>>?, pictures: List<RainPicture>, at: () -> Long, wind: WindField?, back: Int, failed: () -> Unit, modifier: Modifier) {
     val c = LocalContext.current
     val dp = c.resources.displayMetrics.density
     val around = { CameraPosition.Builder().target(LatLng(lat, lon)).zoom(6.6).build() }
     val view = remember {
         MapSetup.run(c)
-        MapView(c, MapLibreMapOptions.createFromAttributes(c).textureMode(true).camera(around()).minZoomPreference(4.6).maxZoomPreference(13.0)
+        MapView(c, MapLibreMapOptions.createFromAttributes(c).textureMode(true).camera(around()).minZoomPreference(if (radar == null) 4.6 else 2.0).maxZoomPreference(13.0)
             .rotateGesturesEnabled(false).tiltGesturesEnabled(false).compassEnabled(false).logoEnabled(false).attributionEnabled(false)
             .foregroundLoadColor(LAND)).apply { onCreate(null) }
     }
@@ -158,7 +207,7 @@ fun RainMap(lat: Double, lon: Double, pictures: List<RainPicture>, at: () -> Lon
             map = m
             // It doesn't have to fetch a coarse map first.
             m.prefetchZoomDelta = 0
-            m.setLatLngBoundsForCameraTarget(LatLngBounds.from(RainBox.NORTH + 1, RainBox.EAST + 1, RainBox.SOUTH - 1, RainBox.WEST - 1))
+            if (radar == null) m.setLatLngBoundsForCameraTarget(LatLngBounds.from(RainBox.NORTH + 1, RainBox.EAST + 1, RainBox.SOUTH - 1, RainBox.WEST - 1))
             m.setStyle(Style.Builder().fromJson(c.assets.open("rainmap.json").use { String(it.readBytes()) })) {
                 it.addImage("pin", pin(dp))
                 it.addImage("shield", shield(dp))
@@ -174,7 +223,19 @@ fun RainMap(lat: Double, lon: Double, pictures: List<RainPicture>, at: () -> Lon
         val m = map ?: return@LaunchedEffect
         if (first) first = false else m.animateCamera(CameraUpdateFactory.newCameraPosition(around()), 600)
     }
-    val layers = remember(style) { style?.let(::RainLayers) }
+    val layers = remember(style) { style?.let { RainLayers(it, if (radar == null) RainBox.HOME else areaAround(lat, lon)) } }
+    val world = remember(style) { style?.let(::WorldLayers) }
+    LaunchedEffect(world, radar) {
+        if (world == null || radar == null) return@LaunchedEffect
+        world.put(radar)
+        // The one you look at comes first. The others follow a moment later, or when you go back in time.
+        val from = System.currentTimeMillis()
+        launch {
+            delay(1800)
+            world.show(at(), true)
+        }
+        snapshotFlow(at).collect { world.show(it, System.currentTimeMillis() - from > 1800) }
+    }
     val flows = wind != null
     LaunchedEffect(style) {
         if (style == null) return@LaunchedEffect
