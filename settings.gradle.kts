@@ -4,5 +4,5 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "PhoneKit"
-include(":app", ":hidden")
+include(":app", ":hidden", ":discover")
 project(":hidden").projectDir = file("app/hidden")

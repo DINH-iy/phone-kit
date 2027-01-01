@@ -40,9 +40,16 @@
     <!-- The map asks for this, but works without it. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
 
+    <!-- Only our own helper for Google Discover can be asked with this. -->
+    <permission android:name="nl.phonekit.DISCOVER" android:protectionLevel="signature" />
+    <uses-permission android:name="nl.phonekit.DISCOVER" />
+
     <!-- Google's button bar is part of this app. Only used to look up where it puts its buttons. -->
     <queries>
         <package android:name="com.google.android.apps.nexuslauncher" />
+        <!-- For Google Discover: the Google app and our helper. -->
+        <package android:name="com.google.android.googlequicksearchbox" />
+        <package android:name="nl.phonekit.discover" />
         <!-- To show the installed apps. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
