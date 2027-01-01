@@ -73,7 +73,7 @@ class HomeActivity : ComponentActivity() {
             ours = types and BAR != 0
             arrived = hiding && ours && (arrived || !before) // Pushing back makes Android call this as well.
             if (arrived) barFading(2000) // After a PIN it can take a while before Android lets us.
-            HomeFront.barGone = hiding && ours
+            HomeFront.barGone = hiding && ours && !HomeFront.under
             if (arrived) pushBack()
         }
         getSystemService(WallpaperManager::class.java).addOnColorsChangedListener(wallpaperChanged, Handler(mainLooper))
@@ -143,6 +143,7 @@ class HomeActivity : ComponentActivity() {
     override fun onStop() {
         gone = true
         HomeFront.visible = false
+        HomeFront.under = false
         HomeFront.barGone = false
         stopPushing()
         hand.letGo()
@@ -224,7 +225,14 @@ class HomeActivity : ComponentActivity() {
     /** The notification panel shows Google's bar over us. */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        // When the panel closes, Android lets the bar fade away slowly. So it is pushed back, and covered until it is gone.
+        if (hasFocus && HomeFront.under && hiding && ours) {
+            arrived = true
+            barFading(2000)
+        }
+        if (!hasFocus) HomeFront.under = hiding && !gone
         HomeFront.barGone = hasFocus && hiding && ours
+        if (hasFocus) HomeFront.under = false
         if (!hasFocus) stopPushing() else if (arrived) pushBack()
     }
 
