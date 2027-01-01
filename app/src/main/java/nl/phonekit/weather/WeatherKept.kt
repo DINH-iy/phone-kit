@@ -96,11 +96,16 @@ object WeatherKept {
         }
     }
 
+    /** All over the world, by the English and the Dutch name: Paris and Parijs. */
     fun find(name: String): List<Found> {
-        val all = JSONObject(String(WeatherBox.get(
-            "https://geocoding-api.open-meteo.com/v1/search?name=${URLEncoder.encode(name, "UTF-8")}&count=12&language=en"
-        ))).optJSONArray("results") ?: return emptyList()
-        return (0..<all.length()).map { all.getJSONObject(it) }
+        return listOf("en", "nl").flatMap { language ->
+            val all = JSONObject(String(WeatherBox.get(
+                "https://geocoding-api.open-meteo.com/v1/search?name=${URLEncoder.encode(name, "UTF-8")}&count=12&language=$language"
+            ))).optJSONArray("results") ?: JSONArray()
+            (0..<all.length()).map { all.getJSONObject(it) }
+        }
+            // The biggest first, so it is the capital and not a village with the same name.
+            .distinctBy { it.getLong("id") }.sortedByDescending { it.optInt("population") }
             // Only towns and villages, not mountains or airports.
             .filter { it.optString("feature_code").startsWith("PPL") }
             .map { j ->
