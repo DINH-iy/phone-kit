@@ -13,7 +13,7 @@ Nothing at the moment.
 
 ## 2. Ready
 
-Not on the Pixel yet:
+On the Pixel since 1 January 2027, 1:45:
 
 - [x] **New name**: Fuck Google Restrictions.
 - [x] **New app icon**: white, with the purple and yellow squares.
