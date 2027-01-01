@@ -2,7 +2,7 @@
 
 The app was called Phone Kit before. The project folder and the code still have that name.
 
-Last updated: 1 January 2027, 2:57
+Last updated: 1 January 2027, 3:00
 
 - [ ] = still to do
 - [x] = done (done points go away at the next update)
@@ -13,10 +13,11 @@ Nothing at the moment.
 
 ## 2. Ready
 
-On the Pixel since 1 January 2027, 2:57:
+On the Pixel since 1 January 2027, 3:00:
 
 - [x] **Weather: swipe left and right** to the next or previous day, on the same screen. The Back button goes back to today. Over the card with the hours, your finger first scrolls through the hours.
 - [x] **Weather: 26 funny people** with the real Wojak faces. Who you see depends on the season, the weather, the time and special days like New Year, King's Day, Halloween and Christmas.
+- [x] **Weather: what it feels like, the chance of rain and the wind** are at the top of every day, where it was empty.
 - [x] **Weather widget: dark see-through background**, so it is easier to read.
 - [x] **Picture widget: always the whole picture.** Tap it to see it big, with Blur, Change and Remove under it, in the look of Google's own buttons. Double tap or two fingers zoom in. Tap next to it to close it. A blurred picture says "SPOILER" on the home screen.
 - [x] **Names under the icons all have the same size.**
