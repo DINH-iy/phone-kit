@@ -4,7 +4,6 @@ import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.Intent
 import android.content.res.Configuration
-import android.net.Uri
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Handler
@@ -26,6 +25,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
+import java.io.FileDescriptor
+import java.io.PrintWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -130,6 +131,12 @@ class HomeActivity : ComponentActivity() {
         view.seen(this)
         WeatherBox.seen(this)
         hideBar()
+    }
+
+    /** adb shell dumpsys activity nl.phonekit/.HomeActivity */
+    override fun dump(prefix: String, fd: FileDescriptor?, writer: PrintWriter, args: Array<out String>?) {
+        writer.println("${prefix}Swiping: ${view.peek()}; busy ${hand.busy}")
+        super.dump(prefix, fd, writer, args)
     }
 
     override fun onStop() {
