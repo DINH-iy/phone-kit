@@ -31,6 +31,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.delay
@@ -100,15 +101,31 @@ private fun seconds(on: Boolean): State<Float> {
     return t
 }
 
-/** Moves a little from side to side while it is [on], like somebody who stands there. */
+/** How somebody moves. */
+enum class Moves { SWAY, HOP, DANCE, SHIVER, GLIDE }
+
+/** Moves like that while it is [on]. Nobody is ever wild about it: it stands next to words that you are reading. */
 @Composable
-fun Modifier.sways(on: Boolean): Modifier {
+fun Modifier.moves(how: Moves, on: Boolean): Modifier {
     val t by seconds(on)
     return graphicsLayer {
-        // Drawn once, and only that picture is turned.
+        // Drawn once, and only that picture is moved.
         compositingStrategy = CompositingStrategy.Offscreen
         transformOrigin = TransformOrigin(.45f, .95f)
-        rotationZ = 1.4f * sin(t * 1.5f)
+        when (how) {
+            Moves.SWAY -> rotationZ = 1.4f * sin(t * 1.5f)
+            // Two jumps, and then a rest.
+            Moves.HOP -> (t % 3.6f).let { if (it < 1.1f) translationY = -7 * density * abs(sin(it / 1.1f * TURN)) }
+            Moves.DANCE -> {
+                rotationZ = 2.4f * sin(t * 3.2f)
+                scaleY = 1 - .016f * abs(sin(t * 3.2f))
+            }
+            Moves.SHIVER -> (t % 3f).let { if (it < 1.2f) translationX = .9f * density * sin(t * 40) * sin(it / 1.2f * TURN / 2) }
+            Moves.GLIDE -> {
+                translationX = 5 * density * sin(t * 1.1f)
+                rotationZ = 1.6f * sin(t * 1.1f)
+            }
+        }
     }
 }
 
