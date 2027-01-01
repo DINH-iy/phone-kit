@@ -85,7 +85,7 @@ fun DayCard(v: ParkView, chosen: ParkChoice?) {
         }
         val from = if (now.day == today) v.now else now.day.atStartOfDay()
         // Who only looks at prices wants to know when it is paid. With a time to leave, later is always cheaper, so then there is no best time.
-        val says = remember(now, from, clock24, v.peek) { if (now.until == null && (!v.peek || now.rates == null)) best(now, from, clock24) else now.rates?.let { paid(it, clock24) } ?: now.until?.let { "Until ${day(it.toLocalDate())} ${it.exact(clock24)}" }.orEmpty() }
+        val says = remember(now, from, clock24, v.peek) { if (now.until == null && (!v.peek || now.rates == null)) best(now, from, clock24) else now.rates?.let { paid(it, clock24) } ?: now.until?.let { say("Until {time}", day(it.toLocalDate()) + " " + it.exact(clock24)) }.orEmpty() }
         val name = if (chosen == null && now.rates != null) one?.title() else null
         // The bar under the finger. Its price comes over the other words, so the chart stays where it is.
         var held by remember(now) { mutableStateOf<Int?>(null) }
@@ -95,35 +95,35 @@ fun DayCard(v: ParkView, chosen: ParkChoice?) {
                 val here = now.here.takeIf { now.day == first && !v.come.isBefore(from) }
                 val least = ParkDay.cheapest(now.all, from).firstOrNull()
                 val cents = least?.cents
-                if (now.until == null && !v.peek && here != null && cents != null && here > cents) Txt("Saves ${price(here - cents, least.rough || now.all.any { it.rough && it.cents == here })}", 14f, 400, quiet = true)
+                if (now.until == null && !v.peek && here != null && cents != null && here > cents) Txt(say("Saves {price}", price(here - cents, least.rough || now.all.any { it.rough && it.cents == here })), 14f, 400, quiet = true)
             }
             held?.let { now.all.getOrNull(it)?.to(it) }?.let { (m, it) ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Txt(m.at.exact(clock24), 17f, 600, lines = 1)
                     val rate = now.rates?.getOrNull(it)
                     Txt(price(m.cents, m.rough), 17f, 600, lines = 1, color = Color(hourColour(m, now.stay(m.at))))
-                    if (rate != null) Txt(price(rate.cents, rate.rough) + "/h", 17f, 400, quiet = true, lines = 1)
+                    if (rate != null) Txt(price(rate.cents, rate.rough) + say("/h"), 17f, 400, quiet = true, lines = 1)
                     else if (one == null) Txt(tidy(m.name), 17f, 400, quiet = true, lines = 1)
                 }
             }
         }
-        if (now.rates != null) Txt(listOfNotNull("Per hour", name).joinToString(" · "), 14f, 400, quiet = true, lines = 1)
+        if (now.rates != null) Txt(listOfNotNull(say("Per hour"), name).joinToString(" · "), 14f, 400, quiet = true, lines = 1)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Bars(now, v.come, from, says, held, { held = it }) { t -> v.arrive(t.takeIf { it.isAfter(v.now) || !it.plusMinutes(30).isAfter(v.now) }) }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 for (t in if (clock24) listOf("0", "6", "12", "18", "24") else listOf("12 AM", "6 AM", "12 PM", "6 PM", "12 AM")) Txt(t, 12f, 400, quiet = true, lines = 1)
             }
         }
-        holiday(now.day)?.let { Txt("$it: prices can differ.", 14f, 500, color = Color(0xFFFFCB3D)) }
+        holiday(now.day)?.let { Txt(say("{holiday}: prices can differ.", say(it)), 14f, 500, color = Color(0xFFFFCB3D)) }
         if (open) {
             for (h in now.hours) Row(Modifier.fillMaxWidth()) {
-                Txt(if (now.hours.size == 1) "All day" else "${h.from.exact(clock24)} – ${h.to.exact(clock24).let { if (it == "00:00") "24:00" else it }}", 15f, 400, Modifier.width(118.dp), quiet = true)
+                Txt(if (now.hours.size == 1) say("All day") else "${h.from.exact(clock24)} – ${h.to.exact(clock24).let { if (it == "00:00") "24:00" else it }}", 15f, 400, Modifier.width(118.dp), quiet = true)
                 Txt(tidy(h.name), 15f, 400, Modifier.weight(1f).padding(end = 8.dp), lines = 1)
-                Txt(price(h.cents, h.rough) + if (one == null || (h.cents ?: 0) == 0) "" else "/h", 15f, 600)
+                Txt(price(h.cents, h.rough) + if (one == null || (h.cents ?: 0) == 0) "" else say("/h"), 15f, 600)
             }
-            now.whole?.takeIf { it > 0 }?.let { w -> Row(Modifier.fillMaxWidth()) { Txt("24 hours", 15f, 400, Modifier.weight(1f), quiet = true); Txt(euro(w), 15f, 600) } }
+            now.whole?.takeIf { it > 0 }?.let { w -> Row(Modifier.fillMaxWidth()) { Txt(say("24 hours"), 15f, 400, Modifier.weight(1f), quiet = true); Txt(euro(w), 15f, 600) } }
         }
-        if (now.hours.size > 1 || now.whole != null) ParkButton(if (open) "Less" else "All times", Modifier.fillMaxWidth()) { open = !open }
+        if (now.hours.size > 1 || now.whole != null) ParkButton(if (open) say("Less") else say("All times"), Modifier.fillMaxWidth()) { open = !open }
     }
 }
 
@@ -134,34 +134,34 @@ private fun rates(d: ParkData, c: ParkChoice, day: LocalDate) =
 /** "Paid 18:00 – 24:00 · €1.33/h". */
 private fun paid(rates: List<ParkMoment>, clock24: Boolean): String {
     val all = ParkDay.stretches(rates.map { ParkMoment(it.at, it.cents, "", it.rough) })
-    fun what(s: ParkStretch) = price(s.cents, s.rough) + if (s.cents == 0) "" else "/h"
-    if (all.size == 1) return what(all[0]) + " all day"
+    fun what(s: ParkStretch) = price(s.cents, s.rough) + if (s.cents == 0) "" else say("/h")
+    if (all.size == 1) return say("{price} all day", what(all[0]))
     val cost = all.filter { it.cents != 0 }
     val times = ArrayList<Pair<LocalDateTime, LocalDateTime>>()
     for (s in cost) if (times.lastOrNull()?.second == s.from) times[times.lastIndex] = times.last().first to s.to else times += s.from to s.to
     fun end(t: LocalDateTime) = t.exact(clock24).let { if (it == "00:00") "24:00" else it }
-    return "Paid " + times.take(3).joinToString(", ") { (a, b) -> "${a.exact(clock24)} – ${end(b)}" } + if (cost.map { it.cents }.distinct().size == 1) " · " + what(cost[0]) else ""
+    return say("Paid {times}", times.take(3).joinToString(", ") { (a, b) -> "${a.exact(clock24)} – ${end(b)}" }) + if (cost.map { it.cents }.distinct().size == 1) " · " + what(cost[0]) else ""
 }
 
 /** "Free if you arrive until 7:00 AM or from 11:00 PM". */
 private fun best(p: DayPrices, from: LocalDateTime, clock24: Boolean): String {
     val all = ParkDay.cheapest(p.all, from)
-    val cents = all.firstOrNull()?.cents ?: return "No price for this long"
+    val cents = all.firstOrNull()?.cents ?: return say("No price for this long")
     val what = price(cents, all.any { it.rough })
     val end = p.day.plusDays(1).atStartOfDay()
     val times = all.mapIndexed { i, s ->
         val begins = i == 0 && !s.from.isAfter(from)
         val last = s.to.minusMinutes(30)
         when {
-            begins && s.to == end -> return what + if (from == p.day.atStartOfDay()) " all day" else " the rest of the day"
-            begins && !last.isAfter(from) -> "now"
-            begins -> "until ${last.exact(clock24)}"
-            s.to == end -> "from ${s.from.exact(clock24)}"
-            last == s.from -> "at ${s.from.exact(clock24)}"
-            else -> "between ${s.from.exact(clock24)} and ${last.exact(clock24)}"
+            begins && s.to == end -> return say(if (from == p.day.atStartOfDay()) "{price} all day" else "{price} the rest of the day", what)
+            begins && !last.isAfter(from) -> say("now")
+            begins -> say("until {time}", last.exact(clock24))
+            s.to == end -> say("from {time}", s.from.exact(clock24))
+            last == s.from -> say("at {time}", s.from.exact(clock24))
+            else -> say("between {start} and {end}", s.from.exact(clock24), last.exact(clock24))
         }
     }
-    return what + " if you arrive " + if (times.size < 2) times.joinToString() else times.dropLast(1).joinToString(", ") + " or " + times.last()
+    return say("{price} if you arrive {when}", what, if (times.size < 2) times.joinToString() else say("{first} or {last}", times.dropLast(1).joinToString(", "), times.last()))
 }
 
 private fun hourColour(m: ParkMoment, stay: Int) = parkColour(m.cents?.let { it * 60 / stay.coerceAtLeast(60) })

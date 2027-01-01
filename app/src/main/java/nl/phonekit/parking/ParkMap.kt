@@ -11,7 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import java.time.LocalDateTime
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -35,24 +37,64 @@ fun parkColour(cents: Int?): Int = when {
     else -> 0xFFFF5F5F
 }.toInt()
 
-/** All zones on the map, with the colour of an hour from then on. Slow: call it away from the main thread. */
-private fun zonesAt(d: ParkData, come: LocalDateTime, chosen: String?): String {
+/** A zone with its areas as text for the map. That is most of the work and never changes, only the prices do. So it is done once, when the zone first comes into view. */
+private class ZoneShape(val zone: ParkZone) {
+    val areas by lazy {
+        // A ring in a ring is a hole. Each other one is an area of its own.
+        zone.rings.filter { r -> zone.rings.none { it !== r && within(r, it) } }.map { o ->
+            buildString {
+                ring(this, o)
+                for (r in zone.rings) if (r !== o && within(r, o)) { append(','); ring(this, r) }
+            }
+        }
+    }
+    /** For far away: no holes, and no corners that are closer together than you can see. */
+    val rough by lazy { zone.rings.filter { r -> zone.rings.none { it !== r && within(r, it) } }.map { buildString { ring(this, thin(it)) } } }
+    private val west = zone.rings.minOf { r -> (r.indices step 2).minOf { r[it] } } / ParkZone.GRID
+    private val east = zone.rings.maxOf { r -> (r.indices step 2).maxOf { r[it] } } / ParkZone.GRID
+    private val south = zone.rings.minOf { r -> (1 until r.size step 2).minOf { r[it] } } / ParkZone.GRID
+    private val north = zone.rings.maxOf { r -> (1 until r.size step 2).maxOf { r[it] } } / ParkZone.GRID
+
+    fun on(b: LatLngBounds) = south < b.latitudeNorth && north > b.latitudeSouth && west < b.longitudeEast && east > b.longitudeWest
+}
+
+private val LatLngBounds.high get() = latitudeNorth - latitudeSouth
+private val LatLngBounds.wide get() = longitudeEast - longitudeWest
+/** With as much around it on each side. */
+private fun LatLngBounds.around() = LatLngBounds.from(latitudeNorth + high, longitudeEast + wide, latitudeSouth - high, longitudeWest - wide)
+
+/** Only the corners that are about 150 m apart. What is smaller than that becomes a little square. */
+private fun thin(r: IntArray): IntArray {
+    val high = .00135 * ParkZone.GRID
+    val wide = .0022 * ParkZone.GRID
+    val b = ArrayList<Int>()
+    for (i in r.indices step 2) if (b.isEmpty() || abs(r[i] - b[b.size - 2]) > wide || abs(r[i + 1] - b[b.size - 1]) > high) { b += r[i]; b += r[i + 1] }
+    if (b.size >= 8) return b.toIntArray()
+    val x = (r.indices step 2).map { r[it] }
+    val y = (1 until r.size step 2).map { r[it] }
+    return intArrayOf(x.min(), y.min(), x.max(), y.min(), x.max(), y.max(), x.min(), y.max())
+}
+
+/** From this height of the part of the map, in degrees, the shapes are rough. */
+private const val FAR = 1.5
+
+/** Slow: call it away from the main thread. */
+private fun shapes(d: ParkData) = d.zones.filter { it.rings.isNotEmpty() && (it.kind == ParkKind.STREET || it.kind == ParkKind.BLUE) && !it.ticket }.map(::ZoneShape)
+
+/** The zones on the map, with the colour of an hour from then on. Call it away from the main thread. */
+private fun zonesAt(d: ParkData, all: List<ZoneShape>, come: LocalDateTime, chosen: String?, far: Boolean): String {
     val b = StringBuilder("""{"type":"FeatureCollection","features":[""")
     var first = true
-    for (z in d.zones) {
-        if (z.rings.isEmpty() || (z.kind != ParkKind.STREET && z.kind != ParkKind.BLUE) || z.ticket) continue
+    for (s in all) {
+        val z = s.zone
         val cents = if (z.kind == ParkKind.BLUE) null else d.price(z, come, 60)?.cents
         val colour = if (z.kind == ParkKind.BLUE) 0x5A9BFF else parkColour(cents) and 0xFFFFFF
-        val price = if (cents == null) "" else if (cents == 0) euro(0) else euro(cents).removeSuffix(".00") + "/h"
-        // A ring in a ring is a hole. Each other one is an area of its own.
-        val outer = z.rings.filter { r -> z.rings.none { it !== r && within(r, it) } }
-        for (o in outer) {
+        val price = if (cents == null) "" else if (cents == 0) euro(0) else whole(euro(cents)) + say("/h")
+        for (area in if (far) s.rough else s.areas) {
             if (!first) b.append(',')
             first = false
             b.append("""{"type":"Feature","properties":{"on":${if (z.id == chosen) 1 else 0},"price":"$price","cents":${cents ?: 0},"colour":"#%06X"},"geometry":{"type":"Polygon","coordinates":[""".format(colour))
-            ring(b, o)
-            for (r in z.rings) if (r !== o && within(r, o)) { b.append(','); ring(b, r) }
-            b.append("]}}")
+            b.append(area).append("]}}")
         }
     }
     return b.append("]}").toString()
@@ -112,6 +154,13 @@ fun ParkMap(
     MapLife(view)
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
+    // The zones and meters in here are on the map. The rest of the country isn't made until you go there.
+    var part by remember { mutableStateOf<LatLngBounds?>(null) }
+    fun look(m: MapLibreMap) {
+        val seen = m.projection.getVisibleRegion(true).latLngBounds
+        val now = part
+        if (now == null || !now.contains(seen) || now.high > 12 * seen.high || now.high > FAR && 3 * seen.high < FAR) part = seen.around()
+    }
     val tapped by rememberUpdatedState(tap)
     val held by rememberUpdatedState(hold)
     LaunchedEffect(view) {
@@ -119,7 +168,8 @@ fun ParkMap(
             map = m
             m.prefetchZoomDelta = 0
             m.setLatLngBoundsForCameraTarget(LatLngBounds.from(53.8, 7.6, 50.5, 3.0))
-            m.addOnCameraIdleListener { eye.at = m.cameraPosition }
+            m.addOnCameraMoveListener { look(m) }
+            m.addOnCameraIdleListener { eye.at = m.cameraPosition; look(m) }
             m.addOnMapClickListener { tapped(ParkSpot(it.latitude, it.longitude)); true }
             m.addOnMapLongClickListener {
                 view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -130,23 +180,31 @@ fun ParkMap(
                 it.addImage("shield", mapShield(dp))
                 it.addImage("meter", sign(dp, 15f))
                 it.addImage("nearest", sign(dp, 26f))
+                look(m)
                 style = it
             }
         }
     }
-    LaunchedEffect(style, d, come, zone) {
+    val shapes by produceState(emptyList<ZoneShape>(), d) { value = if (d == null) emptyList() else withContext(Dispatchers.Default) { shapes(d) } }
+    val want by rememberUpdatedState(come to zone)
+    // While you slide through the day or over the map, it skips what is over already.
+    LaunchedEffect(style, d, shapes) {
         val s = style ?: return@LaunchedEffect
-        if (d == null) return@LaunchedEffect
-        val all = withContext(Dispatchers.Default) { zonesAt(d, come, zone) }
-        s.getSourceAs<GeoJsonSource>("zones")?.setGeoJson(all)
+        if (d == null || shapes.isEmpty()) return@LaunchedEffect
+        snapshotFlow { want to part }.conflate().collect { (w, p) ->
+            if (p == null) return@collect
+            s.getSourceAs<GeoJsonSource>("zones")?.setGeoJson(withContext(Dispatchers.Default) { zonesAt(d, shapes.filter { it.on(p) }, w.first, w.second, p.high > FAR) })
+        }
     }
     LaunchedEffect(style, d) {
         val s = style ?: return@LaunchedEffect
         if (d == null) return@LaunchedEffect
-        val all = withContext(Dispatchers.Default) {
-            d.meters.joinToString(",", """{"type":"FeatureCollection","features":[""", "]}") { """{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[${it.at.lon},${it.at.lat}]}}""" }
+        snapshotFlow { part }.conflate().collect { p ->
+            // Further away the map doesn't show them.
+            val near = if (p == null || p.high > 1) emptyList() else withContext(Dispatchers.Default) { d.meters.filter { p.contains(LatLng(it.at.lat, it.at.lon)) } }
+            val all = near.joinToString(",", """{"type":"FeatureCollection","features":[""", "]}") { """{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[${it.at.lon},${it.at.lat}]}}""" }
+            s.getSourceAs<GeoJsonSource>("meters")?.setGeoJson(all)
         }
-        s.getSourceAs<GeoJsonSource>("meters")?.setGeoJson(all)
     }
     LaunchedEffect(style, meter) { style?.getSourceAs<GeoJsonSource>("meter")?.setGeoJson(point(meter)) }
     LaunchedEffect(style, me) { style?.getSourceAs<GeoJsonSource>("me")?.setGeoJson(point(me)) }

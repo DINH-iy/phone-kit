@@ -17,6 +17,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -33,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -64,7 +66,11 @@ private const val SEAT = "M6 11V7a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4M4 11a2 2 0 0 1
 fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit) {
     val c = LocalContext.current
     val d = ParkBox.data
-    LaunchedEffect(d, v.to?.at, v.come, v.stay, v.until, v.car, v.me != null, v.own, v.asks) { v.plan() }
+    LaunchedEffect(d, v.to?.at, v.come, v.stay, v.until, v.car, v.me != null, v.own, v.asks) {
+        // Not for every time you slide past.
+        if (v.peek) delay(250)
+        v.plan()
+    }
     val search = v.over == ParkOver.SEARCH || v.over == ParkOver.OWN
     BackHandler(search || v.chosen != null || v.spot != null || v.to != null) {
         when {
@@ -75,12 +81,12 @@ fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit) {
             else -> v.go(null)
         }
     }
-    if (search) return Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { if (v.over == ParkOver.OWN) ParkSearch(v, "Park where instead?", v::compare) else ParkSearch(v, "Where to?", v::go) }
+    if (search) return Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { if (v.over == ParkOver.OWN) ParkSearch(v, say("Park where instead?"), v::compare) else ParkSearch(v, say("Where to?"), v::go) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val high = maxHeight
         val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val middle = high * if (v.to == null) .46f else .55f
-        val over = bar + 128.dp
+        val over = bar + if (v.peek) 234.dp else 128.dp
         // Only the bar to pull at stays then, above the buttons of the phone.
         val under = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val low = 48.dp + under
@@ -91,12 +97,12 @@ fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit) {
     }
     v.naming?.let { NameFavourite(v, it) }
     when (v.over) {
-        ParkOver.TIME -> ParkSheet("When", v) { TimeSheet(v) }
-        ParkOver.LIMITS -> ParkSheet("Best for you", v) { LimitSheet(v) }
-        ParkOver.CAR -> ParkSheet("Your car", v) { CarSheet(v) }
-        ParkOver.PAY -> ParkTimer.now?.let { p -> ParkSheet("Pay", v) { PaySheet(p) } }
+        ParkOver.TIME -> ParkSheet(say("When"), v) { TimeSheet(v) }
+        ParkOver.LIMITS -> ParkSheet(say("Best for you"), v) { LimitSheet(v) }
+        ParkOver.CAR -> ParkSheet(say("Your car"), v) { CarSheet(v) }
+        ParkOver.PAY -> ParkTimer.now?.let { p -> ParkSheet(say("Pay"), v) { PaySheet(p) } }
         ParkOver.UNTIL -> ParkTimer.now?.let { p ->
-            ParkSheet("Leave", v) { DayAndTime("Leave at", time(p.until), v.now, true) { ParkTimer.start(c, Parked(p.name, p.code, p.zone, p.at, p.from, millis(if (it.isAfter(v.now)) it else v.now.plusHours(1)), p.plate)) } }
+            ParkSheet(say("Leave"), v) { DayAndTime(say("Leave at"), time(p.until), v.now, true) { ParkTimer.start(c, Parked(p.name, p.code, p.zone, p.at, p.from, millis(if (it.isAfter(v.now)) it else v.now.plusHours(1)), p.plate)) } }
         }
         else -> Unit
     }
@@ -108,18 +114,18 @@ private fun androidx.compose.ui.unit.Dp.px() = with(LocalDensity.current) { roun
 @Composable
 private fun ParkingMap(v: ParkView, low: Int, top: Int) {
     val d = ParkBox.data
-    fun price(ch: ParkChoice) = v.price(ch).removeSuffix(".00")
+    fun price(ch: ParkChoice) = whole(v.price(ch))
     val near = v.near
     val labels = remember(v.shown, v.chosen, v.tips, near) {
         v.chosen?.move?.let { listOf(it.first, it.next).map { ch -> ParkLabel(ch.at, price(ch), v.colour(ch), false) } }
-            ?: v.shown.filter { it.total != null && it !== near }.map { ch -> ParkLabel(ch.at, listOfNotNull(v.word(ch), price(ch)).joinToString(" "), v.colour(ch), ch === v.chosen) }
+            ?: v.shown.filter { it.total != null && it !== near }.map { ch -> ParkLabel(ch.at, listOfNotNull(v.word(ch)?.let { say(it) }, price(ch)).joinToString(" "), v.colour(ch), ch === v.chosen) }
     }
     // Where you want to be never looks like a place that was found.
     val goal = remember(v.to, d, v.come, v.stay, v.chosen, v.tips, near, labels) {
         val to = v.to ?: return@remember null
         if (v.chosen?.move != null && labels.any { it.at.far(to.at) < 120 }) return@remember null
         val best = near?.let(v::word)?.takeIf { it == "Best" }
-        ParkLabel(to.at, listOfNotNull(if (best == null) "Here" else "Here · $best", (near ?: v.at(to.at))?.takeIf { it.there != null }?.let(::price)).joinToString(" "), HERE, near != null && near === v.chosen)
+        ParkLabel(to.at, listOfNotNull(if (best == null) say("Here") else say("Here") + " · " + say(best), (near ?: v.at(to.at))?.takeIf { it.there != null }?.let(::price)).joinToString(" "), HERE, near != null && near === v.chosen)
     }
     val here = v.spot ?: v.me.takeIf { v.to == null }
     val zone = v.chosen?.zone ?: remember(here, d, v.come, v.stay) { here?.let(v::at)?.zone }
@@ -144,7 +150,7 @@ private fun ParkingMap(v: ParkView, low: Int, top: Int) {
 private fun BoxScope.Over(v: ParkView, askPlace: () -> Unit) {
     val c = LocalContext.current
     FloatingActionButton(
-        { if (ParkBox.allowed(c)) v.home() else askPlace() }, Modifier.align(Alignment.BottomEnd).padding(16.dp).semantics { contentDescription = "Where I am" },
+        { if (ParkBox.allowed(c)) v.home() else askPlace() }, Modifier.align(Alignment.BottomEnd).padding(16.dp).semantics { contentDescription = say("Where I am") },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.primary,
     ) { ParkMark(ParkMarks.AIM, 24) }
     Legend(Modifier.align(Alignment.BottomStart).padding(16.dp))
@@ -159,33 +165,66 @@ private fun Top(v: ParkView, modifier: Modifier) = Column(
     Surface({ v.over = ParkOver.SEARCH }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = CircleShape, color = scheme.surfaceContainerHigh, shadowElevation = 4.dp) {
         Row(Modifier.height(56.dp).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             ParkMark(GLASS, 22, scheme.onSurfaceVariant)
-            Txt(v.to?.full ?: "Where to?", 16.5f, 400, Modifier.weight(1f).padding(horizontal = 14.dp), quiet = v.to == null, lines = 1)
+            Txt(v.to?.full ?: say("Where to?"), 16.5f, 400, Modifier.weight(1f).padding(horizontal = 14.dp), quiet = v.to == null, lines = 1)
             v.to?.let { p ->
                 val on = v.favourite(p) != null
-                IconButton({ v.star(p) }, Modifier.semantics { contentDescription = if (on) "Change favourite" else "Add to favourites" }) { ParkMark(ParkMarks.STAR, 22, if (on) scheme.primary else LocalContentColor.current, on) }
+                IconButton({ v.star(p) }, Modifier.semantics { contentDescription = if (on) say("Change favourite") else say("Add to favourites") }) { ParkMark(ParkMarks.STAR, 22, if (on) scheme.primary else LocalContentColor.current, on) }
             }
-            if (v.to != null) MarkButton(Marks.CLOSE, "Clear") { v.go(null) }
-            FilledTonalIconButton({ v.over = ParkOver.CAR }, Modifier.semantics { contentDescription = "Your car" }) { ParkMark(Marks.CAR, 22) }
+            if (v.to != null) MarkButton(Marks.CLOSE, say("Clear")) { v.go(null) }
+            FilledTonalIconButton({ v.over = ParkOver.CAR }, Modifier.semantics { contentDescription = say("Your car") }) { ParkMark(Marks.CAR, 22) }
         }
     }
     val clock24 = DateFormat.is24HourFormat(LocalContext.current)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
         val at = v.later
         val until = v.until?.let { (if (it.toLocalDate() == v.come.toLocalDate()) "" else day(it.toLocalDate()) + " ") + it.exact(clock24) }
-        Chip(ParkMarks.CLOCK, "${if (at == null) "Now" else (if (at.toLocalDate() == v.now.toLocalDate()) "" else day(at.toLocalDate()) + " ") + at.exact(clock24)}${if (v.peek) "" else if (until == null) " · " + lasts(v.stay) else " – $until"}", "When") { v.over = ParkOver.TIME }
+        if (!v.peek) Chip(ParkMarks.CLOCK, "${if (at == null) say("Now") else (if (at.toLocalDate() == v.now.toLocalDate()) "" else day(at.toLocalDate()) + " ") + at.exact(clock24)}${if (until == null) " · " + lasts(v.stay) else " – $until"}", say("When")) { v.over = ParkOver.TIME }
+        Chip(ParkMarks.EURO, say("Only prices"), if (v.peek) say("On") else say("Off"), v.peek) { v.peek(!v.peek) }
         val car = v.car
-        Chip(ParkMarks.PEOPLE, "${car.people}", "People") { v.over = ParkOver.LIMITS }
-        Chip(ParkMarks.EURO, if (car.spend == 0) "Any" else (car.spend / 100.0).let { if (it % 1 == 0.0) "${it.toInt()}" else "%.2f".format(java.util.Locale.ROOT, it) }, "Money at most") { v.over = ParkOver.LIMITS }
-        Chip(ParkMarks.WALK, "${car.walk} min", "Walk at most") { v.over = ParkOver.LIMITS }
-        Chip(ParkMarks.TRANSIT, when (car.ride) { 0 -> "No"; Int.MAX_VALUE -> "Any"; else -> "${car.ride} min" }, "Transit at most") { v.over = ParkOver.LIMITS }
-        Chip(SEAT, ParkCar.EASE[car.ease].first, "What counts more") { v.over = ParkOver.LIMITS }
+        Chip(ParkMarks.PEOPLE, "${car.people}", say("People")) { v.over = ParkOver.LIMITS }
+        Chip(ParkMarks.EURO, if (car.spend == 0) say("Any") else (car.spend / 100.0).let { if (it % 1 == 0.0) "${it.toInt()}" else "%.2f".format(ParkWords.locale, it) }, say("Money at most")) { v.over = ParkOver.LIMITS }
+        Chip(ParkMarks.WALK, say("{n} min", car.walk), say("Walk at most")) { v.over = ParkOver.LIMITS }
+        Chip(ParkMarks.TRANSIT, when (car.ride) { 0 -> say("No"); Int.MAX_VALUE -> say("Any"); else -> say("{n} min", car.ride) }, say("Transit at most")) { v.over = ParkOver.LIMITS }
+        Chip(SEAT, say(ParkCar.EASE[car.ease].first), say("What counts more")) { v.over = ParkOver.LIMITS }
+    }
+    if (v.peek) Moment(v, clock24)
+}
+
+/** Slides through the day, with what an hour costs then on the map. */
+@Composable
+private fun Moment(v: ParkView, clock24: Boolean) = Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), RoundedCornerShape(26.dp), MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 2.dp) {
+    val view = LocalView.current
+    val come = v.come
+    val today = v.now.toLocalDate()
+    // What is over already becomes now.
+    fun to(t: LocalDateTime) = v.arrive(t.takeIf { it.isAfter(v.now) })
+    Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 2.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ to(come.minusDays(1)) }, Modifier.semantics { contentDescription = say("A day earlier") }, enabled = come.toLocalDate() > today) { ParkMark("M14.500 6l-6 6l6 6", 22) }
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = say("choose the day and time")) { v.over = ParkOver.TIME }, Alignment.Center) { Txt(day(come.toLocalDate()), 16f, 500, lines = 1) }
+            IconButton({ to(come.plusDays(1)) }, Modifier.semantics { contentDescription = say("A day later") }, enabled = come.toLocalDate() < today.plusDays(31)) { ParkMark("M9.500 6l6 6l-6 6", 22) }
+            Txt(come.exact(clock24), 20f, 600, Modifier.padding(horizontal = 10.dp), lines = 1)
+            TextButton({ v.arrive(null) }, enabled = v.later != null) { Txt(say("Now"), 15f, 500, lines = 1) }
+        }
+        Slider(
+            come.hour * 2 + come.minute / 30f, {
+                val half = (it + .5f).toInt().coerceIn(0, 47)
+                val t = come.toLocalDate().atTime(half / 2, half % 2 * 30)
+                if (t != v.come && (t.isAfter(v.now) || v.later != null)) {
+                    to(t)
+                    view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK)
+                }
+            }, Modifier.padding(horizontal = 12.dp).semantics { contentDescription = say("Time, {time}", come.exact(clock24)) }, valueRange = 0f..47f,
+        )
     }
 }
 
 @Composable
-private fun Chip(mark: String, text: String, says: String, press: () -> Unit) = ElevatedAssistChip(
-    press, { Txt(text, 14f, 500, lines = 1) }, Modifier.semantics { contentDescription = "$says: $text" }, leadingIcon = { ParkMark(mark, 18, MaterialTheme.colorScheme.primary) },
-    colors = AssistChipDefaults.elevatedAssistChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, labelColor = MaterialTheme.colorScheme.onSurface),
+private fun Chip(mark: String, text: String, says: String, on: Boolean = false, press: () -> Unit) = ElevatedAssistChip(
+    press, { Txt(text, 14f, 500, lines = 1) }, Modifier.semantics { contentDescription = "$says: $text" }, leadingIcon = { ParkMark(mark, 18, if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary) },
+    colors = AssistChipDefaults.elevatedAssistChipColors(
+        containerColor = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh, labelColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+    ),
 )
 
 /** What the colours are, for an hour. */
@@ -195,7 +234,7 @@ private fun Legend(modifier: Modifier) = Row(modifier.clip(CircleShape).backgrou
         Box(Modifier.size(9.dp).clip(CircleShape).background(Color(parkColour(p))))
         Txt(t, 11f, 500, Modifier.padding(start = 3.dp), lines = 1)
     }
-    Txt("/h", 11f, 400, quiet = true, lines = 1)
+    Txt(say("/h"), 11f, 400, quiet = true, lines = 1)
 }
 
 @Composable
@@ -216,7 +255,7 @@ private fun Panel(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit)
         // From one place back to the comparison.
         if (v.to != null && (chosen != null || v.spot != null)) TextButton(v::all, Modifier.heightIn(min = 48.dp)) {
             ParkMark(Marks.BACK, 20)
-            Txt("All options", 15f, 500, Modifier.padding(start = 8.dp))
+            Txt(say("All options"), 15f, 500, Modifier.padding(start = 8.dp))
         }
         when {
             d == null -> Fetching(v)
@@ -230,13 +269,13 @@ private fun Panel(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit)
             v.me?.let { m -> v.look?.let { it.far(m) < 300 } } == true -> Here(v, v.me!!, v.blur, told)
             else -> {
                 Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                    Hint(ParkMarks.TAP, "Tap the map", "for a price")
-                    Hint(ParkMarks.PLACE, "Hold the map", "to compare")
+                    Hint(ParkMarks.TAP, say("Tap the map"), say("for a price"))
+                    Hint(ParkMarks.PLACE, say("Hold the map"), say("to compare"))
                 }
-                if (!ParkBox.allowed(c)) ParkButton("Use where I am", Modifier.fillMaxWidth(), true, askPlace)
+                if (!ParkBox.allowed(c)) ParkButton(say("Use where I am"), Modifier.fillMaxWidth(), true, askPlace)
             }
         }
-        if (d != null && (elsewhere || ParkTimer.now == null)) Txt(if (ParkBox.failed) "No new prices. These are from ${LocalDate.ofEpochDay(d.asked / 86_400_000)}." else "Prices can be wrong. The sign counts.", 12f, 400, Modifier.fillMaxWidth(), quiet = true, align = TextAlign.Center)
+        if (d != null && (elsewhere || ParkTimer.now == null)) Txt(if (ParkBox.failed) say("No new prices. These are from {date}.", LocalDate.ofEpochDay(d.asked / 86_400_000)) else say("Prices can be wrong. The sign counts."), 12f, 400, Modifier.fillMaxWidth(), quiet = true, align = TextAlign.Center)
     }
 }
 
@@ -257,10 +296,10 @@ private fun Favourites(v: ParkView) = Row(Modifier.fillMaxWidth().horizontalScro
 @Composable
 private fun Fetching(v: ParkView) = Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
     if (ParkBox.failed && !ParkBox.busy) {
-        Txt("No prices. Is there internet?", 16f, 500)
-        ParkButton("Try again", main = true) { v.again() }
+        Txt(say("No prices. Is there internet?"), 16f, 500)
+        ParkButton(say("Try again"), main = true) { v.again() }
     } else {
-        Txt("Fetching all prices…", 16f, 500)
+        Txt(say("Fetching all prices…"), 16f, 500)
         LinearProgressIndicator({ ParkBox.part.coerceIn(.02f, 1f) }, Modifier.fillMaxWidth())
     }
 }
@@ -274,7 +313,7 @@ private fun Finding(v: ParkView, modifier: Modifier) {
     AnimatedVisibility(v.step != null && v.to != null && v.panel != PanelAt.HIGH, modifier, fadeIn() + slideInVertically { -it / 2 }, fadeOut() + slideOutVertically { -it / 2 }) {
         val scheme = MaterialTheme.colorScheme
         Surface(
-            Modifier.semantics(true) { liveRegion = LiveRegionMode.Polite; contentDescription = if (last == ParkStep.DONE) "Found" else "Finding the best parking: ${last.label}" },
+            Modifier.semantics(true) { liveRegion = LiveRegionMode.Polite; contentDescription = if (last == ParkStep.DONE) say("Found") else say("Finding the best parking: {step}", last.label) },
             CircleShape, scheme.surfaceContainerHigh, scheme.onSurface, shadowElevation = 4.dp,
         ) {
             Row(Modifier.padding(14.dp, 7.dp).clearAndSetSemantics { }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
@@ -298,14 +337,14 @@ private fun Finding(v: ParkView, modifier: Modifier) {
 private fun Choices(v: ParkView) {
     val today = v.come.toLocalDate().number()
     if (v.choices.isEmpty()) {
-        if (!v.busy) Txt("No paid parking known here. Probably free.", 16f, 500, Modifier.padding(8.dp))
+        if (!v.busy) Txt(say("No paid parking known here. Probably free."), 16f, 500, Modifier.padding(8.dp))
         return
     }
     val ask = v.asked ?: return
-    if (v.lost) Warning("Your saved place isn't possible now.")
+    if (v.lost) Warning(say("Your saved place isn't possible now."))
     v.to?.let { to ->
         Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Txt("All options", 17f, 600, Modifier.weight(1f).semantics { heading() })
+            Txt(say("All options"), 17f, 600, Modifier.weight(1f).semantics { heading() })
             SaveTrip(v, v.trip(to, ask))
         }
     }
@@ -313,20 +352,20 @@ private fun Choices(v: ParkView) {
     val (old, sure) = v.shown.filter { it.total != null }.partition { it.old(today) || it.over(v.stay) }
     val (fit, not) = sure.partition { ParkPlan.over(it, ask) == null }
     if (v.tips.isEmpty()) {
-        if (not.isNotEmpty()) Txt("Nothing fits. Closest:", 17f, 600, Modifier.padding(horizontal = 8.dp).semantics { heading() })
+        if (not.isNotEmpty()) Txt(say("Nothing fits. Closest:"), 17f, 600, Modifier.padding(horizontal = 8.dp).semantics { heading() })
         not.sortedBy { it.total!! + 30 * it.minutes }.take(3).takeIf { it.isNotEmpty() }?.let { l -> Block(l.size) { i, shape -> ChoiceRow(v, l[i], shape, not = ParkPlan.over(l[i], ask)) } }
     } else Block(v.tips.size) { i, shape -> ChoiceRow(v, v.tips[i].choice, shape, v.tips[i].why, tip = v.tips[i]) }
     val first = if (v.tips.isEmpty()) not.sortedBy { it.total!! + 30 * it.minutes }.take(3) else v.tips.map { it.choice }
     val more = fit.filter { it !in first }.map { it to null } + not.filter { it !in first }.map { it to ParkPlan.over(it, ask) } +
-        old.map { it to if (it.over(v.stay)) "Shorter stay only" else "Old price" } + v.shown.filter { it.total == null }.map { it to "No price known" }
-    if (v.shown.isEmpty()) Txt("None here.", 16f, 500, Modifier.padding(8.dp))
+        old.map { it to if (it.over(v.stay)) say("Shorter stay only") else say("Old price") } + v.shown.filter { it.total == null }.map { it to say("No price known") }
+    if (v.shown.isEmpty()) Txt(say("None here."), 16f, 500, Modifier.padding(8.dp))
     var open by remember(v.to, v.group) { mutableStateOf(v.group != ParkGroup.ALL) }
-    if (more.isNotEmpty() && !open) ParkButton("${more.size} more", Modifier.fillMaxWidth()) { open = true }
+    if (more.isNotEmpty() && !open) ParkButton(say("{n} more", more.size), Modifier.fillMaxWidth()) { open = true }
     if (open) Block(more.size) { i, shape -> ChoiceRow(v, more[i].first, shape, not = more[i].second) }
-    Txt((if (v.peek) "Prices are for 1 hour. " else "") + "Minutes are one way. Prices include the way back." + if (v.shown.any(v::about)) " ~ is an estimate." else "", 12.5f, 400, Modifier.padding(horizontal = 8.dp), quiet = true)
+    Txt(listOfNotNull(say("Prices are for 1 hour.").takeIf { v.peek }, say("Minutes are one way. Prices include the way back."), say("~ is an estimate.").takeIf { v.shown.any(v::about) }).joinToString(" "), 12.5f, 400, Modifier.padding(horizontal = 8.dp), quiet = true)
     val own = v.own
-    TextButton({ if (own == null) v.over = ParkOver.OWN else v.compare(null) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Txt(if (own == null) "+ Compare another place" else "Remove ${own.name}", 15f, 500, lines = 1) }
-    if (ParkBox.guessed && !v.busy) Txt("No roads found, so times are a guess.", 12f, 400, Modifier.padding(horizontal = 8.dp), quiet = true)
+    TextButton({ if (own == null) v.over = ParkOver.OWN else v.compare(null) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Txt(if (own == null) say("+ Compare another place") else say("Remove {name}", own.name), 15f, 500, lines = 1) }
+    if (ParkBox.guessed && !v.busy) Txt(say("No roads found, so times are a guess."), 12f, 400, Modifier.padding(horizontal = 8.dp), quiet = true)
     DayCard(v, null)
 }
 
@@ -360,7 +399,7 @@ private fun Groups(v: ParkView, ask: ParkAsk) {
 private fun Block(all: Int, one: @Composable (Int, androidx.compose.ui.graphics.Shape) -> Unit) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(2.dp)) { for (i in 0 until all) one(i, piece(i, all)) }
 
 fun ParkChoice.title(): String = when (sort) {
-    ParkSort.FREE -> name.ifEmpty { "Outside the paid zones" }
+    ParkSort.FREE -> name.ifEmpty { say("Outside the paid zones") }
     ParkSort.STREET -> ParkBox.data?.let { d -> zone?.let { streetName(d, it, at) } } ?: name
     else -> tidy(name).ifEmpty { sort.label }
 }
@@ -374,7 +413,7 @@ private fun there(v: ParkView, ch: ParkChoice) = (ch.come ?: v.come).plusMinutes
 /** How you get there, in drawings. */
 @Composable
 private fun Ways(ch: ParkChoice, size: Float = 14f) = Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-    ch.drive?.let { Small(Marks.CAR, long(it), "${long(it)} driving", size) }
+    ch.drive?.let { Small(Marks.CAR, long(it), say("{time} driving", long(it)), size) }
     val move = ch.move
     if (move != null) {
         Onward(move.first, size)
@@ -386,27 +425,27 @@ private fun Ways(ch: ParkChoice, size: Float = 14f) = Row(horizontalArrangement 
 /** From the car to where you want to be. */
 @Composable
 private fun Onward(ch: ParkChoice, size: Float) {
-    if (ch.ride != null && ch.ride.by != RideBy.FOOT) Small(ParkMarks.TRANSIT, long(ch.walk), "about ${long(ch.walk)} by ${ch.ride.by.label}", size) else Small(ParkMarks.WALK, long(ch.walk), "${long(ch.walk)} walking", size)
+    if (ch.ride != null && ch.ride.by != RideBy.FOOT) Small(ParkMarks.TRANSIT, long(ch.walk), say("about {time} by {transport}", long(ch.walk), ch.ride.by.label), size) else Small(ParkMarks.WALK, long(ch.walk), say("{time} walking", long(ch.walk)), size)
 }
 
 @Composable
 private fun ChoiceRow(v: ParkView, ch: ParkChoice, shape: androidx.compose.ui.graphics.Shape, reason: String? = null, not: String? = null, tip: ParkTip? = null) {
     val scheme = MaterialTheme.colorScheme
-    val why = listOfNotNull("Here".takeIf { ch === v.near }, reason).joinToString(" · ").ifEmpty { null }
-    val best = why?.contains("Best") == true
+    val why = listOfNotNull(say("Here").takeIf { ch === v.near }, reason?.split(" · ")?.joinToString(" · ") { say(it) }).joinToString(" · ").ifEmpty { null }
+    val best = reason?.contains("Best") == true
     Surface({ v.chosen = ch }, Modifier.fillMaxWidth(), shape = shape, color = if (best) scheme.primaryContainer else scheme.surfaceContainerHigh) {
         Row(Modifier.padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp), Arrangement.spacedBy(4.dp)) {
                 if (why != null) Txt(why, 12.5f, 600, color = if (best) scheme.onPrimaryContainer else scheme.primary)
-                Txt(ch.move?.let { "Move at " + it.at.exact(DateFormat.is24HourFormat(LocalContext.current)) } ?: title(ch), 16.5f, 600, lines = 1)
+                Txt(ch.move?.let { say("Move at {time}", it.at.exact(DateFormat.is24HourFormat(LocalContext.current))) } ?: title(ch), 16.5f, 600, lines = 1)
                 ch.move?.let { Txt(title(it.first) + " → " + title(it.next), 14f, 400, quiet = true, lines = 1) }
                 Ways(ch)
-                if (tip != null && tip.saves >= 50 && tip.longer > 0) Txt("Saves ${price(tip.saves, tip.rough)} · ${long(tip.longer)} longer", 13f, 500, quiet = true)
+                if (tip != null && tip.saves >= 50 && tip.longer > 0) Txt(say("Saves {price} · {time} longer", price(tip.saves, tip.rough), long(tip.longer)), 13f, 500, quiet = true)
                 if (not != null) Txt(not.replaceFirstChar { it.uppercase() }, 13f, 500, color = WARN)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Txt(v.price(ch), 20f, 600, color = Color(v.colour(ch)))
-                if (ch.drive != null) Txt(there(v, ch).exact(DateFormat.is24HourFormat(LocalContext.current)), 13.5f, 500, Modifier.semantics { contentDescription = "There at ${there(v, ch).exact(true)}" }, quiet = true)
+                if (ch.drive != null) Txt(there(v, ch).exact(DateFormat.is24HourFormat(LocalContext.current)), 13.5f, 500, Modifier.semantics { contentDescription = say("There at {time}", there(v, ch).exact(true)) }, quiet = true)
             }
         }
     }
@@ -427,12 +466,12 @@ private fun Here(v: ParkView, at: ParkSpot, blur: Int, told: (() -> Unit) -> Uni
     }
     val zone = remember(d, at) { d.zones.filter { it.has(at.lat, at.lon) }.minByOrNull { if (it.kind == ParkKind.BLUE) 0 else 1 } }
     ParkCard {
-        Txt(when (zone?.kind) { ParkKind.BLUE -> "Blue zone"; ParkKind.PERMIT -> "Permits only"; else -> "Probably free" }, 20f, 600)
+        Txt(when (zone?.kind) { ParkKind.BLUE -> say("Blue zone"); ParkKind.PERMIT -> say("Permits only"); else -> say("Probably free") }, 20f, 600)
         Txt(
             when (zone?.kind) {
-                ParkKind.BLUE -> ParkPlan.disc(d, zone, v.come, v.stay)?.let { if (it == Int.MAX_VALUE) "No parking disc needed now." else "Free with a parking disc, ${long(it)} at most." } ?: "Free with a parking disc."
-                ParkKind.PERMIT -> "Visitors probably can't park here."
-                else -> "No paid parking known here."
+                ParkKind.BLUE -> ParkPlan.disc(d, zone, v.come, v.stay)?.let { if (it == Int.MAX_VALUE) say("No parking disc needed now.") else say("Free with a parking disc, {time} at most.", long(it)) } ?: say("Free with a parking disc.")
+                ParkKind.PERMIT -> say("Visitors probably can't park here.")
+                else -> say("No paid parking known here.")
             }, 15f, 400, quiet = true,
         )
     }
@@ -458,55 +497,55 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
             }
             Column(horizontalAlignment = Alignment.End) {
                 Txt(v.price(ch), 26f, 600, color = Color(v.colour(ch)))
-                if (v.peek && (ch.there ?: 0) > 0) Txt("1 hour", 13f, 400, quiet = true)
-                if (ch.total != null && ch.fuel > 0) Txt("+ ~${euro(ch.fuel)} driving", 12.5f, 400, quiet = true)
+                if (v.peek && (ch.there ?: 0) > 0) Txt(say("1 hour"), 13f, 400, quiet = true)
+                if (ch.total != null && ch.fuel > 0) Txt(say("+ ~{price} driving", euro(ch.fuel)), 12.5f, 400, quiet = true)
             }
             SaveTrip(v, v.trip(ch, name))
         }
         if (v.chosen != null) ch.drive?.let { drive ->
             val come = ch.come ?: v.come
-            Times("Leave" to come.minusMinutes(drive.toLong()), "Park" to come, "There" to there(v, ch))
+            Times(say("Leave") to come.minusMinutes(drive.toLong()), say("Park") to come, say("There") to there(v, ch))
         }
         if (v.chosen != null && !v.peek) {
             // The car has to go at the end, so you have to be on your way before that.
             val end = v.until ?: (ch.come ?: v.come).plusMinutes(v.stay.toLong())
             val back = end.minusMinutes(ch.walk.toLong())
             if (back.isAfter(there(v, ch))) {
-                Times(*listOfNotNull("Go back" to back, "At the car" to end, ch.drive?.let { "Back here" to end.plusMinutes(it.toLong()) }).toTypedArray())
-                if (ch.ride != null && ch.ride.by != RideBy.FOOT && (back.hour < 5 || back.hour == 5 && back.minute < 45)) Warning("Check if the ${ch.ride.by.label} still goes at ${back.exact(clock24)}.")
-            } else Warning("Too short to go there and back.")
+                Times(*listOfNotNull(say("Go back") to back, say("At the car") to end, ch.drive?.let { say("Back here") to end.plusMinutes(it.toLong()) }).toTypedArray())
+                if (ch.ride != null && ch.ride.by != RideBy.FOOT && (back.hour < 5 || back.hour == 5 && back.minute < 45)) Warning(say("Check if the {transport} still goes at {time}.", ch.ride.by.label, back.exact(clock24)))
+            } else Warning(say("Too short to go there and back."))
         }
         val zero = (ch.come ?: v.come).toLocalDate().atStartOfDay()
         // One price for all of it is already on top.
         cost?.pieces?.takeIf { it.size > 1 }?.forEach { p -> Line("${zero.plusMinutes(p.from.toLong()).exact(clock24)} – ${zero.plusMinutes(p.to.toLong()).exact(clock24)}", euro(p.cents)) }
         if (ch.ride != null && ch.ride.by != RideBy.FOOT) {
-            Line("Parking", price(ch.park, if (ch.ride.own) ch.zone == null || cost?.unsure == true else !ch.ride.sure))
+            Line(say("Parking"), price(ch.park, if (ch.ride.own) ch.zone == null || cost?.unsure == true else !ch.ride.sure))
             val fare = ch.fare
-            if (fare == null) Line("${ch.ride.by.label.replaceFirstChar { it.uppercase() }} there and back", "Included")
-            else Line(fare.by + (if (fare.deal) "" else (if (fare.to.isEmpty()) "" else " to ${fare.to}") + " and back") + if (v.car.people > 1) ", ${v.car.people} people" else "", price(ch.ov, !fare.sure))
-            if (fare?.sure == false) Warning("~ is an estimate. Transit route shows the trip.")
+            if (fare == null) Line(say("{transport} there and back", ch.ride.by.label.replaceFirstChar { it.uppercase() }), say("Included"))
+            else Line((if (fare.deal) say(fare.by) else if (fare.to.isEmpty()) say("{ticket} and back", say(fare.by)) else say("{ticket} to {place} and back", say(fare.by), fare.to)) + if (v.car.people > 1) ", " + say("{n} people", v.car.people) else "", price(ch.ov, !fare.sure))
+            if (fare?.sure == false) Warning(say("~ is an estimate. Transit route shows the trip."))
         }
-        room?.let { Line("Free places", "${it.first} of ${it.second}") }
-        ch.zone?.height?.takeIf { it > 0 && ch.sort == ParkSort.GARAGE }?.let { h -> if (v.car.height > 0 && v.car.height + 5 > h) Warning("Your car may be too high: $h cm at most.") }
+        room?.let { Line(say("Free places"), say("{free} of {all}", it.first, it.second)) }
+        ch.zone?.height?.takeIf { it > 0 && ch.sort == ParkSort.GARAGE }?.let { h -> if (v.car.height > 0 && v.car.height + 5 > h) Warning(say("Your car may be too high: {height} cm at most.", h)) }
         val codes = ch.zone?.codes.orEmpty()
         val code = remember(ch) { code(ch) }
         if (ch.sort == ParkSort.STREET) {
             if (code.isNotEmpty()) CodeLine(code, codes.size == 1)
             ch.zone?.let { MeterRow(it, ch.at) }
         }
-        if (cost != null && cost.longest in 1..<v.stay) Warning("${long(cost.longest)} at most.")
-        if (cost?.unsure == true) Warning("${holidayAt(v)}: prices can differ.")
-        if (ch.old(v.come.toLocalDate().number())) Warning("Price from ${cost!!.since / 10_000}, probably higher now.")
-        if (other != null) Warning("Close to zone ${other.codes.singleOrNull() ?: tidy(other.name)}. Check the sign.")
-        if (ch.sort == ParkSort.FREE) Warning("Probably free. Check the signs.")
-        if (ch.sort == ParkSort.BLUE) Warning("Parking disc needed.")
-        if (ch.ride?.own == true && ch.zone == null) Warning("Probably free. Check the signs.")
-        ch.ride?.rule?.takeIf { it.isNotEmpty() }?.let { Txt(it, 13f, 400, quiet = true) }
+        if (cost != null && cost.longest in 1..<v.stay) Warning(say("{time} at most.", long(cost.longest)))
+        if (cost?.unsure == true) Warning(say("{holiday}: prices can differ.", holidayAt(v)))
+        if (ch.old(v.come.toLocalDate().number())) Warning(say("Price from {year}, probably higher now.", cost!!.since / 10_000))
+        if (other != null) Warning(say("Close to zone {zone}. Check the sign.", other.codes.singleOrNull() ?: tidy(other.name)))
+        if (ch.sort == ParkSort.FREE) Warning(say("Probably free. Check the signs."))
+        if (ch.sort == ParkSort.BLUE) Warning(say("Parking disc needed."))
+        if (ch.ride?.own == true && ch.zone == null) Warning(say("Probably free. Check the signs."))
+        ch.ride?.rule?.takeIf { it.isNotEmpty() }?.let { Txt(say(it), 13f, 400, quiet = true) }
         if (v.chosen != null) Routes(v, ch)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             val away = v.chosen != null || v.spot != null
-            if (away) ParkButton("Drive there", Modifier.weight(1f), true) { open(c, "google.navigation:q=${ch.at.lat},${ch.at.lon}", "geo:0,0?q=${ch.at.lat},${ch.at.lon}") }
-            ParkButton("Park here", Modifier.weight(1f), !away) {
+            if (away) ParkButton(say("Drive there"), Modifier.weight(1f), true) { open(c, "google.navigation:q=${ch.at.lat},${ch.at.lon}", "geo:0,0?q=${ch.at.lat},${ch.at.lon}") }
+            ParkButton(say("Park here"), Modifier.weight(1f), !away) {
                 told {
                     val now = System.currentTimeMillis()
                     ParkTimer.start(c, Parked(name, code, ch.zone?.id.orEmpty(), v.me?.takeIf { it.far(ch.at) < 300 } ?: ch.at, now, v.until?.let(::millis)?.takeIf { it > now } ?: (now + (if (v.peek) v.length else v.stay) * 60_000L), v.car.plate))
@@ -515,7 +554,7 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
             }
         }
         // A tap only tells the price of that place. This compares it with the rest, within what you set.
-        if (v.to == null && ch.there != 0) ParkButton("Cheaper nearby", Modifier.fillMaxWidth()) { v.point(ch.at) }
+        if (v.to == null && ch.there != 0) ParkButton(say("Cheaper nearby"), Modifier.fillMaxWidth()) { v.point(ch.at) }
     }
 }
 
@@ -526,8 +565,8 @@ private fun Routes(v: ParkView, ch: ParkChoice) {
     val to = v.to?.at ?: return
     if (ch.ride == null && ch.walk < 2) return
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        for ((mark, name, way) in listOf(Triple(ParkMarks.WALK, "Walk route", "walking"), Triple(ParkMarks.TRANSIT, "Transit route", "transit")))
-            AssistChip({ open(c, route(ch.at, to, way)) }, { Txt(name, 14f, 500, lines = 1) }, Modifier.semantics { contentDescription = "$name in Google Maps" }, leadingIcon = { ParkMark(mark, 18, MaterialTheme.colorScheme.primary) })
+        for ((mark, name, way) in listOf(Triple(ParkMarks.WALK, say("Walk route"), "walking"), Triple(ParkMarks.TRANSIT, say("Transit route"), "transit")))
+            AssistChip({ open(c, route(ch.at, to, way)) }, { Txt(name, 14f, 500, lines = 1) }, Modifier.semantics { contentDescription = say("{route} in Google Maps", name) }, leadingIcon = { ParkMark(mark, 18, MaterialTheme.colorScheme.primary) })
     }
 }
 
@@ -554,25 +593,25 @@ private fun MoveDetail(v: ParkView, ch: ParkChoice, m: ParkMove, told: (() -> Un
     ParkCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 8.dp), Arrangement.spacedBy(4.dp)) {
-                Txt("Move at $at", 20f, 600, Modifier.semantics { heading() })
-                v.tips.find { it.choice === ch }?.takeIf { it.saves >= 50 && it.longer > 0 }?.let { Txt("Saves ${price(it.saves, it.rough)} · ${long(it.longer)} longer", 14f, 400, quiet = true) }
+                Txt(say("Move at {time}", at), 20f, 600, Modifier.semantics { heading() })
+                v.tips.find { it.choice === ch }?.takeIf { it.saves >= 50 && it.longer > 0 }?.let { Txt(say("Saves {price} · {time} longer", price(it.saves, it.rough), long(it.longer)), 14f, 400, quiet = true) }
             }
             Column(horizontalAlignment = Alignment.End) {
                 Txt(v.price(ch), 26f, 600, color = Color(v.colour(ch)))
-                if (ch.fuel > 0) Txt("+ ~${euro(ch.fuel)} driving", 12.5f, 400, quiet = true)
+                if (ch.fuel > 0) Txt(say("+ ~{price} driving", euro(ch.fuel)), 12.5f, 400, quiet = true)
             }
             SaveTrip(v, v.trip(ch, "$name → ${title(m.next)}"))
         }
-        Part("Until $at", name, m.first)
+        Part(say("Until {time}", at), name, m.first)
         Routes(v, m.first)
-        Part("After that · ${long(m.drive)} driving", title(m.next), m.next)
+        Part(say("After that · {time} driving", long(m.drive)), title(m.next), m.next)
         Routes(v, m.next)
-        if (m.next.sort == ParkSort.FREE || (m.next.ride?.own == true && m.next.zone == null)) Warning("The second one is probably free. Check the signs.")
+        if (m.next.sort == ParkSort.FREE || (m.next.ride?.own == true && m.next.zone == null)) Warning(say("The second one is probably free. Check the signs."))
         m.next.ride?.rule?.takeIf { it.isNotEmpty() }?.let { Txt(it, 13f, 400, quiet = true) }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            ParkButton("Drive there", Modifier.weight(1f), true) { open(c, "google.navigation:q=${m.first.at.lat},${m.first.at.lon}", "geo:0,0?q=${m.first.at.lat},${m.first.at.lon}") }
+            ParkButton(say("Drive there"), Modifier.weight(1f), true) { open(c, "google.navigation:q=${m.first.at.lat},${m.first.at.lon}", "geo:0,0?q=${m.first.at.lat},${m.first.at.lon}") }
             // The reminder comes when it is time to move.
-            ParkButton("Park here", Modifier.weight(1f)) {
+            ParkButton(say("Park here"), Modifier.weight(1f)) {
                 told {
                     val until = millis(m.at)
                     val now = System.currentTimeMillis()
@@ -595,7 +634,7 @@ private fun Part(whenever: String, name: String, ch: ParkChoice) = Row(Modifier.
     Txt(ch.there?.let(::euro) ?: "?", 18f, 600)
 }
 
-private fun holidayAt(v: ParkView) = (0..(v.stay / 1440 + 1)).firstNotNullOfOrNull { holiday(v.come.toLocalDate().plusDays(it.toLong())) } ?: "Holiday"
+private fun holidayAt(v: ParkView) = (0..(v.stay / 1440 + 1)).firstNotNullOfOrNull { holiday(v.come.toLocalDate().plusDays(it.toLong()))?.let { name -> say(name) } } ?: say("Holiday")
 
 @Composable
 private fun Line(what: String, amount: String) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -610,9 +649,9 @@ private fun Warning(text: String) = Txt(text, 14f, 500, color = WARN)
 private fun CodeLine(code: String, sure: Boolean) {
     val c = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Txt(if (sure) "Zone" else "Zone on the meter", 15f, 400, Modifier.weight(1f), quiet = true)
+        Txt(if (sure) say("Zone") else say("Zone on the meter"), 15f, 400, Modifier.weight(1f), quiet = true)
         Txt(code, 21f, 600)
-        MarkButton(ParkMarks.COPY, "Copy the zone code") { copy(c, "Zone code", code) }
+        MarkButton(ParkMarks.COPY, say("Copy the zone code")) { copy(c, say("Zone code"), code) }
     }
 }
 
@@ -627,11 +666,11 @@ private fun MeterRow(z: ParkZone, at: ParkSpot, main: Boolean = false) {
     val minutes = ParkPlan.walk(at, m.at).coerceAtLeast(1)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 10.dp), Arrangement.spacedBy(2.dp)) {
-            Txt(m.name.ifEmpty { "Nearest meter" }, 16f, 600, lines = 1)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { if (m.name.isNotEmpty()) Txt("Meter", 14f, 400, quiet = true); Small(ParkMarks.WALK, "$minutes min", "$minutes minutes walking") }
+            Txt(m.name.ifEmpty { say("Nearest meter") }, 16f, 600, lines = 1)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { if (m.name.isNotEmpty()) Txt(say("Meter"), 14f, 400, quiet = true); Small(ParkMarks.WALK, say("{n} min", minutes), say("{time} walking", long(minutes))) }
         }
         CopyPlace(m.at, m.name)
-        ParkButton("Walk", main = main) { open(c, "google.navigation:q=${m.at.lat},${m.at.lon}&mode=w", "geo:0,0?q=${m.at.lat},${m.at.lon}") }
+        ParkButton(say("Walk"), main = main) { open(c, "google.navigation:q=${m.at.lat},${m.at.lon}&mode=w", "geo:0,0?q=${m.at.lat},${m.at.lon}") }
     }
 }
 
@@ -642,7 +681,7 @@ private fun ParkedCard(v: ParkView, p: Parked, small: Boolean) {
     val t = clock(p)
     val until = time(p.until)
     val over = t > p.until
-    val ends = if (over) "Time is over" else "until " + (if (until.toLocalDate() == time(t).toLocalDate()) "" else day(until.toLocalDate()).lowercase() + " ") + until.exact(DateFormat.is24HourFormat(c))
+    val ends = if (over) say("Time is over") else say("until {time}", (if (until.toLocalDate() == time(t).toLocalDate()) "" else day(until.toLocalDate()).lowercase() + " ") + until.exact(DateFormat.is24HourFormat(c)))
     val back = MaterialTheme.colorScheme.surfaceContainerHighest
     if (small) return Surface({ v.go(null) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = back) {
         Row(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -657,28 +696,28 @@ private fun ParkedCard(v: ParkView, p: Parked, small: Boolean) {
     val cost = remember(d, zone, gone) { if (d == null || zone == null || gone == 0) null else d.price(zone, time(p.from), gone) }
     ParkCard(color = back) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Txt(if (v.cars.size > 1 && p.plate.isNotEmpty()) "Parked · ${p.plate}" else "Parked", 13f, 500, quiet = true)
+            Txt(if (v.cars.size > 1 && p.plate.isNotEmpty()) say("Parked") + " · " + p.plate else say("Parked"), 13f, 500, quiet = true)
             Txt(tidy(p.name), 20f, 600, Modifier.semantics { heading() }, lines = 1)
         }
         LinearProgressIndicator({ ((t - p.from).toFloat() / (p.until - p.from).coerceAtLeast(1)).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().clearAndSetSemantics { }, color = if (over) WARN else MaterialTheme.colorScheme.primary, drawStopIndicator = {})
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 8.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "change", role = Role.Button) { v.over = ParkOver.UNTIL }) {
+            Column(Modifier.weight(1f).padding(end = 8.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = say("change"), role = Role.Button) { v.over = ParkOver.UNTIL }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Txt(ends, 17f, 600, Modifier.weight(1f, false), color = if (over) WARN else Color.Unspecified)
                     ParkMark("M7 10l5 5 5-5", 20)
                 }
                 Txt(long(gone) + (cost?.let { " · ${euro(it.cents)}" } ?: ""), 14f, 400, quiet = true)
             }
-            ParkButton("+30 min") { ParkTimer.start(c, Parked(p.name, p.code, p.zone, p.at, p.from, maxOf(p.until, System.currentTimeMillis()) + 1_800_000, p.plate)) }
+            ParkButton(say("+30 min")) { ParkTimer.start(c, Parked(p.name, p.code, p.zone, p.at, p.from, maxOf(p.until, System.currentTimeMillis()) + 1_800_000, p.plate)) }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            ParkButton("To the car", Modifier.weight(1f), true) {
+            ParkButton(say("To the car"), Modifier.weight(1f), true) {
                 // Too far to walk, as with a P+R.
                 if ((v.me?.far(p.at) ?: 0.0) > 1500) open(c, route(null, p.at, "transit")) else open(c, "google.navigation:q=${p.at.lat},${p.at.lon}&mode=w", "geo:0,0?q=${p.at.lat},${p.at.lon}")
             }
-            if (zone != null || p.code.isNotEmpty()) ParkButton("Pay", Modifier.weight(1f)) { v.over = ParkOver.PAY }
+            if (zone != null || p.code.isNotEmpty()) ParkButton(say("Pay"), Modifier.weight(1f)) { v.over = ParkOver.PAY }
         }
-        TextButton({ ParkTimer.stop(c); Toast.makeText(c, "Stop it in the app you paid with too", Toast.LENGTH_LONG).show() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Txt("I'm leaving", 15f, 500) }
+        TextButton({ ParkTimer.stop(c); Toast.makeText(c, say("Stop it in the app you paid with too"), Toast.LENGTH_LONG).show() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Txt(say("I'm leaving"), 15f, 500) }
     }
 }
 
@@ -707,12 +746,12 @@ private fun PaySheet(p: Parked) {
             // At a meter you pay ahead.
             val left = ((p.until - maxOf(t, p.from) + 59_999) / 60_000).toInt()
             val ahead = remember(d, zone, left) { if (left <= 0) null else d.price(zone, time(p.until).minusMinutes(left.toLong()), left) }
-            if (ahead != null) Line("Until ${time(p.until).exact(DateFormat.is24HourFormat(c))}", if (ahead.cents == 0) "Free" else "about ${euro(ahead.cents)}")
-            if (p.plate.isNotEmpty()) Line("Number plate", p.plate)
+            if (ahead != null) Line(say("Until {time}", time(p.until).exact(DateFormat.is24HourFormat(c))), if (ahead.cents == 0) say("Free") else say("about {price}", euro(ahead.cents)))
+            if (p.plate.isNotEmpty()) Line(say("Number plate"), p.plate)
         }
     }
     ParkCard {
-        Txt("With an app", 16f, 600)
+        Txt(say("With an app"), 16f, 600)
         // Who parked before an update may not have one yet.
         val code = p.code.ifEmpty { remember(d, zone, p) { if (d == null || zone == null) null else ParkPlan.code(d, zone, p.at) }.orEmpty() }
         if (code.isNotEmpty()) CodeLine(code, zone == null || zone.codes.size == 1)
@@ -721,7 +760,7 @@ private fun PaySheet(p: Parked) {
             ParkButton("Q-Park", Modifier.weight(1f)) { pay(c, "Q-Park", "market://details?id=com.qpark.mobilepark.android", code) }
         }
     }
-    Txt("This app can't see if you paid.", 12.5f, 400, quiet = true)
+    Txt(say("This app can't see if you paid."), 12.5f, 400, quiet = true)
 }
 
 private fun copy(c: Context, what: String, text: String) = c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(what, text))
@@ -739,16 +778,16 @@ private fun CopyPlace(at: ParkSpot, name: String = "") {
             val found = ParkBox.address(at)
             val point = String.format(Locale.ROOT, "%.5f, %.5f", at.lat, at.lon)
             val text = if (name.isEmpty()) found?.full ?: point else if (found != null) "$name, ${found.more}" else "$name ($point)"
-            copy(c, "Address", text)
+            copy(c, say("Address"), text)
             // Newer phones show by themselves what was copied.
             if (Build.VERSION.SDK_INT < 33) Toast.makeText(c, text, Toast.LENGTH_SHORT).show()
         }
-    }, Modifier.size(40.dp).semantics { contentDescription = if (name.isEmpty()) "Copy the address" else "Copy the address of the meter" }) { ParkMark(ParkMarks.COPY, 19) }
+    }, Modifier.size(40.dp).semantics { contentDescription = if (name.isEmpty()) say("Copy the address") else say("Copy the address of the meter") }) { ParkMark(ParkMarks.COPY, 19) }
 }
 
 private fun open(c: Context, vararg ways: String) {
     for (w in ways) if (runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(w)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
-    Toast.makeText(c, "There is no app for that", Toast.LENGTH_SHORT).show()
+    Toast.makeText(c, say("There is no app for that"), Toast.LENGTH_SHORT).show()
 }
 
 /**
@@ -757,8 +796,8 @@ private fun open(c: Context, vararg ways: String) {
  */
 private fun pay(c: Context, name: String, shop: String, code: String) {
     if (code.isNotEmpty()) {
-        copy(c, "Zone code", code)
-        Toast.makeText(c, "Zone $code copied. Paste it in $name.", Toast.LENGTH_LONG).show()
+        copy(c, say("Zone code"), code)
+        Toast.makeText(c, say("Zone {code} copied. Paste it in {app}.", code, name), Toast.LENGTH_LONG).show()
     }
     val apps = c.packageManager
     val it = apps.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).find { it.loadLabel(apps).toString().startsWith(name, true) }?.activityInfo?.packageName

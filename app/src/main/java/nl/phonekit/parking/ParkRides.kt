@@ -8,8 +8,10 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-enum class RideBy(val label: String, val wait: Int, val speed: Double, val bend: Double) {
-    METRO("metro", 11, 30.0, 1.25), TRAM("tram", 11, 19.0, 1.3), BUS("bus", 13, 21.0, 1.3), TRAIN("train", 14, 50.0, 1.15), FOOT("foot", 0, 4.6, 1.25)
+enum class RideBy(val word: String, val wait: Int, val speed: Double, val bend: Double) {
+    METRO("metro", 11, 30.0, 1.25), TRAM("tram", 11, 19.0, 1.3), BUS("bus", 13, 21.0, 1.3), TRAIN("train", 14, 50.0, 1.15), FOOT("foot", 0, 4.6, 1.25);
+
+    val label get() = say(word)
 }
 
 /** Who may go on from a P+R with a ticket or a card of their own, and still get its price. */
@@ -83,7 +85,7 @@ object ParkRides {
     private fun bosch(name: String, lat: Double, lon: Double) = ParkRide("P+R $name", lat, lon, RideBy.BUS, BOSCH, "s-hertogenbosch.nl, 1 January 2027", List(4) { 0 }, on = RideOn.NOBODY, town = BOSCH_MARKT, park = daily(510))
 
     /** Free, but it is not said until when, so it is an estimate. */
-    private fun free(name: String, lat: Double, lon: Double, by: RideBy, from: String) = ParkRide("P+R $name", lat, lon, by, "Parking is free, you pay for the ${by.label}.", "$from, no date on the page", park = daily(0))
+    private fun free(name: String, lat: Double, lon: Double, by: RideBy, from: String) = ParkRide("P+R $name", lat, lon, by, if (by == RideBy.TRAIN) "Parking is free, you pay for the train." else "Parking is free, you pay for the bus.", "$from, no date on the page", park = daily(0))
 
     /** At some stations Tuesday and Thursday are [busy], and cost more. You get this price for three days. */
     private fun ns(name: String, lat: Double, lon: Double, cents: Int, busy: Int = cents, from: String = "ns.nl, from 1 December 2026") = ParkRide("P+R $name", lat, lon, RideBy.TRAIN, NS, from) { come, stay ->

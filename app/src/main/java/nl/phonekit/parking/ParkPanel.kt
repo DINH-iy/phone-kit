@@ -112,8 +112,8 @@ fun PullPanel(at: PanelAt, under: Dp, low: Dp, middle: Dp, high: Dp, change: (Pa
             val next = if (at == PanelAt.MIDDLE) PanelAt.HIGH else PanelAt.MIDDLE
             Box(
                 Modifier.fillMaxWidth().clickable(null, null) { change(next) }.semantics {
-                    contentDescription = if (at == PanelAt.HIGH) "Smaller list" else "Bigger list"
-                    if (at == PanelAt.MIDDLE) customActions = listOf(CustomAccessibilityAction("Bigger map") { change(PanelAt.LOW); true })
+                    contentDescription = if (at == PanelAt.HIGH) say("Smaller list") else say("Bigger list")
+                    if (at == PanelAt.MIDDLE) customActions = listOf(CustomAccessibilityAction(say("Bigger map")) { change(PanelAt.LOW); true })
                 }, Alignment.Center,
             ) { BottomSheetDefaults.DragHandle() }
             Column(Modifier.offset { IntOffset(0, (under.toPx() * (1 - (pull.tall - pull.stops[0]) / (pull.stops[1] - pull.stops[0]).coerceAtLeast(1f)).coerceIn(0f, 1f)).roundToInt()) }, content = content)

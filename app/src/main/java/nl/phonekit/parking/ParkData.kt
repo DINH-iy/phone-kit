@@ -11,8 +11,10 @@ import kotlin.math.roundToInt
 // Where you can park in the Netherlands and what it costs. From the open data about parking of the RDW (CC0), where the
 // municipalities and garages put it themselves.
 
-enum class ParkKind(val label: String) {
-    STREET("On the street"), GARAGE("Garage"), LOT("Car park"), RIDE("P+R"), BLUE("Blue zone"), PERMIT("Permits only")
+enum class ParkKind(private val word: String) {
+    STREET("On the street"), GARAGE("Garage"), LOT("Car park"), RIDE("P+R"), BLUE("Blue zone"), PERMIT("Permits only");
+
+    val label get() = say(word)
 }
 
 /** When an area has which rules. The dates are numbers like 20270131, and the last one doesn't count any more. */
