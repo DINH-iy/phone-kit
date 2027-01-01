@@ -108,13 +108,6 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         if (until?.isAfter(come) == false) until = come.plusMinutes(before.toLong())
     }
 
-    /** The whole stay moves to another time. */
-    fun shift(t: LocalDateTime?) {
-        val before = stay
-        later = t
-        if (until != null) until = come.plusMinutes(before.toLong())
-    }
-
     fun leave(t: LocalDateTime) { until = if (t.isAfter(come)) t else come.plusHours(1) }
     var over by mutableStateOf(ParkOver.NOTHING)
     var choices by mutableStateOf<List<ParkChoice>>(emptyList())
@@ -227,6 +220,14 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         title, to, ch.sort, ch.zone?.id, ch.name, ch.at, ch.ride?.own == true, ch.move != null, later, stay, until != null, car.people, ch.there, LocalDateTime.now(), about(ch),
     )
 
+    /** All options for where you are going. */
+    fun trip(to: ParkPlace, ask: ParkAsk): ParkTrip {
+        val least = ParkPlan.least(choices, ask)
+        return ParkTrip(
+            to.name, to, ParkSort.FREE, null, own?.name.orEmpty(), own?.at ?: to.at, own != null, false, later, stay, until != null, car.people, least?.cents, LocalDateTime.now(), least?.about == true, true,
+        )
+    }
+
     fun save(t: ParkTrip) = hold((listOf(t) + trips).sortedByDescending { it.saved }.take(50))
     fun drop(t: ParkTrip) = hold(trips - t)
     private fun hold(all: List<ParkTrip>) { trips = all; ParkTrip.save(c, all) }
@@ -240,6 +241,7 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
         if (car.people != t.people) change(car.copy(people = t.people))
         if (t.to == null) { spot = t.at; return show(t.at) }
         if (t.own) own = ParkPlace(t.name, t.at)
+        if (t.whole) return
         keep = t
         finding = true
         show(t.at)

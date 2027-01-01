@@ -100,6 +100,9 @@ object ParkPlan {
         return d.meters.filter { it.manager == z.manager && it.code in codes }.minByOrNull { it.at.far(at) }?.takeIf { it.at.far(at) < STRIDE * 15 }
     }
 
+    /** What you type in a parking app at [at]. A zone can have a code for each street or meter, and then it is the one on the nearest meter. */
+    fun code(d: ParkData, z: ParkZone, at: ParkSpot): String? = z.codes.singleOrNull() ?: meter(d, z, at)?.takeIf { it.at.far(at) < 300 }?.code
+
     /** Where the edge of [z] is the nearest, and then a bit inside. */
     private fun nearest(z: ParkZone, to: ParkSpot): ParkSpot {
         if (z.has(to.lat, to.lon)) return to

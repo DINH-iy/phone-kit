@@ -31,8 +31,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * A place to park that you want to look at again: where, for what, when, and what it cost when you saved it. Opening it
- * asks for the prices again. It stays on the phone.
+ * A place to park that you want to look at again: where, for what, when, and what it cost when you saved it. Or a [whole]
+ * trip with all its options. Opening it asks for the prices again. It stays on the phone.
  */
 data class ParkTrip(
     /** What the list shows. */ val title: String,
@@ -42,16 +42,17 @@ data class ParkTrip(
     /** The car moves halfway. */ val move: Boolean,
     /** Null is now, whenever that is. */ val come: LocalDateTime?, val stay: Int, /** You chose when to leave, and not how long you stay. */ val until: Boolean,
     val people: Int, val cents: Int?, val saved: LocalDateTime, /** It was an estimate. */ val rough: Boolean,
+    /** Not one place but all of them. Then [cents] is the cheapest, and [name] and [at] are the place of your own, if there was one. */ val whole: Boolean = false,
 ) {
     /** It is about this place. Streets without a zone only have a point on the map, and that can be a bit off. */
-    fun fits(c: ParkChoice) = c.move == null && c.sort == sort && when {
+    fun fits(c: ParkChoice) = !whole && c.move == null && c.sort == sort && when {
         sort == ParkSort.RIDE -> c.name == name
         zone != null -> c.zone?.id == zone
         else -> c.at.far(at) < 90
     }
 
     /** The same trip, whatever it costs now. */
-    fun same(o: ParkTrip) = to?.at == o.to?.at && sort == o.sort && zone == o.zone && name == o.name && move == o.move && come == o.come && stay == o.stay && people == o.people && at.far(o.at) < 90
+    fun same(o: ParkTrip) = whole == o.whole && to?.at == o.to?.at && sort == o.sort && zone == o.zone && name == o.name && move == o.move && come == o.come && stay == o.stay && people == o.people && at.far(o.at) < 90
 
     /** When you would go there now: later as planned, or else on the same day of the week. */
     fun next(now: LocalDateTime): LocalDateTime? {
@@ -61,7 +62,7 @@ data class ParkTrip(
     }
 
     fun json(): JSONObject = JSONObject().put("title", title).put("sort", sort.name).put("zone", zone).put("name", name).put("lat", at.lat).put("lon", at.lon)
-        .put("own", own).put("move", move).put("come", come?.toString()).put("stay", stay).put("until", until).put("people", people).put("cents", cents).put("saved", saved.toString()).put("rough", rough)
+        .put("own", own).put("move", move).put("come", come?.toString()).put("stay", stay).put("until", until).put("people", people).put("cents", cents).put("saved", saved.toString()).put("rough", rough).put("whole", whole)
         .apply { to?.let { put("to", JSONObject().put("name", it.full).put("lat", it.at.lat).put("lon", it.at.lon)) } }
 
     companion object {
@@ -72,7 +73,7 @@ data class ParkTrip(
                 ParkSort.valueOf(j.getString("sort")), text("zone"), j.getString("name"), ParkSpot(j.getDouble("lat"), j.getDouble("lon")), j.getBoolean("own"), j.getBoolean("move"),
                 text("come")?.let(LocalDateTime::parse), j.getInt("stay"), j.getBoolean("until"), j.getInt("people"), if (j.isNull("cents")) null else j.getInt("cents"), LocalDateTime.parse(j.getString("saved")),
                 // The first ones that were saved don't say it.
-                j.optBoolean("rough", true),
+                j.optBoolean("rough", true), j.optBoolean("whole"),
             )
         }
 
@@ -87,10 +88,9 @@ data class ParkTrip(
 
 /** Keeps what is on the screen, or lets go of it. */
 @Composable
-fun SaveTrip(v: ParkView, ch: ParkChoice, title: String) {
-    val trip = v.trip(ch, title)
+fun SaveTrip(v: ParkView, trip: ParkTrip) {
     val old = v.trips.find { it.same(trip) }
-    IconButton({ if (old != null) v.drop(old) else v.save(trip) }, Modifier.semantics { contentDescription = if (old != null) "Saved. Remove" else "Save trip" }) {
+    IconButton({ if (old != null) v.drop(old) else v.save(trip) }, Modifier.semantics { contentDescription = if (old != null) "Saved. Remove" else if (trip.whole) "Save trip with all options" else "Save trip" }) {
         ParkMark(ParkMarks.SAVE, 24, if (old != null) MaterialTheme.colorScheme.primary else LocalContentColor.current, old != null)
     }
 }
@@ -111,11 +111,12 @@ fun Trips(v: ParkView) {
                 Row(Modifier.heightIn(min = 72.dp).padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                         Txt(t.title, 16f, 600, lines = 1)
-                        t.to?.let { Txt("To " + it.name, 13.5f, 400, quiet = true, lines = 1) }
+                        if (t.whole) Txt("All options", 13.5f, 500, lines = 1, color = scheme.primary) else t.to?.let { Txt("To " + it.name, 13.5f, 400, quiet = true, lines = 1) }
                         // The price was for this time.
                         val at = t.come ?: t.saved
                         Txt("${day(at.toLocalDate())} ${at.exact(clock24)} · ${lasts(t.stay)}" + if (t.people > 1) " · ${t.people} people" else "", 13.5f, 400, quiet = true, lines = 1)
                     }
+                    if (t.whole && t.cents != null) Txt("from", 13.5f, 400, quiet = true)
                     Txt(price(t.cents, t.rough), 17f, 600)
                     MarkButton(Marks.CLOSE, "Remove ${t.title}") { gone = t; v.drop(t) }
                 }
