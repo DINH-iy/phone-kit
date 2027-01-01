@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -47,8 +48,11 @@ fun DayCard(v: ParkView, one: ParkChoice?) {
     // By road it can be further than in a straight line.
     val far = if (one != null) emptySet() else v.choices.filter { it.ride == null && it.zone != null && it.walk > v.car.walk }.mapTo(HashSet()) { it.zone!!.id }
     val group = if (one != null) ParkGroup.ALL else v.group
-    val p by produceState<DayPrices?>(null, group, far, d, one?.zone?.id, one?.name, one?.at, to, day, v.stay, v.car, v.come, v.own) {
-        val stay = v.stay
+    // With a fixed time to leave you stay shorter when you still have to drive there.
+    val there = (one ?: v.tips.firstOrNull()?.choice)?.come
+    val length = v.until?.let { u -> there?.let { ChronoUnit.MINUTES.between(it, u).toInt().takeIf { m -> m > 0 } } } ?: v.stay
+    val p by produceState<DayPrices?>(null, group, far, d, one?.zone?.id, one?.name, one?.at, to, day, length, v.car, v.come, v.own) {
+        val stay = length
         val own = v.own
         val car = v.car
         val come = v.come
@@ -91,7 +95,7 @@ fun DayCard(v: ParkView, one: ParkChoice?) {
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Bars(now, v.come, from, says, held, { held = it }) { t -> v.later = t.takeIf { it.isAfter(v.now) || !it.plusMinutes(30).isAfter(v.now) } }
+            Bars(now, v.come, from, says, held, { held = it }) { t -> v.shift(t.takeIf { it.isAfter(v.now) || !it.plusMinutes(30).isAfter(v.now) }) }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 for (t in if (clock24) listOf("0", "6", "12", "18", "24") else listOf("12 AM", "6 AM", "12 PM", "6 PM", "12 AM")) Txt(t, 12f, 400, quiet = true, lines = 1)
             }

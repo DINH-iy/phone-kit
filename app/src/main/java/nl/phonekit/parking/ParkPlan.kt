@@ -28,7 +28,11 @@ data class ParkAsk(
     /** The longest trip in public transport in minutes. 0 is none at all. */ val ride: Int = Int.MAX_VALUE,
     /** What a minute of your time is worth, in cents. More is more comfort. */ val minute: Int = 15,
     /** A place you thought of yourself, to compare with the rest. */ val own: ParkPlace? = null,
-)
+    /** You leave at this moment, also when you come later than [come]. */ val until: LocalDateTime? = null,
+) {
+    /** The same, for when you get there at another time. */
+    fun at(t: LocalDateTime) = if (until == null) this else copy(stay = ChronoUnit.MINUTES.between(t, until).toInt().coerceAtLeast(1))
+}
 
 enum class ParkSort(val label: String) { FREE("Free street"), STREET("Street"), BLUE("Blue zone"), GARAGE("Garage"), LOT("Car park"), RIDE("P+R") }
 
@@ -203,7 +207,8 @@ object ParkPlan {
     }
 
     /** The same place with the price for when you get there. */
-    fun later(d: ParkData, c: ParkChoice, ask: ParkAsk, come: LocalDateTime): ParkChoice {
+    fun later(d: ParkData, c: ParkChoice, asked: ParkAsk, come: LocalDateTime): ParkChoice {
+        val ask = asked.at(come)
         fun new(zone: ParkZone?, cost: ParkCost?, park: Int?, ov: Int) = ParkChoice(c.sort, zone?.name ?: c.name, c.at, zone, c.ride, cost, park, ov, c.walk, c.km, c.drive, c.fuel, come)
         return when (c.sort) {
             ParkSort.STREET -> here(d, c.at, come, ask.stay)?.let { (z, cost) -> new(z, cost, cost?.cents, 0) } ?: new(c.zone, c.cost, c.park, 0)
@@ -237,18 +242,18 @@ object ParkPlan {
         if (ask.stay !in 90..1440) return null
         val good = all.filter { sure(it, ask) }
         val fast = good.minWithOrNull(compareBy({ it.minutes }, { it.total })) ?: return null
-        val free = ask.copy(spend = 0)
+        val free = ask.copy(spend = 0, until = null)
         val able = all.filter { it.sort != ParkSort.BLUE && it.there != null && !it.old(ask.come.toLocalDate().number()) && over(it, free) == null }
         val firsts = able.filter { it.sort != ParkSort.RIDE && it.sort != ParkSort.FREE }
         val come = able.minOfOrNull { it.come ?: ask.come } ?: return null
-        val end = come.plusMinutes(ask.stay.toLong())
+        val end = ask.until ?: come.plusMinutes(ask.stay.toLong())
         var best: ParkChoice? = null
         var least = Int.MAX_VALUE
         // On the quarters of the clock. The latest one that is as good wins: why get up before you have to.
         var t = come.withMinute(0).plusHours(1)
         while (!t.plusMinutes(45).isAfter(end)) {
-            val one = ask.copy(stay = ChronoUnit.MINUTES.between(come, t).toInt(), spend = 0)
-            val two = ask.copy(stay = ChronoUnit.MINUTES.between(t, end).toInt(), spend = 0)
+            val one = free.copy(stay = ChronoUnit.MINUTES.between(come, t).toInt())
+            val two = free.copy(stay = ChronoUnit.MINUTES.between(t, end).toInt())
             // Nobody gets out of bed for this.
             if (one.stay >= 30 && t.hour in 7..21) {
                 val a = firsts.map { later(d, it, one, come) }.filter { sure(it, one) }

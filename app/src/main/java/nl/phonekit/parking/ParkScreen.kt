@@ -61,7 +61,7 @@ private const val SEAT = "M6 11V7a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4M4 11a2 2 0 0 1
 fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit) {
     val c = LocalContext.current
     val d = ParkBox.data
-    LaunchedEffect(d, v.to?.at, v.come, v.stay, v.car, v.me != null, v.own) { v.plan() }
+    LaunchedEffect(d, v.to?.at, v.come, v.stay, v.until, v.car, v.me != null, v.own) { v.plan() }
     val search = v.over == ParkOver.SEARCH || v.over == ParkOver.OWN
     BackHandler(search || v.chosen != null || v.spot != null || v.to != null) {
         when {
@@ -91,6 +91,9 @@ fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit) {
         ParkOver.LIMITS -> ParkSheet("Best for you", v) { LimitSheet(v) }
         ParkOver.CAR -> ParkSheet("Your car", v) { CarSheet(v) }
         ParkOver.PAY -> ParkTimer.now?.let { p -> ParkSheet("Pay", v) { PaySheet(p) } }
+        ParkOver.UNTIL -> ParkTimer.now?.let { p ->
+            ParkSheet("Leave", v) { DayAndTime("Leave at", time(p.until), v.now, true) { ParkTimer.start(c, Parked(p.name, p.code, p.zone, p.at, p.from, millis(if (it.isAfter(v.now)) it else v.now.plusHours(1)), p.plate)) } }
+        }
         else -> Unit
     }
 }
@@ -154,7 +157,8 @@ private fun Top(v: ParkView, modifier: Modifier) = Column(
     val clock24 = DateFormat.is24HourFormat(LocalContext.current)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
         val at = v.later
-        Chip(ParkMarks.CLOCK, "${if (at == null) "Now" else (if (at.toLocalDate() == v.now.toLocalDate()) "" else day(at.toLocalDate()) + " ") + at.exact(clock24)} · ${long(v.stay)}", "When") { v.over = ParkOver.TIME }
+        val until = v.until?.let { (if (it.toLocalDate() == v.come.toLocalDate()) "" else day(it.toLocalDate()) + " ") + it.exact(clock24) }
+        Chip(ParkMarks.CLOCK, "${if (at == null) "Now" else (if (at.toLocalDate() == v.now.toLocalDate()) "" else day(at.toLocalDate()) + " ") + at.exact(clock24)}${if (until == null) " · " + lasts(v.stay) else " – $until"}", "When") { v.over = ParkOver.TIME }
         val car = v.car
         Chip(ParkMarks.EURO, if (car.spend == 0) "Any" else (car.spend / 100.0).let { if (it % 1 == 0.0) "${it.toInt()}" else "%.2f".format(java.util.Locale.ROOT, it) }, "Money at most") { v.over = ParkOver.LIMITS }
         Chip(ParkMarks.WALK, "${car.walk} min", "Walk at most") { v.over = ParkOver.LIMITS }
@@ -288,6 +292,7 @@ private fun Choices(v: ParkView) {
     var open by remember(v.to, v.group) { mutableStateOf(v.group != ParkGroup.ALL) }
     if (more.isNotEmpty() && !open) ParkButton("${more.size} more", Modifier.fillMaxWidth()) { open = true }
     if (open) Block(more.size) { i, shape -> ChoiceRow(v, more[i].first, shape, not = more[i].second) }
+    Txt("Minutes are one way. Prices include the way back.", 12.5f, 400, Modifier.padding(horizontal = 8.dp), quiet = true)
     val own = v.own
     TextButton({ if (own == null) v.over = ParkOver.OWN else v.compare(null) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Txt(if (own == null) "+ Compare another place" else "Remove ${own.name}", 15f, 500, lines = 1) }
     if (ParkBox.guessed && !v.busy) Txt("No roads found, so times are a guess.", 12f, 400, Modifier.padding(horizontal = 8.dp), quiet = true)
@@ -423,16 +428,23 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
         }
         if (v.chosen != null) ch.drive?.let { drive ->
             val come = ch.come ?: v.come
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                for ((what, t) in listOf("Leave" to come.minusMinutes(drive.toLong()), "Park" to come, "There" to there(v, ch))) Column { Txt(what, 12.5f, 400, quiet = true); Txt(t.exact(clock24), 17f, 600) }
-            }
+            Times("Leave" to come.minusMinutes(drive.toLong()), "Park" to come, "There" to there(v, ch))
+        }
+        if (v.chosen != null) {
+            // The car has to go at the end, so you have to be on your way before that.
+            val end = v.until ?: (ch.come ?: v.come).plusMinutes(v.stay.toLong())
+            val back = end.minusMinutes(ch.walk.toLong())
+            if (back.isAfter(there(v, ch))) {
+                Times(*listOfNotNull("Go back" to back, "At the car" to end, ch.drive?.let { "Back here" to end.plusMinutes(it.toLong()) }).toTypedArray())
+                if (ch.ride != null && ch.ride.by != RideBy.FOOT && (back.hour < 5 || back.hour == 5 && back.minute < 45)) Warning("Check if the ${ch.ride.by.label} still goes at ${back.exact(clock24)}.")
+            } else Warning("Too short to go there and back.")
         }
         val zero = (ch.come ?: v.come).toLocalDate().atStartOfDay()
         // One price for all of it is already on top.
         cost?.pieces?.takeIf { it.size > 1 }?.forEach { p -> Line("${zero.plusMinutes(p.from.toLong()).exact(clock24)} – ${zero.plusMinutes(p.to.toLong()).exact(clock24)}", euro(p.cents)) }
         if (ch.ride != null && ch.ride.by != RideBy.FOOT) {
             Line("Parking", if (ch.park == 0) "Free" else euro(ch.park ?: 0))
-            Line("${ch.ride.by.label.replaceFirstChar { it.uppercase() }}, ${v.car.people} ${if (v.car.people == 1) "person" else "people"}", if (ch.ov == 0) "Included" else "about ${euro(ch.ov)}")
+            Line("${ch.ride.by.label.replaceFirstChar { it.uppercase() }} there and back, ${v.car.people} ${if (v.car.people == 1) "person" else "people"}", if (ch.ov == 0) "Included" else "about ${euro(ch.ov)}")
         }
         room?.let { Line("Free places", "${it.first} of ${it.second}") }
         ch.zone?.height?.takeIf { it > 0 && ch.sort == ParkSort.GARAGE }?.let { h -> if (v.car.height > 0 && v.car.height + 5 > h) Warning("Your car may be too high: $h cm at most.") }
@@ -456,9 +468,8 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
             ParkButton("Park here", Modifier.weight(1f), !away) {
                 told {
                     val now = System.currentTimeMillis()
-                    ParkTimer.start(c, Parked(name, codes.singleOrNull().orEmpty(), ch.zone?.id.orEmpty(), v.me?.takeIf { it.far(ch.at) < 300 } ?: ch.at, now, now + v.stay * 60_000L, v.car.plate))
-                    v.chosen = null
-                    v.spot = null
+                    ParkTimer.start(c, Parked(name, codes.singleOrNull().orEmpty(), ch.zone?.id.orEmpty(), v.me?.takeIf { it.far(ch.at) < 300 } ?: ch.at, now, v.until?.let(::millis)?.takeIf { it > now } ?: (now + v.stay * 60_000L), v.car.plate))
+                    v.go(null)
                 }
             }
         }
@@ -482,6 +493,16 @@ private fun Routes(v: ParkView, ch: ParkChoice) {
 /** Without [from] it goes from where you are. */
 private fun route(from: ParkSpot?, to: ParkSpot, way: String) =
     "https://www.google.com/maps/dir/?api=1" + (from?.let { "&origin=${it.lat},${it.lon}" } ?: "") + "&destination=${to.lat},${to.lon}&travelmode=$way"
+
+/** Moments next to each other, in three columns. */
+@Composable
+private fun Times(vararg all: Pair<String, LocalDateTime>) {
+    val clock24 = DateFormat.is24HourFormat(LocalContext.current)
+    Row(Modifier.fillMaxWidth()) {
+        for ((what, t) in all) Column(Modifier.weight(1f).semantics(true) { }) { Txt(what, 12.5f, 400, quiet = true); Txt(t.exact(clock24), 17f, 600) }
+        repeat(3 - all.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
 
 /** First here, and then there. */
 @Composable
@@ -511,10 +532,10 @@ private fun MoveDetail(v: ParkView, ch: ParkChoice, m: ParkMove, told: (() -> Un
             // The reminder comes when it is time to move.
             ParkButton("Park here", Modifier.weight(1f)) {
                 told {
-                    val until = m.at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                    val until = millis(m.at)
                     val now = System.currentTimeMillis()
                     if (until > now) ParkTimer.start(c, Parked(name, m.first.zone?.codes?.singleOrNull().orEmpty(), m.first.zone?.id.orEmpty(), v.me?.takeIf { it.far(m.first.at) < 300 } ?: m.first.at, now, until, v.car.plate))
-                    v.chosen = null
+                    v.go(null)
                 }
             }
         }
@@ -595,8 +616,11 @@ private fun ParkedCard(v: ParkView, p: Parked, small: Boolean) {
         }
         LinearProgressIndicator({ ((t - p.from).toFloat() / (p.until - p.from).coerceAtLeast(1)).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().clearAndSetSemantics { }, color = if (over) WARN else MaterialTheme.colorScheme.primary, drawStopIndicator = {})
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                Txt(ends, 17f, 600, color = if (over) WARN else Color.Unspecified)
+            Column(Modifier.weight(1f).padding(end = 8.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "change", role = Role.Button) { v.over = ParkOver.UNTIL }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Txt(ends, 17f, 600, Modifier.weight(1f, false), color = if (over) WARN else Color.Unspecified)
+                    ParkMark("M7 10l5 5 5-5", 20)
+                }
                 Txt(long(gone) + (cost?.let { " · ${euro(it.cents)}" } ?: ""), 14f, 400, quiet = true)
             }
             ParkButton("+30 min") { ParkTimer.start(c, Parked(p.name, p.code, p.zone, p.at, p.from, maxOf(p.until, System.currentTimeMillis()) + 1_800_000, p.plate)) }
@@ -611,6 +635,8 @@ private fun ParkedCard(v: ParkView, p: Parked, small: Boolean) {
         TextButton({ ParkTimer.stop(c); Toast.makeText(c, "Stop it in the app you paid with too", Toast.LENGTH_LONG).show() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Txt("I'm leaving", 15f, 500) }
     }
 }
+
+private fun millis(t: LocalDateTime) = t.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
 private fun time(t: Long) = LocalDateTime.ofInstant(Instant.ofEpochMilli(t), ZoneId.systemDefault())
 
