@@ -17,6 +17,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -33,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -64,7 +66,11 @@ private const val SEAT = "M6 11V7a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4M4 11a2 2 0 0 1
 fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit) {
     val c = LocalContext.current
     val d = ParkBox.data
-    LaunchedEffect(d, v.to?.at, v.come, v.stay, v.until, v.car, v.me != null, v.own, v.asks) { v.plan() }
+    LaunchedEffect(d, v.to?.at, v.come, v.stay, v.until, v.car, v.me != null, v.own, v.asks) {
+        // Not for every time you slide past.
+        if (v.peek) delay(250)
+        v.plan()
+    }
     val search = v.over == ParkOver.SEARCH || v.over == ParkOver.OWN
     BackHandler(search || v.chosen != null || v.spot != null || v.to != null) {
         when {
@@ -80,7 +86,7 @@ fun ParkScreen(v: ParkView, askPlace: () -> Unit, told: (() -> Unit) -> Unit) {
         val high = maxHeight
         val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val middle = high * if (v.to == null) .46f else .55f
-        val over = bar + 128.dp
+        val over = bar + if (v.peek) 234.dp else 128.dp
         // Only the bar to pull at stays then, above the buttons of the phone.
         val under = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val low = 48.dp + under
@@ -172,7 +178,8 @@ private fun Top(v: ParkView, modifier: Modifier) = Column(
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
         val at = v.later
         val until = v.until?.let { (if (it.toLocalDate() == v.come.toLocalDate()) "" else day(it.toLocalDate()) + " ") + it.exact(clock24) }
-        Chip(ParkMarks.CLOCK, "${if (at == null) "Now" else (if (at.toLocalDate() == v.now.toLocalDate()) "" else day(at.toLocalDate()) + " ") + at.exact(clock24)}${if (v.peek) "" else if (until == null) " · " + lasts(v.stay) else " – $until"}", "When") { v.over = ParkOver.TIME }
+        if (!v.peek) Chip(ParkMarks.CLOCK, "${if (at == null) "Now" else (if (at.toLocalDate() == v.now.toLocalDate()) "" else day(at.toLocalDate()) + " ") + at.exact(clock24)}${if (until == null) " · " + lasts(v.stay) else " – $until"}", "When") { v.over = ParkOver.TIME }
+        Chip(ParkMarks.EURO, "Only prices", if (v.peek) "On" else "Off", v.peek) { v.peek(!v.peek) }
         val car = v.car
         Chip(ParkMarks.PEOPLE, "${car.people}", "People") { v.over = ParkOver.LIMITS }
         Chip(ParkMarks.EURO, if (car.spend == 0) "Any" else (car.spend / 100.0).let { if (it % 1 == 0.0) "${it.toInt()}" else "%.2f".format(java.util.Locale.ROOT, it) }, "Money at most") { v.over = ParkOver.LIMITS }
@@ -180,12 +187,44 @@ private fun Top(v: ParkView, modifier: Modifier) = Column(
         Chip(ParkMarks.TRANSIT, when (car.ride) { 0 -> "No"; Int.MAX_VALUE -> "Any"; else -> "${car.ride} min" }, "Transit at most") { v.over = ParkOver.LIMITS }
         Chip(SEAT, ParkCar.EASE[car.ease].first, "What counts more") { v.over = ParkOver.LIMITS }
     }
+    if (v.peek) Moment(v, clock24)
+}
+
+/** Slides through the day, with what an hour costs then on the map. */
+@Composable
+private fun Moment(v: ParkView, clock24: Boolean) = Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), RoundedCornerShape(26.dp), MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 2.dp) {
+    val view = LocalView.current
+    val come = v.come
+    val today = v.now.toLocalDate()
+    // What is over already becomes now.
+    fun to(t: LocalDateTime) = v.arrive(t.takeIf { it.isAfter(v.now) })
+    Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 2.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ to(come.minusDays(1)) }, Modifier.semantics { contentDescription = "A day earlier" }, enabled = come.toLocalDate() > today) { ParkMark("M14.500 6l-6 6l6 6", 22) }
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "choose the day and time") { v.over = ParkOver.TIME }, Alignment.Center) { Txt(day(come.toLocalDate()), 16f, 500, lines = 1) }
+            IconButton({ to(come.plusDays(1)) }, Modifier.semantics { contentDescription = "A day later" }, enabled = come.toLocalDate() < today.plusDays(31)) { ParkMark("M9.500 6l6 6l-6 6", 22) }
+            Txt(come.exact(clock24), 20f, 600, Modifier.padding(horizontal = 10.dp), lines = 1)
+            TextButton({ v.arrive(null) }, enabled = v.later != null) { Txt("Now", 15f, 500, lines = 1) }
+        }
+        Slider(
+            come.hour * 2 + come.minute / 30f, {
+                val half = (it + .5f).toInt().coerceIn(0, 47)
+                val t = come.toLocalDate().atTime(half / 2, half % 2 * 30)
+                if (t != v.come && (t.isAfter(v.now) || v.later != null)) {
+                    to(t)
+                    view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK)
+                }
+            }, Modifier.padding(horizontal = 12.dp).semantics { contentDescription = "Time, ${come.exact(clock24)}" }, valueRange = 0f..47f,
+        )
+    }
 }
 
 @Composable
-private fun Chip(mark: String, text: String, says: String, press: () -> Unit) = ElevatedAssistChip(
-    press, { Txt(text, 14f, 500, lines = 1) }, Modifier.semantics { contentDescription = "$says: $text" }, leadingIcon = { ParkMark(mark, 18, MaterialTheme.colorScheme.primary) },
-    colors = AssistChipDefaults.elevatedAssistChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, labelColor = MaterialTheme.colorScheme.onSurface),
+private fun Chip(mark: String, text: String, says: String, on: Boolean = false, press: () -> Unit) = ElevatedAssistChip(
+    press, { Txt(text, 14f, 500, lines = 1) }, Modifier.semantics { contentDescription = "$says: $text" }, leadingIcon = { ParkMark(mark, 18, if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary) },
+    colors = AssistChipDefaults.elevatedAssistChipColors(
+        containerColor = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh, labelColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+    ),
 )
 
 /** What the colours are, for an hour. */
