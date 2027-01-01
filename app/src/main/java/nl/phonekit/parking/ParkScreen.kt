@@ -105,7 +105,7 @@ private fun androidx.compose.ui.unit.Dp.px() = with(LocalDensity.current) { roun
 @Composable
 private fun ParkingMap(v: ParkView, low: Int, top: Int) {
     val d = ParkBox.data
-    fun price(ch: ParkChoice) = euro(ch.there!!).removeSuffix(".00")
+    fun price(ch: ParkChoice) = v.price(ch).removeSuffix(".00")
     val near = v.near
     val labels = remember(v.shown, v.chosen, v.tips, near) {
         v.chosen?.move?.let { listOf(it.first, it.next).map { ch -> ParkLabel(ch.at, price(ch), v.colour(ch), false) } }
@@ -303,7 +303,7 @@ private fun Choices(v: ParkView) {
     var open by remember(v.to, v.group) { mutableStateOf(v.group != ParkGroup.ALL) }
     if (more.isNotEmpty() && !open) ParkButton("${more.size} more", Modifier.fillMaxWidth()) { open = true }
     if (open) Block(more.size) { i, shape -> ChoiceRow(v, more[i].first, shape, not = more[i].second) }
-    Txt("Minutes are one way. Prices include the way back.", 12.5f, 400, Modifier.padding(horizontal = 8.dp), quiet = true)
+    Txt("Minutes are one way. Prices include the way back." + if (v.shown.any(v::about)) " ~ is an estimate." else "", 12.5f, 400, Modifier.padding(horizontal = 8.dp), quiet = true)
     val own = v.own
     TextButton({ if (own == null) v.over = ParkOver.OWN else v.compare(null) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Txt(if (own == null) "+ Compare another place" else "Remove ${own.name}", 15f, 500, lines = 1) }
     if (ParkBox.guessed && !v.busy) Txt("No roads found, so times are a guess.", 12f, 400, Modifier.padding(horizontal = 8.dp), quiet = true)
@@ -328,7 +328,7 @@ private fun Groups(v: ParkView, ask: ParkAsk) {
             ) {
                 Column(Modifier.padding(4.dp, 8.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                     Txt(g.label, 13f, 500, quiet = !on, lines = 1)
-                    Txt(least?.let { (if (it.sure) "" else "~") + euro(it.cents) } ?: "?", 16f, 600, lines = 1, color = if (least?.fits == false && !on) WARN else Color.Unspecified)
+                    Txt(least?.let { price(it.cents, it.about) } ?: "?", 16f, 600, lines = 1, color = if (least?.fits == false && !on) WARN else Color.Unspecified)
                 }
             }
         }
@@ -381,11 +381,11 @@ private fun ChoiceRow(v: ParkView, ch: ParkChoice, shape: androidx.compose.ui.gr
                 Txt(ch.move?.let { "Move at " + it.at.exact(DateFormat.is24HourFormat(LocalContext.current)) } ?: title(ch), 16.5f, 600, lines = 1)
                 ch.move?.let { Txt(title(it.first) + " → " + title(it.next), 14f, 400, quiet = true, lines = 1) }
                 Ways(ch)
-                if (tip != null && tip.saves >= 50 && tip.longer > 0) Txt("Saves ${euro(tip.saves)} · ${long(tip.longer)} longer", 13f, 500, quiet = true)
+                if (tip != null && tip.saves >= 50 && tip.longer > 0) Txt("Saves ${price(tip.saves, tip.rough)} · ${long(tip.longer)} longer", 13f, 500, quiet = true)
                 if (not != null) Txt(not.replaceFirstChar { it.uppercase() }, 13f, 500, color = WARN)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Txt(ch.there?.let(::euro) ?: "?", 20f, 600, color = Color(v.colour(ch)))
+                Txt(v.price(ch), 20f, 600, color = Color(v.colour(ch)))
                 if (ch.drive != null) Txt(there(v, ch).exact(DateFormat.is24HourFormat(LocalContext.current)), 13.5f, 500, Modifier.semantics { contentDescription = "There at ${there(v, ch).exact(true)}" }, quiet = true)
             }
         }
@@ -434,8 +434,8 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
                 if (v.chosen != null) Ways(ch, 15f) else Txt(listOfNotNull(ch.sort.label, ch.zone?.manager?.let { ParkBox.data?.managers?.get(it) }?.takeIf { ch.sort == ParkSort.STREET }).joinToString(" · "), 14f, 400, quiet = true)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Txt(ch.there?.let(::euro) ?: "?", 26f, 600, color = Color(v.colour(ch)))
-                if (ch.total != null && ch.fuel > 0) Txt("+ ${euro(ch.fuel)} driving", 12.5f, 400, quiet = true)
+                Txt(v.price(ch), 26f, 600, color = Color(v.colour(ch)))
+                if (ch.total != null && ch.fuel > 0) Txt("+ ~${euro(ch.fuel)} driving", 12.5f, 400, quiet = true)
             }
             SaveTrip(v, ch, name)
         }
@@ -456,8 +456,11 @@ private fun ParkDetail(v: ParkView, ch: ParkChoice, told: (() -> Unit) -> Unit, 
         // One price for all of it is already on top.
         cost?.pieces?.takeIf { it.size > 1 }?.forEach { p -> Line("${zero.plusMinutes(p.from.toLong()).exact(clock24)} – ${zero.plusMinutes(p.to.toLong()).exact(clock24)}", euro(p.cents)) }
         if (ch.ride != null && ch.ride.by != RideBy.FOOT) {
-            Line("Parking", if (ch.park == 0) "Free" else euro(ch.park ?: 0))
-            Line("${ch.ride.by.label.replaceFirstChar { it.uppercase() }} there and back, ${v.car.people} ${if (v.car.people == 1) "person" else "people"}", if (ch.ov == 0) "Included" else "about ${euro(ch.ov)}")
+            Line("Parking", price(ch.park, if (ch.ride.own) ch.zone == null || cost?.unsure == true else !ch.ride.sure))
+            val fare = ch.fare
+            if (fare == null) Line("${ch.ride.by.label.replaceFirstChar { it.uppercase() }} there and back", "Included")
+            else Line(fare.by + (if (fare.to.isEmpty()) "" else " to ${fare.to}") + " and back" + if (v.car.people > 1) ", ${v.car.people} people" else "", price(ch.ov, !fare.sure))
+            if (fare?.sure == false) Warning("~ is an estimate. Transit route shows the trip.")
         }
         room?.let { Line("Free places", "${it.first} of ${it.second}") }
         ch.zone?.height?.takeIf { it > 0 && ch.sort == ParkSort.GARAGE }?.let { h -> if (v.car.height > 0 && v.car.height + 5 > h) Warning("Your car may be too high: $h cm at most.") }
@@ -527,11 +530,11 @@ private fun MoveDetail(v: ParkView, ch: ParkChoice, m: ParkMove, told: (() -> Un
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 8.dp), Arrangement.spacedBy(4.dp)) {
                 Txt("Move at $at", 20f, 600, Modifier.semantics { heading() })
-                v.tips.find { it.choice === ch }?.takeIf { it.saves >= 50 && it.longer > 0 }?.let { Txt("Saves ${euro(it.saves)} · ${long(it.longer)} longer", 14f, 400, quiet = true) }
+                v.tips.find { it.choice === ch }?.takeIf { it.saves >= 50 && it.longer > 0 }?.let { Txt("Saves ${price(it.saves, it.rough)} · ${long(it.longer)} longer", 14f, 400, quiet = true) }
             }
             Column(horizontalAlignment = Alignment.End) {
-                Txt(euro(ch.there ?: 0), 26f, 600, color = Color(v.colour(ch)))
-                if (ch.fuel > 0) Txt("+ ${euro(ch.fuel)} driving", 12.5f, 400, quiet = true)
+                Txt(v.price(ch), 26f, 600, color = Color(v.colour(ch)))
+                if (ch.fuel > 0) Txt("+ ~${euro(ch.fuel)} driving", 12.5f, 400, quiet = true)
             }
             SaveTrip(v, ch, "$name → ${title(m.next)}")
         }

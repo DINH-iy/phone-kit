@@ -1,6 +1,7 @@
 package nl.phonekit
 
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.math.ceil
 import kotlin.math.max
@@ -26,7 +27,13 @@ class ParkRide(
     val bank: Int? = null,
     val rule: String, val from: String,
     /** You chose this place yourself, so it isn't a real P+R. The street has its own price there. */ val own: Boolean = false,
-)
+) {
+    /** The price of this year was found. */
+    val sure get() = "not found" !in from && "no date" !in from
+}
+
+/** For [park]ing and for the tickets ([ov]) there and back of everybody. [fare] is one ticket, null when that is in the price. [rough]: a part of it is an estimate. */
+data class ParkRideCost(val park: Int, val ov: Int, val fare: ParkFare?, val rough: Boolean)
 
 object ParkRides {
     private const val ADAM = "Travel with an OV card, not a bank card. Check in last in the centre on the way back, and pay within an hour after you check out."
@@ -78,13 +85,16 @@ object ParkRides {
         return ParkRide(p.name, p.at.lat, p.at.lon, by, 0, rule = if (by == RideBy.FOOT) "" else "The trip is a guess. Transit route shows the real one.", from = "", own = true)
     }
 
-    /** About what one person pays for one way, for a distance in a straight line. */
+    /** The prices of the P+Rs are for this year. */
+    private val UNTIL = LocalDate.of(2027, 12, 31)
+
+    /** About what one person pays for one way, for a distance in a straight line. [ParkFares] has the real prices. */
     fun ticket(by: RideBy, km: Double): Int = (km * by.bend).let { far ->
         if (by == RideBy.FOOT) return 0
         if (by != RideBy.TRAIN) return START + (far * 22).roundToInt()
-        // The train goes by steps. Up to nine kilometres it is always the same.
-        val steps = listOf(9 to 330, 10 to 350, 20 to 580, 30 to 800, 40 to 1020, 50 to 1240, 75 to 1800, 100 to 2270, 150 to 2880, 200 to 3330)
-        if (far <= 9) return 330
+        // The train goes by steps. Up to eight kilometres it is always the same.
+        val steps = listOf(8 to 300, 9 to 330, 10 to 350, 20 to 580, 30 to 800, 40 to 1020, 50 to 1240, 75 to 1800, 100 to 2270, 150 to 2880, 200 to 3330)
+        if (far <= 8) return 300
         val after = steps.indexOfFirst { it.first >= far }.takeIf { it > 0 } ?: return 3330
         val (a, x) = steps[after - 1]
         val (b, y) = steps[after]
@@ -94,12 +104,13 @@ object ParkRides {
     fun minutes(by: RideBy, km: Double) = by.wait + (km * by.bend / by.speed * 60).roundToInt()
 
     /** Parking, and the tickets there and back for everybody. Null when the price without an OV card isn't known. */
-    fun cost(r: ParkRide, come: LocalDateTime, stay: Int, people: Int, card: Boolean, km: Double): Pair<Int, Int>? {
+    fun cost(r: ParkRide, come: LocalDateTime, stay: Int, people: Int, card: Boolean, to: ParkSpot): ParkRideCost? {
         if (!card && r.bank == UNKNOWN) return null
         val days = max(1, ceil(stay / 1440.0).toInt())
         val weekday = come.dayOfWeek != DayOfWeek.SATURDAY && come.dayOfWeek != DayOfWeek.SUNDAY
         val day = if (!card && r.bank != null) r.bank else if (weekday && come.hour < 10) r.early else r.cents
         val pay = max(0, people - r.included)
-        return day * days to pay * (r.each ?: (2 * ticket(r.by, km)))
+        val fare = if (pay == 0) null else r.each?.let { ParkFare(it, r.sure, r.by.label.replaceFirstChar { c -> c.uppercase() }) } ?: ParkFares.of(r, to, come.toLocalDate())
+        return ParkRideCost(day * days, pay * (r.each ?: (2 * (fare?.cents ?: 0))), fare, !r.sure || come.toLocalDate().isAfter(UNTIL) || fare?.sure == false)
     }
 }

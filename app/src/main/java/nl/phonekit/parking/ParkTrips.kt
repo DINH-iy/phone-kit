@@ -41,7 +41,7 @@ data class ParkTrip(
     /** A place of your own that you compared with. */ val own: Boolean,
     /** The car moves halfway. */ val move: Boolean,
     /** Null is now, whenever that is. */ val come: LocalDateTime?, val stay: Int, /** You chose when to leave, and not how long you stay. */ val until: Boolean,
-    val people: Int, val cents: Int?, val saved: LocalDateTime,
+    val people: Int, val cents: Int?, val saved: LocalDateTime, /** It was an estimate. */ val rough: Boolean,
 ) {
     /** It is about this place. Streets without a zone only have a point on the map, and that can be a bit off. */
     fun fits(c: ParkChoice) = c.move == null && c.sort == sort && when {
@@ -61,7 +61,7 @@ data class ParkTrip(
     }
 
     fun json(): JSONObject = JSONObject().put("title", title).put("sort", sort.name).put("zone", zone).put("name", name).put("lat", at.lat).put("lon", at.lon)
-        .put("own", own).put("move", move).put("come", come?.toString()).put("stay", stay).put("until", until).put("people", people).put("cents", cents).put("saved", saved.toString())
+        .put("own", own).put("move", move).put("come", come?.toString()).put("stay", stay).put("until", until).put("people", people).put("cents", cents).put("saved", saved.toString()).put("rough", rough)
         .apply { to?.let { put("to", JSONObject().put("name", it.full).put("lat", it.at.lat).put("lon", it.at.lon)) } }
 
     companion object {
@@ -71,6 +71,8 @@ data class ParkTrip(
                 j.getString("title"), j.optJSONObject("to")?.run { ParkPlace(getString("name"), ParkSpot(getDouble("lat"), getDouble("lon"))) },
                 ParkSort.valueOf(j.getString("sort")), text("zone"), j.getString("name"), ParkSpot(j.getDouble("lat"), j.getDouble("lon")), j.getBoolean("own"), j.getBoolean("move"),
                 text("come")?.let(LocalDateTime::parse), j.getInt("stay"), j.getBoolean("until"), j.getInt("people"), if (j.isNull("cents")) null else j.getInt("cents"), LocalDateTime.parse(j.getString("saved")),
+                // The first ones that were saved don't say it.
+                j.optBoolean("rough", true),
             )
         }
 
@@ -114,7 +116,7 @@ fun Trips(v: ParkView) {
                         val at = t.come ?: t.saved
                         Txt("${day(at.toLocalDate())} ${at.exact(clock24)} · ${lasts(t.stay)}" + if (t.people > 1) " · ${t.people} people" else "", 13.5f, 400, quiet = true, lines = 1)
                     }
-                    Txt(t.cents?.let(::euro) ?: "?", 17f, 600)
+                    Txt(price(t.cents, t.rough), 17f, 600)
                     MarkButton(Marks.CLOSE, "Remove ${t.title}") { gone = t; v.drop(t) }
                 }
             }

@@ -224,7 +224,7 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
 
     /** What is on the screen now, to save. */
     fun trip(ch: ParkChoice, title: String) = ParkTrip(
-        title, to, ch.sort, ch.zone?.id, ch.name, ch.at, ch.ride?.own == true, ch.move != null, later, stay, until != null, car.people, ch.there, LocalDateTime.now(),
+        title, to, ch.sort, ch.zone?.id, ch.name, ch.at, ch.ride?.own == true, ch.move != null, later, stay, until != null, car.people, ch.there, LocalDateTime.now(), about(ch),
     )
 
     fun save(t: ParkTrip) = hold((listOf(t) + trips).sortedByDescending { it.saved }.take(50))
@@ -375,6 +375,10 @@ class ParkView(private val c: Context, private val scope: CoroutineScope) {
     val near by derivedStateOf { to?.at?.let { t -> shown.filter { it.sort == ParkSort.STREET && it.total != null && it.at.far(t) < 120 }.minByOrNull { it.at.far(t) } } }
     /** Why it is one of the best, in one word for on the map. */
     fun word(ch: ParkChoice) = tips.find { it.choice === ch }?.why?.let { why -> listOf("Yours", "Best", "Cheapest", "Fastest").find(why::contains) }
+
+    fun about(ch: ParkChoice) = ch.about((ch.come ?: come).toLocalDate().number())
+    /** Parking and tickets, with a "~" when that is an estimate. */
+    fun price(ch: ParkChoice) = price(ch.there, about(ch))
 
     fun colour(ch: ParkChoice) = parkColour(ch.there?.let { it * 60 / stay.coerceAtLeast(60) })
 
