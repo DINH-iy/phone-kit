@@ -379,13 +379,14 @@ class StripService : AccessibilityService() {
         }
         if (lit && shut && (stripOn || edgePanel != null)) checkLockSoon() else strip.removeCallbacks(lockCheck)
         // The probe is not told when our home screen hides the bar, coming from an app that hides windows like that.
-        val bar = (barVisible || overLock) && !HomeFront.barGone
+        val bar = (barVisible || overLock || home && HomeFront.under) && !HomeFront.barGone
         strip.onWallpaper = home && !HomeFront.light && !bar
         // Our own home screen hides the bar at once. Other apps can also do it while they still open on top of that.
         val inApp = !HomeFront.barGone && (now == Mode.SHOWN || now == Mode.FULL_SCREEN)
         if (bar != barWas || !inApp) {
             strip.removeCallbacks(barStill)
-            barMoves = inApp && (if (bar) mode == Mode.FULL_SCREEN else mode != Mode.GONE)
+            // Over our own home screen it comes with the notification panel.
+            barMoves = inApp && (if (bar) mode == Mode.FULL_SCREEN || home else mode != Mode.GONE)
             if (barMoves) strip.postDelayed(barStill, HomeFront.barTime(bar))
         }
         barWas = bar

@@ -1,5 +1,7 @@
 package nl.phonekit
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,11 +22,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.getValue
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -156,6 +156,29 @@ fun Sizing(state: HomeState, hand: HomeHand, view: HomeView, places: Places) {
                 }.semantics { contentDescription = "Resize ${side.name.lowercase()}" },
                 Alignment.Center,
             ) { Box(Modifier.size(16.dp).clip(CircleShape).background(Color(kit.accent))) }
+        }
+    }
+}
+
+/** A slider for how solid the background of a widget is. The widget shows it right away, so it stands where it doesn't cover that. */
+@Composable
+fun Tinting(state: HomeState, hand: HomeHand, places: Places) {
+    val (id, percent) = hand.tinting ?: return
+    val i = state.desk?.item(id) ?: return
+    val kit = LocalKit.current
+    Box(Modifier.fillMaxSize().clickable(null, null, role = Role.Button) { hand.doneTinting() }.semantics { contentDescription = "Done" })
+    val low = i.y + i.h / 2f > Desk.ROWS / 2f
+    Box(Modifier.fillMaxSize().padding(20.dp, 64.dp), if (low) Alignment.TopCenter else Alignment.BottomCenter) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(kit.card)).clickable(null, null) { }.padding(20.dp, 10.dp, 20.dp, 12.dp)
+                .semantics { paneTitle = "Background" },
+        ) {
+            SliderRow("Background", percent, 0..100, plain = true, change = hand::tint)
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                Words("See-through", 13, 18, 400, color = Color(kit.quiet))
+                Words("$percent%", 13, 18, 600)
+                Words("Solid", 13, 18, 400, color = Color(kit.quiet))
+            }
         }
     }
 }

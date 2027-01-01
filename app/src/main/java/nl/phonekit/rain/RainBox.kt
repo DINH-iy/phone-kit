@@ -1,9 +1,5 @@
 package nl.phonekit
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Color
 import androidx.compose.runtime.mutableStateMapOf
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -44,9 +40,6 @@ class RainSoon(val line: RainLine, val asked: Long) {
     fun fresh(now: Long) = line.end - now > 1_800_000
 }
 
-/** One picture of the radar, or of what it will be like at that [time]. */
-class RainPicture(val time: Long, val picture: Bitmap)
-
 /**
  * The rain of the next two hours. In and around the Netherlands and Belgium it is the one of Buienradar.nl, which works it
  * out from the weather radars: free for personal use, as long as its name is with it. In the rest of the world Open-Meteo
@@ -74,7 +67,10 @@ object RainBox {
         return RainSoon(line, System.currentTimeMillis()).also { known[id] = it }
     }
 
-    fun forget() = known.clear()
+    fun forget() {
+        known.clear()
+        RainPictures.forget()
+    }
 
     private fun near(lat: Double, lon: Double, now: Long) =
         read(String(WeatherBox.get("https://gpsgadget.buienradar.nl/data/raintext?lat=$lat&lon=$lon")), now)
@@ -117,37 +113,6 @@ object RainBox {
     const val WEST = 0.0
     const val EAST = 10.0
     fun onMap(lat: Double, lon: Double) = lat in SOUTH..NORTH && lon in WEST..EAST
-
-    /** The time and address of each picture, from now until two hours ahead. Slow: call it away from the main thread. */
-    fun pictures(now: Long): List<Pair<Long, String>> {
-        val times = JSONObject(String(WeatherBox.get(
-            "https://image.buienradar.nl/2.0/metadata/sprite/RadarMapRainWebmercatorNL?history=1&forecast=24"
-        ))).getJSONArray("times")
-        return (0..<times.length()).map { times.getJSONObject(it) }
-            .map { LocalDateTime.parse(it.getString("timestamp")).toInstant(ZoneOffset.UTC).toEpochMilli() to it.getString("url") }
-            .filter { (t, url) -> t > now - 600_000 && t < now + 7_800_000 && url.startsWith("https://image.buienradar.nl/") }
-    }
-
-    /** Light rain is nearly white on it, and would hide the map. That becomes more see-through here. */
-    fun picture(url: String): Bitmap {
-        val file = WeatherBox.get(url)
-        val b = BitmapFactory.decodeByteArray(file, 0, file.size, BitmapFactory.Options().apply { inMutable = true })!!
-        val p = IntArray(b.width)
-        for (y in 0..<b.height) {
-            b.getPixels(p, 0, b.width, 0, y, b.width, 1)
-            for (x in p.indices) {
-                val c = p[x]
-                if (c == 0) continue
-                val red = Color.red(c)
-                val blue = Color.blue(c)
-                // From 0 for the lightest rain to 1 for real rain. Above that it goes to purple and red.
-                val much = if (blue < 205) 1f else ((238 - red) / 180f).coerceIn(0f, 1f)
-                p[x] = Color.argb((90 + 150 * much).toInt(), red, Color.green(c), blue)
-            }
-            b.setPixels(p, 0, b.width, 0, y, b.width, 1)
-        }
-        return b
-    }
 
     private val DUTCH = ZoneId.of("Europe/Amsterdam")
 }

@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Phone Kit's own widgets. You hold, move, resize and remove them like any other. [w] and [h] are how big a new one is,
@@ -45,9 +46,25 @@ enum class Own(val what: String, val label: String, val w: Int, val h: Int, val 
     CALENDAR("!calendar", "Calendar", 5, 5, 3..5, 2..5),
     RAIN("!rain", "Rain", 5, 2, 3..5, 1..4);
 
+    /** The background, for the ones where you can choose how solid it is. */
+    val back get() = when (this) {
+        WEATHER -> Back.SHADE
+        FORECAST, RAIN -> Back.FIELD
+        CALENDAR -> Back.GLASS
+        else -> null
+    }
+
     /** [picture] is the name of its file, only for a picture widget. */
     fun item(page: String = "", x: Int = 0, y: Int = 0, picture: String? = null) =
         Item(if (picture == null) what else "$what/$picture", page, x, y, w, h)
+}
+
+/** What is behind a widget when you haven't changed that. */
+enum class Back(private val colour: (Kit) -> Color) {
+    SHADE({ WHITE_ON }), FIELD({ it.field }), GLASS({ it.glass });
+
+    fun of(kit: Kit, percent: Int?) = colour(kit).let { if (percent == null) it else it.copy(alpha = percent / 100f) }
+    fun percent(c: android.content.Context) = (colour(Kit(c)).alpha * 100).roundToInt()
 }
 
 /** One of our own widgets on a page. Without [live] it is only there to look at. */
@@ -56,13 +73,15 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
     val own = i.own ?: return
     val hand = LocalHand.current
     val hold = if (!live) Modifier else Modifier.semantics { onLongClick("Options") { hand.options(i.id); true } }
+    val percent = hand.tinting?.takeIf { it.first == i.id }?.second ?: i.solid
+    val back = own.back?.of(LocalKit.current, percent) ?: Color.Transparent
     val at = modifier.then(hold).padding(horizontal = Widgets.side(places))
     if (own == Own.SEARCH) Box(at, Alignment.Center) { SearchPill(Modifier.fillMaxWidth()) { view.openAll(typing = true) } }
     else if (own == Own.PICTURE) PictureWidget(i, i.picture?.let(state.pictures::get), at, live)
-    else if (own == Own.CALENDAR) CalendarWidget(at, live)
+    else if (own == Own.CALENDAR) CalendarWidget(at, back, live)
     else {
         val report = WeatherBox.report
-        if (report == null || !view.weatherOn) return NoWeather(own, act, view, at)
+        if (report == null || !view.weatherOn) return NoWeather(own, back, act, view, at)
         val screen = LocalView.current
         val here = remember { arrayOf(Rect.Zero) }
         val tap = at.onGloballyPositioned { here[0] = it.boundsInWindow() }
@@ -70,16 +89,16 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
         val renew = Renewing(view.asking) { if (live) view.newWeather(act) }
         if (own == Own.RAIN) return RainWidget(
             report, view.clock24,
-            at.onGloballyPositioned { here[0] = it.boundsInWindow() }.clip(CARD).background(LocalKit.current.field)
+            at.onGloballyPositioned { here[0] = it.boundsInWindow() }.clip(CARD).background(back)
                 .clickable(null, null, onClickLabel = "Open the rain", role = Role.Button) { RainActivity.open(screen, here[0]) },
             live,
         )
         key(view.quarter) {
             if (own == Own.FORECAST) WeatherCard(
-                report, view.clock24, tap.clip(CARD).background(LocalKit.current.field), renew,
+                report, view.clock24, tap.clip(CARD).background(back), renew,
             ) { WeatherActivity.open(screen, here[0], it) }
             else BoxWithConstraints(
-                tap.clip(CARD).background(SHADE).semantics { contentDescription = "Weather, ${report.place}, ${report.current().degrees} degrees" }, Alignment.Center,
+                tap.clip(CARD).background(back).semantics { contentDescription = "Weather, ${report.place}, ${report.current().degrees} degrees" }, Alignment.Center,
             ) {
                 // With more room everything gets bigger, with less there are fewer days.
                 val by = min(maxWidth / 290.dp, maxHeight / Places.CELL).coerceIn(1f, 1.8f)
@@ -97,11 +116,11 @@ fun OwnWidget(i: Item, act: HomeActivity, state: HomeState, view: HomeView, plac
 private val CARD = RoundedCornerShape(28.dp)
 
 /** Behind white words on the wallpaper, so they can be read on any picture. */
-private val SHADE = Color(0x99141414)
+private val WHITE_ON = Color(0x99141414)
 
 /** Says what is missing. A tap on it solves that, if you can. */
 @Composable
-private fun NoWeather(own: Own, act: HomeActivity, view: HomeView, modifier: Modifier) {
+private fun NoWeather(own: Own, back: Color, act: HomeActivity, view: HomeView, modifier: Modifier) {
     val ask = askForPlace()
     val (words, press) = when {
         !view.weatherOn -> "Weather is off" to act::openSettings
@@ -110,8 +129,7 @@ private fun NoWeather(own: Own, act: HomeActivity, view: HomeView, modifier: Mod
         else -> "No weather yet" to null
     }
     val tap = if (press == null) Modifier else Modifier.clickable(null, null, role = Role.Button) { press() }
-    val back = if (own != Own.WEATHER) Modifier.clip(CARD).background(LocalKit.current.field) else Modifier.clip(CARD).background(SHADE)
-    Box(modifier.then(back).then(tap).padding(horizontal = 12.dp), Alignment.Center) {
+    Box(modifier.clip(CARD).background(back).then(tap).padding(horizontal = 12.dp), Alignment.Center) {
         if (own != Own.WEATHER) Words(words, 15, 20, 500, align = TextAlign.Center) else WallWords(words, 15, 20, 500)
     }
 }

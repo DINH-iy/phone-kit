@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -15,7 +16,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.flow.collect
-import okhttp3.OkHttpClient
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -46,49 +46,53 @@ private object MapSetup {
         if (done) return
         done = true
         MapLibre.getInstance(c.applicationContext)
-        // By itself it would say which app and which phone this is.
-        HttpRequestUtil.setOkHttpClient(OkHttpClient.Builder().addInterceptor { it.proceed(it.request().newBuilder().header("User-Agent", "Android").build()) }.build())
+        HttpRequestUtil.setOkHttpClient(RainPictures.client(c.applicationContext))
     }
 }
 
 /** Every picture of the rain is a layer of its own that is there all the time, so going through them is only making one faint and the next one clear. */
 private class RainLayers(private val style: Style) {
-    private val shown = mutableListOf<RainPicture>()
-    private val clear = mutableListOf<Float>()
+    private class Layer(val name: String) { var picture: RainPicture? = null; var clear = 0f }
+
+    private val all = mutableListOf<Layer>()
+    /** The ones in use, by time. */
+    private var now = emptyList<Layer>()
 
     fun put(pictures: List<RainPicture>) {
-        pictures.forEachIndexed { i, p ->
-            if (i > shown.lastIndex) {
-                style.addSource(ImageSource("rain$i", AREA, p.picture))
+        for (l in all) if (l.picture != null && l.picture !in pictures) {
+            l.picture = null
+            clear(l, 0f)
+        }
+        for (p in pictures) if (all.none { it.picture === p }) {
+            val free = all.find { it.picture == null }
+            if (free != null) style.getSourceAs<ImageSource>(free.name)?.setImage(p.picture)
+            val l = free ?: Layer("rain${all.size}").also { l ->
+                style.addSource(ImageSource(l.name, AREA, p.picture))
                 style.addLayerBelow(
-                    RasterLayer("rain$i", "rain$i").apply { setProperties(rasterOpacity(0f), rasterFadeDuration(0f)); rasterOpacityTransition = TransitionOptions(0, 0) },
+                    RasterLayer(l.name, l.name).apply { setProperties(rasterOpacity(0f), rasterFadeDuration(0f)); rasterOpacityTransition = TransitionOptions(0, 0) },
                     "borders",
                 )
-                shown += p
-                clear += 0f
-            } else if (shown[i] !== p) {
-                style.getSourceAs<ImageSource>("rain$i")?.setImage(p.picture)
-                shown[i] = p
+                all += l
             }
+            l.picture = p
         }
-        for (i in pictures.size..shown.lastIndex) clear(i, 0f)
-        count = pictures.size
+        now = all.filter { it.picture != null }.sortedBy { it.picture!!.time }
     }
-
-    private var count = 0
 
     fun show(time: Long) {
-        if (count == 0) return
-        val after = (0..<count).firstOrNull { shown[it].time >= time } ?: (count - 1)
-        val before = if (shown[after].time > time) (after - 1).coerceAtLeast(0) else after
-        val part = if (before == after) 1f else (time - shown[before].time).toFloat() / (shown[after].time - shown[before].time)
-        for (i in 0..<count) clear(i, if (i == after) part else if (i == before) 1 - part else 0f)
+        if (now.isEmpty()) return
+        val after = now.firstOrNull { it.picture!!.time >= time } ?: now.last()
+        val before = now.lastOrNull { it.picture!!.time <= time } ?: now.first()
+        val from = before.picture!!.time
+        val to = after.picture!!.time
+        val part = if (to <= from) 1f else (((time - from).toFloat() / (to - from) - .25f) * 2).coerceIn(0f, 1f) // Mostly one clear picture.
+        for (l in now) clear(l, if (l === after) part else if (l === before) 1 - part else 0f)
     }
 
-    private fun clear(i: Int, by: Float) {
-        if (clear[i] == by) return
-        clear[i] = by
-        style.getLayerAs<RasterLayer>("rain$i")?.setProperties(rasterOpacity(by))
+    private fun clear(l: Layer, by: Float) {
+        if (l.clear == by) return
+        l.clear = by
+        style.getLayerAs<RasterLayer>(l.name)?.setProperties(rasterOpacity(by))
     }
 
     private companion object {
@@ -100,7 +104,7 @@ private class RainLayers(private val style: Style) {
 
 /** The map with the rain at the time that [at] gives. It goes to the place again each time [back] changes. */
 @Composable
-fun RainMap(lat: Double, lon: Double, pictures: List<RainPicture>, at: () -> Long, back: Int, failed: () -> Unit, modifier: Modifier) {
+fun RainMap(lat: Double, lon: Double, pictures: List<RainPicture>, at: () -> Long, wind: WindField?, back: Int, failed: () -> Unit, modifier: Modifier) {
     val c = LocalContext.current
     val dp = c.resources.displayMetrics.density
     val around = { CameraPosition.Builder().target(LatLng(lat, lon)).zoom(6.6).build() }
@@ -159,7 +163,10 @@ fun RainMap(lat: Double, lon: Double, pictures: List<RainPicture>, at: () -> Lon
         layers.put(pictures)
         snapshotFlow(at).collect { layers.show(it) }
     }
-    AndroidView({ view }, modifier.fillMaxSize())
+    Box(modifier.fillMaxSize()) {
+        AndroidView({ view }, Modifier.fillMaxSize())
+        map?.let { m -> if (wind != null) WindOver(m, wind, at) }
+    }
 }
 
 private val LAND = Color.parseColor("#47662F")
